@@ -2,7 +2,7 @@
 //! controller buttons assigned to what the player does, Attack or Use Power,
 //! rather than to the console's buttons. Each action has a context, battle
 //! or Screen, and turns into the console's input only there, so one key can
-//! be Back in a Screen and Pause in a battle.
+//! be Confirm in a Screen and Pause in a battle.
 
 use std::collections::BTreeMap;
 
@@ -397,6 +397,20 @@ impl From<StoredBindings> for ActionBindings {
             }
         }
         let defaults = ActionBindings::default();
+        // Escape opens the Frontend Menu since 0.4.0, so it no longer
+        // reaches an action: an action saved with it, Pause and Back as
+        // they once were, takes its free defaults in its place
+        let escape = Source::Key(KeyCode::Escape);
+        let lost: Vec<Action> = bindings.keyboard_mouse.iter().filter(|(_, sources)| sources.contains(&escape)).map(|(&action, _)| action).collect();
+        for action in lost {
+            bindings.keyboard_mouse.get_mut(&action).expect("listed above").retain(|&source| source != escape);
+            for &source in defaults.sources(Device::KeyboardMouse, action) {
+                let sources = &bindings.keyboard_mouse[&action];
+                if sources.len() < 2 && !sources.contains(&source) && bindings.conflicts(action, source).is_empty() {
+                    bindings.keyboard_mouse.get_mut(&action).expect("listed above").push(source);
+                }
+            }
+        }
         for device in [Device::KeyboardMouse, Device::Controller] {
             for (&action, sources) in defaults.map(device) {
                 if bindings.map(device).contains_key(&action) { continue; }
@@ -426,13 +440,13 @@ impl Default for ActionBindings {
             (VehicleAbility, vec![key(KeyCode::KeyF)]),
             (ExitVehicle, vec![key(KeyCode::KeyG)]),
             (ChangeView, vec![key(KeyCode::KeyV)]),
-            (Pause, vec![key(KeyCode::Escape)]),
+            (Pause, vec![key(KeyCode::Enter)]),
             (NavigateUp, vec![key(KeyCode::ArrowUp)]),
             (NavigateDown, vec![key(KeyCode::ArrowDown)]),
             (NavigateLeft, vec![key(KeyCode::ArrowLeft)]),
             (NavigateRight, vec![key(KeyCode::ArrowRight)]),
             (Confirm, vec![key(KeyCode::Enter), key(KeyCode::Space)]),
-            (Back, vec![key(KeyCode::Escape), key(KeyCode::Backspace)]),
+            (Back, vec![key(KeyCode::Backspace)]),
             (Skip, vec![key(KeyCode::KeyX)]),
             (PreviousIdol, vec![key(KeyCode::KeyQ)]),
             (NextIdol, vec![key(KeyCode::KeyE)]),
@@ -677,8 +691,8 @@ pub struct Held {
 }
 
 /// the inputs held now, on both devices, each with the context it was
-/// pressed in: an input acts only there, so Escape held from a battle into
-/// the Pause it opened does not go on to close it as Back.
+/// pressed in: an input acts only there, so Enter held from a battle into
+/// the Pause it opened does not go on to press Confirm there.
 #[derive(Debug, Clone, Default)]
 pub struct Inputs {
     held: Vec<(Source, Context)>,
@@ -834,18 +848,18 @@ mod tests {
         assert!(!inputs.held(&bindings, Context::Gameplay).buttons.contains(PadState::L));
     }
 
-    /// Escape is Pause in a battle and Back in a Screen, and held from a
-    /// battle into the Pause it opened it does not go on to press Back.
+    /// Enter is Pause in a battle and Confirm in a Screen, and held from a
+    /// battle into the Pause it opened it does not go on to press Confirm.
     #[test]
     fn one_key_does_its_contexts_action_only() {
         let bindings = ActionBindings::default();
         let mut inputs = Inputs::default();
-        inputs.press(&bindings, key(KeyCode::Escape), Context::Gameplay);
+        inputs.press(&bindings, key(KeyCode::Enter), Context::Gameplay);
         assert_eq!(inputs.held(&bindings, Context::Gameplay).buttons, PadState::START);
         assert_eq!(inputs.held(&bindings, Context::Screens).buttons, PadState::default());
-        inputs.release(key(KeyCode::Escape));
-        inputs.press(&bindings, key(KeyCode::Escape), Context::Screens);
-        assert_eq!(inputs.held(&bindings, Context::Screens).buttons, PadState::B);
+        inputs.release(key(KeyCode::Enter));
+        inputs.press(&bindings, key(KeyCode::Enter), Context::Screens);
+        assert_eq!(inputs.held(&bindings, Context::Screens).buttons, PadState::A);
         // Space confirms in a Screen without firing, and fires in a battle
         let mut inputs = Inputs::default();
         inputs.press(&bindings, key(KeyCode::Space), Context::Screens);
@@ -1062,12 +1076,12 @@ mod tests {
         let before = bindings.clone();
         // taking Pause's only key for a battle action is refused whole
         assert_eq!(
-            bindings.assign(Action::Attack, 0, key(KeyCode::Escape), Resolve::Replace),
+            bindings.assign(Action::Attack, 0, key(KeyCode::Enter), Resolve::Replace),
             Err(BindError::Required(Action::Pause))
         );
         assert_eq!(bindings, before);
         // a Swap gives Pause the old input, so it is allowed
-        bindings.assign(Action::Attack, 0, key(KeyCode::Escape), Resolve::Swap).unwrap();
+        bindings.assign(Action::Attack, 0, key(KeyCode::Enter), Resolve::Swap).unwrap();
         assert_eq!(bindings.sources(Device::KeyboardMouse, Action::Pause), &[Source::Mouse(MouseButton::Left)]);
     }
 
@@ -1087,6 +1101,25 @@ mod tests {
         bindings.assign(Action::ChangeView, 1, key(KeyCode::Space), Resolve::Swap).unwrap();
         assert_eq!(bindings.sources(Device::KeyboardMouse, Action::ChangeView), &[key(KeyCode::KeyV), key(KeyCode::Space)]);
         assert_eq!(bindings.sources(Device::KeyboardMouse, Action::Attack), &[Source::Mouse(MouseButton::Left)]);
+    }
+
+    /// Escape is the Frontend Menu's: no default uses it, and bindings
+    /// saved before it was take it off Pause and Back, Pause getting Enter.
+    #[test]
+    fn escape_is_left_to_the_frontend_menu() {
+        let escape = key(KeyCode::Escape);
+        assert!(!ActionBindings::default().binds(escape));
+        let text = "[keyboard_mouse]\npause = [{ Key = \"Escape\" }]\nback = [{ Key = \"Escape\" }, { Key = \"Backspace\" }]\nattack = [{ Mouse = \"Left\" }]\n";
+        let bindings: ActionBindings = toml::from_str(text).unwrap();
+        assert!(!bindings.binds(escape));
+        assert_eq!(bindings.sources(Device::KeyboardMouse, Action::Pause), &[key(KeyCode::Enter)]);
+        assert_eq!(bindings.sources(Device::KeyboardMouse, Action::Back), &[key(KeyCode::Backspace)]);
+        // a player's own choices stay
+        assert_eq!(bindings.sources(Device::KeyboardMouse, Action::Attack), &[Source::Mouse(MouseButton::Left)]);
+        // Enter taken by a battle action leaves Pause on its other key
+        let text = "[keyboard_mouse]\npause = [{ Key = \"Escape\" }, { Key = \"KeyP\" }]\nattack = [{ Key = \"Enter\" }]\n";
+        let bindings: ActionBindings = toml::from_str(text).unwrap();
+        assert_eq!(bindings.sources(Device::KeyboardMouse, Action::Pause), &[key(KeyCode::KeyP)]);
     }
 
     /// a Wheel Notch saved on an action that holds is dropped on load.

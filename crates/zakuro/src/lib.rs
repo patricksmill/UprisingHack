@@ -1843,14 +1843,9 @@ impl App {
                     self.keyboard.release();
                     return;
                 }
-                // the Frontend Menu: F12 always, Escape and Home too for a
-                // title whose Escape is the console's; Kid Icarus's Escape is
-                // its own Pause and Back
-                KeyCode::F12 if self.game.is_some() => {
-                    self.toggle_frontend_menu();
-                    return;
-                }
-                KeyCode::Escape if self.game.is_some() && !self.keyboard.acting() => {
+                // the Frontend Menu: F12 and Escape always; Kid Icarus's
+                // own Pause is on Enter in a battle
+                KeyCode::F12 | KeyCode::Escape if self.game.is_some() => {
                     self.toggle_frontend_menu();
                     return;
                 }
@@ -3479,7 +3474,7 @@ impl App {
                     mouse.idol_view_stick(orbit);
                 }
                 // the controls video before Chapter 1 ends on Start, which
-                // Skip holds there; Back, Escape on a keyboard, ends it too
+                // Skip holds there; Back, Backspace on a keyboard, ends it too
                 use zakuro_core::services::hid::PadState;
                 if input.buttons.contains(PadState::B) && game.system.aim_mouse.as_ref().is_some_and(|mouse| mouse.quit_shown(frame)) {
                     input.buttons.set(PadState::START, true);
