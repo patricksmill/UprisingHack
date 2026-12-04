@@ -1226,8 +1226,8 @@ impl System {
         }
 
         self.renderer.end_frame();
-        // Kid Icarus draws its right eye even with the 3D off, never shown
-        self.gpu.set_unseen_target(self.aim_mouse.as_ref().map(|_| aim_mouse::RIGHT_EYE));
+        // Kid Icarus draws its right eye even with the 3D off, never shown: a safety net for any Right Eye Pass Single View doesn't skip
+        self.gpu.set_unseen_target(aim_mouse::single_view::active(self).then_some(aim_mouse::RIGHT_EYE));
 
         // grab any buffer swap the game queued straight in GSP shared memory b4 the LCDs latch whatever's configured
         services::gsp::refresh(self);

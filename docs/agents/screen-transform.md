@@ -88,6 +88,8 @@ Anchors are layout-rule data, not runtime fields: edge-anchored Controls and cen
 
 ### One view
 
+Planned to change with Stereo 3D ([ADR 0020](../adr/0020-stereo-3d-draws-the-right-eye-only-when-on.md), issue #113): Single View will skip the right eye's passes on the CPU too, and the 3D settings come back.
+
 The pipeline draws one view: the top screen as shown. Kid Icarus draws every top-screen pass twice, into the left eye (`0x18080000`, shown) and the right eye (`0x18000000`, never shown with the 3D off), even with the slider down. The GPU drops every draw into the right eye's target at the top screen's size (`aim_mouse::RIGHT_EYE`, set each frame while the mouse module is attached); the bottom screen reuses that VRAM at 240×320 and is kept. Replays are made once, into the shown eye (the Retreat Dialog's words at `0x007258C0`). The 3D settings are hidden and always off.
 
 ## Behaviour invariants

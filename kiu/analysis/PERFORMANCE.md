@@ -202,6 +202,28 @@ byte-identical; bottom captures differ by at most 1 in a channel, as the
 bottom blends over what the right eye left in the shared VRAM. The guest
 still builds the right eye's command lists (CPU); only the GPU work goes.
 
+**Mono path, CPU skip done, 4 December 2026 (Single View, ADR 0020).** The
+game no longer builds the Right Eye Passes either: a stop on the eye switch
+`0x00916588` sends each pass's switch to target 2 on to where it switches back
+(`aim_mouse::single_view`, spans in `STEREO_CENSUS.md`). The callers stay
+recompiled; only the 18-instruction switch is interpreted. Release kiutrace,
+installed DLL, 3×, `KIUTRACE_DIRECT`, `overclock 2` and the benchmark's hooks,
+300 frames after 90, against `origin/main` built the same way, interleaved:
+
+| State | Main, median of 10 | Single View | Recompiled / interpreted per 300 frames |
+| --- | --- | --- | --- |
+| Land battle (RecompLauncher 4) | 0.79 s | 0.77 s | 213.7M → 210.3M / 2.21M → 2.18M |
+| Free-flight air (UprisingHack 8) | 1.19 s | 1.19 s | 223.4M → 221.3M / 1.93M → 1.88M |
+| Fiend's Cauldron (RecompLauncher 3) | 0.90–1.07 s | 0.79–1.02 s (6 runs) | 231.2M → 230.7M / 1.08M → 1.08M |
+
+The right eye's work was already cheap once its draws were dropped: the
+saving is about 1.5% of the guest's instructions, and wall time is within this
+machine's noise (single runs swung up to 2× between rounds). The 7.41 s of
+the 5 November script was not rerun; this is the same-script before/after.
+Every top and bottom capture of 13 states (56 shots) is byte-identical to
+main's. Skipping the right eye's clear as well made the Cauldron 2–3× slower
+on the GPU (the bottom screen shares that memory), so it stays.
+
 ### 3. Replace interpreter-only hook stops with compiled callbacks
 
 The measured build's `aim_mouse::PLACES` marks 30 addresses for interpretation. This

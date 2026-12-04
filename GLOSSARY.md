@@ -188,6 +188,34 @@ _Avoid_: UI shrink, sprite unstretch, aspect correction
 The game showing a new picture on every host refresh above 60 Hz while gameplay keeps its 60 FPS speed.
 _Avoid_: High FPS, uncapped, 120 FPS patch
 
+**Stereo 3D**:
+The setting that shows the top screen in 3D, each Eye its own picture, through a Stereo Output. It is the only time the game draws the top screen twice per frame.
+_Avoid_: 3D mode, 3D slider (for the setting), stereoscopy
+
+**Eye**:
+One of the top screen's two pictures: the left, shown on a flat screen and the only one drawn in Single View, and the right, drawn only while Stereo 3D is on.
+_Avoid_: View, camera (for the picture)
+
+**Right Eye Pass**:
+A top-screen pass the game draws a second time into the right Eye, with the right camera. Single View skips each one with a hook.
+_Avoid_: Stereo pass, second draw
+
+**Single View**:
+Drawing only the left Eye, with Stereo 3D off or its Depth at 0.
+_Avoid_: Mono mode, 2D mode, One view
+
+**Depth**:
+How far apart the game draws the Eyes, 0 to 100, the console's 3D slider.
+_Avoid_: Separation, strength, convergence
+
+**Stereo Output**:
+How the presenter shows the two Eyes: anaglyph, side by side, top and bottom (each full or half), or interlaced.
+_Avoid_: 3D format, SBS mode (for the setting)
+
+**VR Screen**:
+The top screen shown in a headset through OpenXR as a floating stereo panel, the game's own camera unchanged.
+_Avoid_: VR mode, head tracking
+
 ### Build
 
 **C Override**:
