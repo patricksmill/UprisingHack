@@ -4,9 +4,9 @@ Every game address the port's hooks use, mapped from Kid Icarus: Uprising USA Re
 
 ## Summary
 
-- Hex values in the address range (0x00100000 up to 0x00F40000) in `crates/zakuro-core/src/aim_mouse.rs`, `crates/zakuro-core/src/aim_mouse/*.rs` and `kiu/overrides/*.c`: **486**.
-- Not game addresses (flags, masks, a hash, pages a test maps): **15**, under [Not addresses](#not-addresses).
-- Mapped with confidence: **471**: text 404 (392 at 17/17, 12 below with every miss explained), rodata 52, data 4, bss 11. By use: 381 in code, 13 only in tests, 77 only in comments.
+- Hex values in the address range (0x00100000 up to 0x00F40000) in `crates/zakuro-core/src/aim_mouse.rs`, `crates/zakuro-core/src/aim_mouse/*.rs` (not `region.rs`, whose tests hold European and Japanese addresses) and `kiu/overrides/*.c`: **493**.
+- Not game addresses (flags, masks, a hash, pages a test maps, Japanese addresses a test uses): **18**, under [Not addresses](#not-addresses).
+- Mapped with confidence: **475**: text 407 (395 at 17/17, 12 below with every miss explained), rodata 53, data 4, bss 11. By use: 385 in code, 13 only in tests, 77 only in comments.
 - Unresolved: **0**.
 - `PINNED` in `crates/zakuro/src/recompile.rs` holds no addresses: it pins the C Overrides to the USA code's hash (0xD6E028C6175A2B07), so the European code gets generated functions in their place. The overrides' own addresses are in the text table.
 - The [European build table](FINDINGS.md#european-build-eur) in FINDINGS.md checks out: `region_map.py check` (then `eur_map.py`) verifies 54/54 rows.
@@ -22,6 +22,9 @@ Both `code.bin` are the decompressed ExeFS `.code`; the USA one matches the SHA-
 ## Text
 
 | USA | EUR | Score | How | Use | Name | First reference |
+| 0x001ED480 | 0x001ED460 | 17/17 | in | code |  | `crates/zakuro-core/src/aim_mouse/screen_transform.rs:953` |
+| 0x00A150F4 | 0x00A15378 | 17/17 | in | code | DRAW_QUIT | `crates/zakuro-core/src/aim_mouse.rs:1384` (+1) |
+| 0x00A18440 | 0x00A186C4 | 17/17 | in | code | QUIT_SITE | `crates/zakuro-core/src/aim_mouse.rs:1382` (+1) |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0x001018E8 | 0x00101904 | 17/17 | in | doc |  | `crates/zakuro-core/src/aim_mouse/command_lists.rs:4` |
 | 0x0012BC68 | 0x0012BC84 | 16/17, misses explained | in | code | SET_VIEWPORT | `crates/zakuro-core/src/aim_mouse.rs:1085` (+1) |
@@ -446,6 +449,7 @@ The text rows below 17, and why each miss is no difference:
 ## Rodata
 
 | USA | EUR | Score | EUR - USA | Use | Name | First reference |
+| 0x00CA046C | 0x00CA046C | 17/17, literal 1/1 | +0x0 | code |  | `crates/zakuro-core/src/aim_mouse/screen_transform.rs:1024` |
 | --- | --- | --- | --- | --- | --- | --- |
 | 0x00CA2730 | 0x00CA2730 | 17/17, literal 1/1 | +0x0 | code |  | `crates/zakuro-core/src/aim_mouse/menu_top.rs:1767` (+1) |
 | 0x00CA2AA0 | 0x00CA2AA0 | 17/17, literal 1/1 | +0x0 | code |  | `crates/zakuro-core/src/aim_mouse/menu_top.rs:1766` (+1) |
@@ -523,6 +527,9 @@ The text rows below 17, and why each miss is no difference:
 ## Not addresses
 
 | Value | What it is | First reference |
+| 0x00600000 | a made-up return address in a test | `crates/zakuro-core/src/aim_mouse.rs:5517` |
+| 0x00D6365C | the Japanese build's SAVE (USA 0x00D636C4), which a test writes | `crates/zakuro-core/src/aim_mouse.rs:6064` |
+| 0x00D767B4 | the Japanese build's address of the bss static at USA 0x00D7681C, in a test | `crates/zakuro-core/src/aim_mouse.rs:6051` |
 | --- | --- | --- |
 | 0x00100000 | PANEL_OFF: a flag bit of the power panel (and the text base, in a comment) | `crates/zakuro-core/src/aim_mouse.rs:1487` (+4) |
 | 0x00123456 | a made-up return address in a test | `crates/zakuro-core/src/aim_mouse.rs:5130` (+1) |

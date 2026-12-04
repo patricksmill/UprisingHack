@@ -1679,8 +1679,13 @@ impl App {
         if system.title.as_ref().is_some_and(|title| zakuro_core::aim_mouse::ported(title.program_id())) {
             if let Some(library) = &mut system.recompiled {
                 let build = system.build;
-                if !zakuro_core::aim_mouse::PLACES.iter().all(|&address| library.interpret_at(build.game(address)) > 0) {
-                    log::warn!("the recompiled code lacks a function mouse aiming stops in, interpreting all of it");
+                let unplaced: Vec<String> = zakuro_core::aim_mouse::PLACES
+                    .iter()
+                    .filter(|&&address| library.interpret_at(build.game(address)) == 0)
+                    .map(|&address| format!("USA {address:#010X} (game {:#010X})", build.game(address)))
+                    .collect();
+                if !unplaced.is_empty() {
+                    log::warn!("the recompiled code lacks a function mouse aiming stops in, interpreting all of it: {}", unplaced.join(", "));
                     system.recompiled = None;
                 }
             }

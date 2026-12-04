@@ -189,6 +189,24 @@ mod tests {
         assert_eq!(Build::of(JPN_PROGRAM_ID), Some(Build::Jpn));
     }
 
+    // a stop the running build has no address for leaves the recompiled code
+    // without the function it is in, and the frontend then interprets all
+    // of it: every place, Scripted Menu update and Screen vtable must have
+    // one in each build, and come back from it
+    #[test]
+    fn every_place_and_screen_is_in_each_build() {
+        use super::super::screen_transform::{SCREENS, SCRIPTED_UPDATES};
+        let addresses = super::super::PLACES.iter().chain(&SCRIPTED_UPDATES).copied().chain(SCREENS.iter().filter_map(|spec| spec.vtable()));
+        for build in [Build::Eur, Build::Jpn] {
+            let missing: Vec<String> = addresses
+                .clone()
+                .filter(|&address| build.game(address) == NOWHERE || build.usa(build.game(address)) != address)
+                .map(|address| format!("{address:#010X} -> {:#010X}", build.game(address)))
+                .collect();
+            assert!(missing.is_empty(), "{build:?} lacks {missing:?}");
+        }
+    }
+
     #[test]
     fn the_ranges_are_sorted_and_apart() {
         for ranges in [eur::USA_TO_EUR, eur::EUR_TO_USA, jpn::USA_TO_JPN, jpn::JPN_TO_USA] {
