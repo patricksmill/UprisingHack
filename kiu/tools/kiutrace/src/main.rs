@@ -520,20 +520,14 @@ fn main() {
                     aim_mouse.top_screen_touch(frames, 0.0, 0.0, false);
                 }
             }
-            "cauldronrule" | "cauldronvisible" => {
+            // the same as `layervisible cauldron <key> <0|1>`
+            "cauldronvisible" => {
                 use zakuro_core::aim_mouse::CauldronRole;
                 let role = words.get(1).and_then(|name| CauldronRole::from_name(name))
-                    .unwrap_or_else(|| panic!("{} requires a Cauldron role: top, panel, bar, dial, back, moveout, rest, ring or hint", words[0]));
+                    .unwrap_or_else(|| panic!("cauldronvisible requires a Cauldron Layer: top, panel, bar, dial, back, moveout, rest, ring, hint or hearts"));
                 let mouse = system.aim_mouse.get_or_insert_with(Default::default);
                 let mut rules = mouse.cauldron_rules();
-                let rule = rules.rule_mut(role);
-                if words[0] == "cauldronvisible" {
-                    rule.visible = num(2) != 0;
-                } else {
-                    rule.to = [float(2), float(3), float(4), float(5)];
-                    rule.from = [float(6), float(7), float(8), float(9)];
-                    (rule.anchor, rule.anchor_y) = (float(10), float(11));
-                }
+                rules.rule_mut(role).visible = num(2) != 0;
                 mouse.set_cauldron_rules(rules);
             }
             "hover" | "unhover" => {
@@ -654,7 +648,9 @@ fn main() {
                 let mut overrides = mouse.editor_overrides();
                 let (screen, part) = (num(1) as usize, num(2) as usize);
                 overrides.retain(|&(kept, index, _)| (kept, index) != (screen, part));
-                overrides.push((screen, part, [float(3), float(4), float(5), float(6)]));
+                // a 400-wide box, as index-keyed layouts kept them, made a rule
+                let role = zakuro_core::aim_mouse::scripted_layer_roles(screen).get(part).copied().unwrap_or(zakuro_core::aim_mouse::Role::Control);
+                overrides.push((screen, part, zakuro_core::aim_mouse::LayerRule::from_box(role, [float(3), float(4), float(5), float(6)])));
                 mouse.set_editor_overrides(overrides);
             }
             "visible" => {
@@ -664,28 +660,70 @@ fn main() {
                 mouse.set_editor_layer_visible(index, num(2) != 0);
             }
             "pausevisible" => {
+                // a Pause part by its rule's name: span, center, left, ... label
                 let mouse = system.aim_mouse.get_or_insert_with(Default::default);
-                let mut rules = mouse.pause_rules();
-                let role = zakuro_core::aim_mouse::QuadRole::ALL.into_iter().find(|role| Some(role.name()) == words.get(1).copied())
-                    .expect("pausevisible requires a Pause rule name");
-                let rule = rules.rule_mut(role);
-                rule.visible = num(2) != 0;
-                mouse.set_pause_rules(rules);
+                let key = words.get(1).copied().expect("pausevisible requires a Pause rule name");
+                let rule = mouse.ruled_rule_named("Pause", key).expect("pausevisible requires a Pause rule name");
+                mouse.set_ruled_rule_named("Pause", key, zakuro_core::aim_mouse::LayerRule { visible: num(2) != 0, ..rule });
             }
-            "dialogrule" | "dialogvisible" => {
+            "layerrule" | "layervisible" | "layerroom" => {
+                // layerrule <screen> <key> <anchor> <x> <y> <width> <height> [scale] [role]
+                // layervisible <screen> <key> <0|1>
+                // layerroom <screen> <key> <left share> <px> <top share> <px> <right share> <px> <bottom share> <px> <width> <height>
+                // layerroom <screen> <key> none
+                // (a Scale Mode's spaces as _: Fit_both)
+                // a Layer by key (ADR 0019, step 5), of a Rust-placed Screen
+                // (pause, loading, dialog, cauldron) or a Scripted Menu, by
+                // its GLOSSARY.md name with _ for spaces
+                use zakuro_core::aim_mouse::{scripted_layer_keys, scripted_layer_roles, scripted_screen_named, Role};
                 let mouse = system.aim_mouse.get_or_insert_with(Default::default);
-                let mut rules = mouse.dialog_rules();
-                let rule = match words.get(1).copied() {
-                    Some("span") => &mut rules.span,
-                    Some("panel") => &mut rules.panel,
-                    _ => panic!("{} requires a Retreat Dialog rule: span or panel", words[0]),
+                let screen = ruled_screen(words.get(1).copied().expect("a Screen"));
+                let key = words.get(2).copied().expect("a Layer key");
+                // a Scripted Menu's: its rule, else where the port puts it
+                let scripted = mouse.ruled_rule_named(&screen, key).is_none().then(|| scripted_screen_named(&screen)).flatten().map(|at| {
+                    let part = scripted_layer_keys(at).iter().position(|kept| kept == key).unwrap_or_else(|| panic!("{screen} has no Layer {key:?}"));
+                    (at, part)
+                });
+                let rule = match scripted {
+                    Some((at, part)) => mouse.editor_overrides().into_iter().find(|&(kept, index, _)| (kept, index) == (at, part)).map(|(.., rule)| rule)
+                        .unwrap_or_else(|| {
+                            let role = scripted_layer_roles(at).get(part).copied().unwrap_or(Role::Control);
+                            zakuro_core::aim_mouse::LayerRule::new(role, zakuro_core::aim_mouse::Anchor::TOP_LEFT, [0.0; 2], [1.0; 2], zakuro_core::aim_mouse::ScaleMode::Fit, true)
+                        }),
+                    None => mouse.ruled_rule_named(&screen, key).unwrap_or_else(|| panic!("{screen} has no Layer {key:?}")),
                 };
-                if words[0] == "dialogvisible" {
-                    rule.visible = num(2) != 0;
+                let rule = if words[0] == "layervisible" {
+                    zakuro_core::aim_mouse::LayerRule { visible: num(3) != 0, ..rule }
+                } else if words[0] == "layerroom" {
+                    use zakuro_core::aim_mouse::{Edge, Room};
+                    let edge = |at: usize| Edge { share: float(at), px: float(at + 1) };
+                    let room = (words[3] != "none").then(|| Room { left: edge(3), top: edge(5), right: edge(7), bottom: edge(9), size: [float(11), float(12)] });
+                    zakuro_core::aim_mouse::LayerRule { room, ..rule }
                 } else {
-                    rule.to = [float(2), float(3), float(4), float(5)];
+                    let anchor: zakuro_core::aim_mouse::Anchor = words[3].to_owned().try_into().expect("an anchor such as top-left");
+                    let scale = words.get(8).map_or(rule.scale, |scale| scale.replace('_', " ").try_into().expect("a Scale Mode"));
+                    let role = words.get(9).map_or(rule.role, |name| Role::ALL.into_iter().find(|role| role.name() == *name).expect("a Role"));
+                    zakuro_core::aim_mouse::LayerRule { room: rule.room, ..zakuro_core::aim_mouse::LayerRule::new(role, anchor, [float(4), float(5)], [float(6), float(7)], scale, rule.visible) }
+                };
+                match scripted {
+                    Some((at, part)) => {
+                        let mut overrides = mouse.editor_overrides();
+                        overrides.retain(|&(kept, index, _)| (kept, index) != (at, part));
+                        overrides.push((at, part, rule));
+                        mouse.set_editor_overrides(overrides);
+                    }
+                    None => { mouse.set_ruled_rule_named(&screen, key, rule); }
                 }
-                mouse.set_dialog_rules(rules);
+            }
+            "dialogvisible" => {
+                let mouse = system.aim_mouse.get_or_insert_with(Default::default);
+                let key = match words.get(1).copied() {
+                    Some("span") => "dimming",
+                    Some("panel") => "panel",
+                    _ => panic!("dialogvisible requires a Retreat Dialog Layer: span or panel"),
+                };
+                let rule = mouse.ruled_rule_named("Retreat Dialog", key).expect("the Retreat Dialog's Layers");
+                mouse.set_ruled_rule_named("Retreat Dialog", key, zakuro_core::aim_mouse::LayerRule { visible: num(2) != 0, ..rule });
             }
             "navlink" => {
                 use zakuro_core::aim_mouse::NavigationDirection;
@@ -1437,3 +1475,14 @@ mod tests {
     }
 }
 
+/// a Rust-placed Screen as a script names it: its GLOSSARY.md name with _
+/// for spaces, or loading, dialog or pause.
+fn ruled_screen(word: &str) -> String {
+    match word {
+        "loading" => "Midstage Loading".to_owned(),
+        "dialog" => "Retreat Dialog".to_owned(),
+        "pause" => "Pause".to_owned(),
+        "cauldron" => "Fiend's Cauldron".to_owned(),
+        _ => word.replace('_', " "),
+    }
+}

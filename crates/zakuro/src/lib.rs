@@ -10,6 +10,7 @@ mod gamepad;
 mod gui;
 mod gyro;
 mod input;
+mod layout_file;
 mod library;
 mod menu_pad;
 mod menus;
@@ -32,7 +33,7 @@ use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
 use zakuro_common::Screen;
-use zakuro_core::aim_mouse::{CauldronRules, DialogRules, LoadingRules, NavigationLink, PauseRules};
+use zakuro_core::aim_mouse::{CauldronRules, DialogRules, LayerRule, LegacyCauldronRules, LegacyDialogRules, LegacyLoadingRules, LegacyPauseRules, LoadingRules, NavigationLink, PauseRules};
 use zakuro_core::{loader, Config, FrameOutcome, System};
 use zakuro_gpu::{layout, GpuScreen, Overlay, PresentError, RendererKind, ScreenImage};
 
@@ -47,50 +48,81 @@ use settings::{CameraSource, MicrophoneSource, Renderer, Screens, Settings};
 pub use zakuro_core::memory::Memory;
 pub use zakuro_core::recompiled::Linked;
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, Default)]
 struct SavedLayout {
-    /// fingerprints of the port's layout the file was saved over, one per
-    /// section (`layout_sections`), absent in older files: a section that
-    /// still matches one was not edited and follows the port's layout.
-    #[serde(default)]
+    /// fingerprints of the port's rules an older file was saved over, one
+    /// per set (`layout_sections`): a set that still matches one was not
+    /// edited and follows the port's Layers. Read, never written.
+    #[serde(default, skip_serializing)]
     base: Vec<String>,
-    /// Scripted Menu parts hidden by the editor, by screen and part, absent
-    /// in older files. first, as TOML wants its values before its tables.
-    #[serde(default)]
+    /// index-keyed Scripted Menu edits, as files before ADR 0019 kept them:
+    /// read once and converted to `screens`, never written.
+    #[serde(default, skip_serializing)]
     hidden: Vec<(usize, usize)>,
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     layers: Vec<SavedLayer>,
-    /// Scripted Menu layer orders the editor arranged, absent in older
-    /// files, which keep the game's order.
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     orders: Vec<SavedOrder>,
-    /// absent in files written before Pause rules were kept.
-    #[serde(default)]
-    pause: Option<PauseRules>,
-    /// the Retreat Dialog's rules, absent in older files.
-    #[serde(default)]
-    dialog: Option<DialogRules>,
-    /// explicit Control-to-Control navigation links, absent in older files.
-    #[serde(default)]
+    /// Pause's rules as files before ADR 0019's step 5 kept them: read
+    /// once, converted to its Layers under `screens`, never written.
+    #[serde(default, skip_serializing)]
+    pause: Option<LegacyPauseRules>,
+    /// the Retreat Dialog's rules as files before ADR 0019's step 5 kept
+    /// them: read once, converted to its Layers under `screens`, never
+    /// written.
+    #[serde(default, skip_serializing)]
+    dialog: Option<LegacyDialogRules>,
+    #[serde(default, skip_serializing)]
     navigation: Vec<NavigationLink>,
-    /// the Fiend's Cauldron's rules, absent in older files. last, as its
-    /// rules are an array of tables.
-    #[serde(default)]
-    cauldron: Option<CauldronRules>,
-    /// the Midstage Loading's rules, absent in older files; a list of
-    /// tables like the Cauldron's.
-    #[serde(default)]
-    loading: Option<LoadingRules>,
-    /// the editor's layer folders, by Screen; absent in older files.
-    #[serde(default)]
+    /// the Fiend's Cauldron's rules as files before ADR 0019's step 5 kept
+    /// them, an array of tables: read once, converted to its Layers under
+    /// `screens`, never written.
+    #[serde(default, skip_serializing)]
+    cauldron: Option<LegacyCauldronRules>,
+    /// the Midstage Loading's rules as files before ADR 0019's step 5 kept
+    /// them, a list of tables like the Cauldron's: read once, converted to
+    /// its Layers under `screens`, never written.
+    #[serde(default, skip_serializing)]
+    loading: Option<LegacyLoadingRules>,
+    #[serde(default, skip_serializing)]
     folders: Vec<menus::EditorFolder>,
-    /// the names the editor gave layers, by Screen; absent in older files.
-    #[serde(default)]
+    #[serde(default, skip_serializing)]
     names: Vec<menus::EditorName>,
+    /// the Scripted Menus' layouts by name (ADR 0019): all of them in the
+    /// port's file, only what was edited in the data folder's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    screens: Vec<layout_file::SavedScreen>,
+}
+
+impl SavedLayout {
+    /// whether it keeps Scripted Menu edits by index, as before ADR 0019.
+    fn legacy(&self) -> bool {
+        !(self.hidden.is_empty() && self.layers.is_empty() && self.orders.is_empty() && self.navigation.is_empty()
+            && self.folders.is_empty() && self.names.is_empty())
+    }
+
+    /// its index-keyed edits, made rules.
+    fn legacy_runtime(&self) -> layout_file::Scripted {
+        layout_file::Scripted {
+            overrides: self.layers.iter().map(|layer| (layer.screen, layer.part, layout_file::legacy_rule(layer.screen, layer.part, layer.to))).collect(),
+            hidden: self.hidden.clone(),
+            orders: self.orders.iter().map(|order| (order.screen, order.parts.clone())).collect(),
+            navigation: self.navigation.clone(),
+            folders: self.folders.clone(),
+            names: self.names.clone(),
+            margins: Vec::new(),
+            parents: Vec::new(),
+        }
+    }
+
+    /// its Scripted Menus by name, a legacy file's converted whole.
+    fn keyed_screens(&self) -> Vec<layout_file::SavedScreen> {
+        if self.legacy() { layout_file::from_runtime(&self.legacy_runtime(), &[]) } else { self.screens.clone() }
+    }
 }
 
 /// one Screen's layers as the editor stacked them: stable part indices,
-/// back to front.
+/// back to front. Index-keyed files only.
 #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq)]
 struct SavedOrder {
     screen: usize,
@@ -106,7 +138,7 @@ struct SavedLayer {
 
 /// the port's menu layout, which every launch starts from: the editor's
 /// saved layout, made the defaults. `--menu-editor` reads the data folder's
-/// menu-layout.toml instead, once Save layout has written one.
+/// menu-layout.toml over it instead, once Save layout has written one.
 const DEFAULT_LAYOUT: &str = include_str!("../../../kiu/menu-layout.toml");
 
 fn default_layout() -> SavedLayout {
@@ -117,6 +149,13 @@ fn layout_path(data_dir: &Option<PathBuf>) -> PathBuf {
     data_dir.clone().unwrap_or_default().join("menu-layout.toml")
 }
 
+/// where Save layout also writes the whole layout, the port's with the
+/// edits over it, ready to copy over `kiu/menu-layout.toml`.
+fn full_layout_path(data_dir: &Option<PathBuf>) -> PathBuf {
+    data_dir.clone().unwrap_or_default().join("menu-layout-full.toml")
+}
+
+/// the data folder's file as written, or the port's when there is none.
 fn load_layout(data_dir: &Option<PathBuf>) -> Result<SavedLayout, String> {
     let path = layout_path(data_dir);
     let text = match std::fs::read_to_string(&path) {
@@ -127,50 +166,86 @@ fn load_layout(data_dir: &Option<PathBuf>) -> Result<SavedLayout, String> {
     toml::from_str(&text).map_err(|error| format!("Could not read {}: {error}", path.display()))
 }
 
-/// the layout the editor starts from: the data folder's saved layout, with
-/// every section the user never edited taken from the port's layout as it
-/// is now. A section is unedited when it matches the port's layout it was
-/// saved over (the file's `base`), or, for a file saved before `base` was
-/// kept, any layout the port has shipped (`SHIPPED_SECTIONS`).
+/// the layout the editor starts from: the data folder's edits over the
+/// port's layout, `screens` whole.
 fn editor_layout(data_dir: &Option<PathBuf>) -> Result<SavedLayout, String> {
     Ok(over_defaults(load_layout(data_dir)?, default_layout()))
 }
 
-fn over_defaults(mut saved: SavedLayout, defaults: SavedLayout) -> SavedLayout {
+/// `saved` (the data folder's) over `defaults` (the port's), `screens`
+/// whole. Scripted Menus: the saved edits by name over the port's; an
+/// index-keyed file is converted once, its Screens the user never edited
+/// (by `base` or `SHIPPED_SECTIONS`) left to the port. Rules: a set the user
+/// never edited is the port's as it is now.
+fn over_defaults(saved: SavedLayout, defaults: SavedLayout) -> SavedLayout {
     let known: std::collections::HashSet<String> = saved.base.iter().cloned()
         .chain(SHIPPED_SECTIONS.iter().map(|&hash| format!("{hash:016x}"))).collect();
+    let port = defaults.keyed_screens();
+    let mut edits = if saved.legacy() { legacy_edits(&saved, &known, &port) } else { saved.screens.clone() };
     // a file without a set of rules was saved before they were kept
     let unset = |key: &SectionKey, layout: &SavedLayout| match key {
-        SectionKey::Screen(_) => false,
+        SectionKey::Screen(_) => true,
         SectionKey::Pause => layout.pause.is_none(),
         SectionKey::Dialog => layout.dialog.is_none(),
         SectionKey::Cauldron => layout.cauldron.is_none(),
         SectionKey::Loading => layout.loading.is_none(),
     };
     let edited = |key: &SectionKey, layout: &SavedLayout| !unset(key, layout) && !known.contains(&section_hash(key, layout));
-    let keys: std::collections::BTreeSet<SectionKey> = layout_sections(&saved).into_iter().chain(layout_sections(&defaults)).collect();
-    for key in keys {
-        if edited(&key, &saved) { continue; }
-        match key {
-            SectionKey::Screen(screen) => {
-                saved.layers.retain(|layer| layer.screen != screen);
-                saved.layers.extend(defaults.layers.iter().filter(|layer| layer.screen == screen).map(|layer| SavedLayer { screen, part: layer.part, to: layer.to }));
-                saved.hidden.retain(|&(at, _)| at != screen);
-                saved.hidden.extend(defaults.hidden.iter().filter(|&&(at, _)| at == screen));
-                saved.orders.retain(|order| order.screen != screen);
-                saved.orders.extend(defaults.orders.iter().filter(|order| order.screen == screen).map(|order| SavedOrder { screen, parts: order.parts.clone() }));
-            }
-            SectionKey::Pause => saved.pause = defaults.pause,
-            SectionKey::Dialog => saved.dialog = defaults.dialog,
-            SectionKey::Cauldron => saved.cauldron = defaults.cauldron.clone(),
-            SectionKey::Loading => saved.loading = defaults.loading.clone(),
-        }
+    // a Rust-placed Screen's rules as an older file kept them whole, when
+    // edited, become its Layers' edits by name over the port's
+    if edited(&SectionKey::Dialog, &saved) {
+        if let Some(dialog) = saved.dialog { edits.push(layout_file::ruled_saved(&dialog.rules())); }
     }
-    saved
+    if edited(&SectionKey::Loading, &saved) {
+        if let Some(loading) = &saved.loading { edits.push(layout_file::ruled_saved(&loading.rules())); }
+    }
+    if edited(&SectionKey::Pause, &saved) {
+        if let Some(pause) = &saved.pause { edits.push(layout_file::ruled_saved(&pause.rules())); }
+    }
+    if edited(&SectionKey::Cauldron, &saved) {
+        if let Some(cauldron) = &saved.cauldron { edits.push(layout_file::ruled_saved(&cauldron.rules())); }
+    }
+    SavedLayout {
+        screens: layout_file::overlay(&port, &edits),
+        ..SavedLayout::default()
+    }
 }
 
-/// a part of a layout the port may change on its own: one Scripted Menu's
-/// moved, hidden and stacked layers, or one set of rules.
+/// an index-keyed data-folder file's Scripted Menu edits, by name, over the
+/// port's layout `port`: each Screen it edited (its section matching no
+/// layout the port saved or shipped) as it was saved, every navigation
+/// link, folder and name as saved, as before.
+fn legacy_edits(saved: &SavedLayout, known: &std::collections::HashSet<String>, port: &[layout_file::SavedScreen]) -> Vec<layout_file::SavedScreen> {
+    let (mut scripted, missing) = layout_file::to_runtime(port);
+    let old = saved.legacy_runtime();
+    for key in layout_sections(saved) {
+        let SectionKey::Screen(screen) = key else { continue };
+        if known.contains(&section_hash(&key, saved)) { continue; }
+        scripted.overrides.retain(|&(at, ..)| at != screen);
+        scripted.overrides.extend(old.overrides.iter().filter(|&&(at, ..)| at == screen).copied());
+        scripted.hidden.retain(|&(at, _)| at != screen);
+        scripted.hidden.extend(old.hidden.iter().filter(|&&(at, _)| at == screen).copied());
+        scripted.orders.retain(|(at, _)| *at != screen);
+        scripted.orders.extend(old.orders.iter().filter(|(at, _)| *at == screen).cloned());
+    }
+    scripted.navigation = old.navigation;
+    scripted.folders = old.folders;
+    scripted.names = old.names;
+    // the Rust-placed Screens are not Scripted Menus: an index-keyed file's
+    // edits of them come from its own rules (over_defaults)
+    let port: Vec<_> = port.iter().filter(|saved| !layout_file::RULED_SCREENS.contains(&saved.screen.as_str())).cloned().collect();
+    layout_file::diff(&layout_file::from_runtime(&scripted, &missing), &port)
+}
+
+/// every set of rules an older layout may keep whole. Pause, the Retreat
+/// Dialog, the Fiend's Cauldron and the Midstage Loading are kept by name
+/// under `screens` now (ADR 0019, step 5); their fingerprints only tell
+/// whether an older file edited them.
+const LEGACY_SECTIONS: [SectionKey; 4] = [SectionKey::Pause, SectionKey::Dialog, SectionKey::Cauldron, SectionKey::Loading];
+
+/// a part of a layout the port may change on its own: one set of rules,
+/// or, in an index-keyed file only, one Scripted Menu's moved, hidden and
+/// stacked layers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum SectionKey {
     Screen(usize),
@@ -184,8 +259,7 @@ fn layout_sections(layout: &SavedLayout) -> Vec<SectionKey> {
     let screens: std::collections::BTreeSet<usize> = layout.layers.iter().map(|layer| layer.screen)
         .chain(layout.hidden.iter().map(|&(screen, _)| screen))
         .chain(layout.orders.iter().map(|order| order.screen)).collect();
-    screens.into_iter().map(SectionKey::Screen)
-        .chain([SectionKey::Pause, SectionKey::Dialog, SectionKey::Cauldron, SectionKey::Loading]).collect()
+    screens.into_iter().map(SectionKey::Screen).chain(LEGACY_SECTIONS).collect()
 }
 
 /// a section's fingerprint: FNV-1a over its canonical TOML, so it is the
@@ -210,7 +284,7 @@ fn section_hash(key: &SectionKey, layout: &SavedLayout) -> String {
         }
         SectionKey::Pause => toml::to_string(&Rules { rules: layout.pause }),
         SectionKey::Dialog => toml::to_string(&Rules { rules: layout.dialog }),
-        SectionKey::Cauldron => toml::to_string(&Rules { rules: layout.cauldron.as_ref().map(CauldronRules::fingerprint) }),
+        SectionKey::Cauldron => toml::to_string(&Rules { rules: layout.cauldron.as_ref().map(LegacyCauldronRules::fingerprint) }),
         SectionKey::Loading => toml::to_string(&Rules { rules: layout.loading.clone() }),
     }.unwrap_or_default();
     let text = format!("{key:?}\n{text}");
@@ -270,37 +344,58 @@ const SHIPPED_SECTIONS: &[u64] = &[
     0xf61513cf8fb3f3c6,
 ];
 
-fn save_layout(
-    data_dir: &Option<PathBuf>,
-    layers: &[(usize, usize, [f32; 4])],
+/// what a launch's layout gives the game: the rules, the Scripted Menus'
+/// edits by index, and what of the saved layout the port no longer has.
+struct StartLayout {
     pause: PauseRules,
     dialog: DialogRules,
     cauldron: CauldronRules,
     loading: LoadingRules,
-    navigation: Vec<NavigationLink>,
-    hidden: Vec<(usize, usize)>,
-    orders: Vec<(usize, Vec<usize>)>,
-    folders: &[menus::EditorFolder],
-    names: &[menus::EditorName],
+    scripted: layout_file::Scripted,
+    missing: Vec<layout_file::SavedScreen>,
+}
+
+impl StartLayout {
+    fn of(saved: SavedLayout) -> StartLayout {
+        let (scripted, missing) = layout_file::to_runtime(&saved.keyed_screens());
+        let screens = saved.keyed_screens();
+        StartLayout {
+            pause: layout_file::ruled_from(&screens),
+            dialog: layout_file::ruled_from(&screens),
+            cauldron: layout_file::ruled_from(&screens),
+            loading: layout_file::ruled_from(&screens),
+            scripted,
+            missing,
+        }
+    }
+}
+
+/// writes the data folder's `menu-layout.toml`: of every Screen's Layers
+/// only what differs from the port's layout, by name. Beside it, `menu-layout-full.toml` holds
+/// the whole layout for `kiu/menu-layout.toml`.
+fn save_layout(
+    data_dir: &Option<PathBuf>,
+    pause: PauseRules,
+    dialog: DialogRules,
+    cauldron: CauldronRules,
+    loading: LoadingRules,
+    scripted: &layout_file::Scripted,
+    missing: &[layout_file::SavedScreen],
 ) -> Result<PathBuf, String> {
     let defaults = default_layout();
-    let base = layout_sections(&defaults).iter().map(|key| section_hash(key, &defaults)).collect();
-    let saved = SavedLayout {
-        base,
-        layers: layers.iter().map(|&(screen, part, to)| SavedLayer { screen, part, to }).collect(),
-        pause: Some(pause),
-        dialog: Some(dialog),
-        navigation,
-        cauldron: Some(cauldron),
-        loading: Some(loading),
-        hidden,
-        orders: orders.into_iter().map(|(screen, parts)| SavedOrder { screen, parts }).collect(),
-        folders: folders.to_vec(),
-        names: names.to_vec(),
-    };
+    let port = defaults.keyed_screens();
+    let mut full = layout_file::from_runtime(scripted, missing);
+    full.push(layout_file::ruled_saved(&pause));
+    full.push(layout_file::ruled_saved(&dialog));
+    full.push(layout_file::ruled_saved(&loading));
+    full.push(layout_file::ruled_saved(&cauldron));
+    let rules = |screens| SavedLayout { screens, ..SavedLayout::default() };
+    let saved = rules(layout_file::diff(&full, &port));
     let path = layout_path(data_dir);
     let text = toml::to_string_pretty(&saved).map_err(|error| error.to_string())?;
     std::fs::write(&path, text).map_err(|error| error.to_string())?;
+    let whole = toml::to_string_pretty(&rules(full)).map_err(|error| error.to_string())?;
+    std::fs::write(full_layout_path(data_dir), whole).map_err(|error| error.to_string())?;
     Ok(path)
 }
 
@@ -402,27 +497,15 @@ pub fn run_with(linked: Option<Linked>, overlay: Option<Box<dyn GameOverlay>>) {
 
     let data_dir = options.data.clone().map(PathBuf::from).or_else(default_data_dir);
     // the editor works on the data folder's layout; a normal launch, the port's
-    let (layout_overrides, pause_rules, dialog_rules, cauldron_rules, loading_rules, navigation, hidden, orders, folders, names, layout_error) = {
-        match if options.menu_editor { editor_layout(&data_dir) } else { Ok(default_layout()) } {
-            Ok(saved) => (
-                saved.layers.into_iter().map(|layer| (layer.screen, layer.part, layer.to)).collect(),
-                saved.pause.unwrap_or_default(),
-                saved.dialog.unwrap_or_default(),
-                saved.cauldron.unwrap_or_default(),
-                saved.loading.unwrap_or_default(),
-                saved.navigation,
-                saved.hidden,
-                saved.orders.into_iter().map(|order| (order.screen, order.parts)).collect(),
-                saved.folders,
-                saved.names,
-                None,
-            ),
-            Err(error) => {
-                log::warn!("{error}");
-                (Vec::new(), PauseRules::default(), DialogRules::default(), CauldronRules::default(), LoadingRules::default(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Some(error))
-            }
+    let (start_layout, layout_error) = match if options.menu_editor { editor_layout(&data_dir) } else { Ok(default_layout()) } {
+        Ok(saved) => (StartLayout::of(saved), None),
+        Err(error) => {
+            log::warn!("{error}");
+            (StartLayout::of(SavedLayout::default()), Some(error))
         }
     };
+    let StartLayout { pause: pause_rules, dialog: dialog_rules, cauldron: cauldron_rules, loading: loading_rules, scripted, missing: layout_missing } = start_layout;
+    let layout_file::Scripted { overrides: layout_overrides, hidden, orders, navigation, folders, names, margins, parents } = scripted;
     if let Some(dir) = &data_dir {
         report::to_file(dir);
         bring_saves(dir);
@@ -460,6 +543,9 @@ pub fn run_with(linked: Option<Linked>, overlay: Option<Box<dyn GameOverlay>>) {
         library: Library::new(data_dir.clone()),
         data_dir,
         layout_overrides,
+        layout_parents: parents,
+        layout_missing,
+        shown_top_width: 0.0,
         pause_rules,
         dialog_rules,
         cauldron_rules,
@@ -474,6 +560,7 @@ pub fn run_with(linked: Option<Linked>, overlay: Option<Box<dyn GameOverlay>>) {
             menus.editor_open = menu_editor;
             menus.editor_folders = folders;
             menus.editor_names = names;
+            menus.editor_margins = margins;
             menus
         },
         jobs: Vec::new(),
@@ -831,7 +918,15 @@ struct App {
     overlay: Option<Box<dyn GameOverlay>>,
     overlay_corner: Option<String>,
     data_dir: Option<PathBuf>,
-    layout_overrides: Vec<(usize, usize, [f32; 4])>,
+    layout_overrides: Vec<(usize, usize, LayerRule)>,
+    /// each Control's Board, by Screen and part index (ADR 0019).
+    layout_parents: Vec<(usize, usize, usize)>,
+    /// what the saved layout names that the port no longer has, kept to be
+    /// written again (ADR 0019).
+    layout_missing: Vec<layout_file::SavedScreen>,
+    /// the top width the backend was last given, so a Preview Width or its
+    /// end reaches it.
+    shown_top_width: f32,
     /// the editor's Pause rules, kept across a game restart.
     pause_rules: PauseRules,
     /// the editor's Retreat Dialog rules, kept across a game restart.
@@ -1690,6 +1785,7 @@ impl App {
             system.aim_mouse = Some(aim_mouse);
             if let Some(mouse) = system.aim_mouse.as_mut() {
                 mouse.set_editor_overrides(self.layout_overrides.clone());
+                mouse.set_editor_parents(self.layout_parents.clone());
                 mouse.set_pause_rules(self.pause_rules);
                 mouse.set_dialog_rules(self.dialog_rules);
                 mouse.set_cauldron_rules(self.cauldron_rules);
@@ -2562,7 +2658,7 @@ impl App {
         if scale != self.scale || layout != self.layout || self.active.orientation != self.orientation || self.active.top_shape != self.top_shape {
             // a window the top screen fits keeps the top screen's width, so another
             // arrangement, Dual Screen Mode's say, leaves a wide one as wide
-            let top = if self.active.top_shape == self.top_shape { self.top_width() } else { self.active.top_shape.width() };
+            let top = if self.active.top_shape == self.top_shape { self.window_top_width() } else { self.active.top_shape.width() };
             self.scale = scale;
             self.layout = layout;
             self.orientation = self.active.orientation;
@@ -2602,10 +2698,22 @@ impl App {
         self.apply_layout();
     }
 
-    /// the top screen's width at its height of 240: the shape chosen, or
+    /// the top screen's width at its height of 240: the layout editor's
+    /// Preview Width while it is open, otherwise the window's
+    /// (`window_top_width`). A preview is letterboxed in the window, and the
+    /// game, the pointer and the editor's canvas all follow it as they
+    /// follow a resize.
+    fn top_width(&self) -> f32 {
+        match self.menus.preview_width.filter(|_| self.menus.editor_open && self.options.menu_editor) {
+            Some(width) => width,
+            None => self.window_top_width(),
+        }
+    }
+
+    /// the top screen's width the window gives it: the shape chosen, or
     /// fitting the window, as wide as the window leaves it beside or over
     /// the bottom screen, from the console's 5:3 to 32:9.
-    fn top_width(&self) -> f32 {
+    fn window_top_width(&self) -> f32 {
         if self.top_shape != settings::TopShape::Fit {
             return self.top_shape.width();
         }
@@ -2872,12 +2980,25 @@ impl App {
 
     fn act(&mut self, action: Action, event_loop: &ActiveEventLoop) {
         match action {
+            Action::CheckWidths => {
+                self.menus.width_problems = self.game.as_ref().and_then(|game| game.system.aim_mouse.as_ref()).and_then(|mouse| mouse.editor_check_widths());
+            }
             Action::SaveLayout => {
                 let (layers, pause, dialog, cauldron, loading, navigation, hidden, orders) = match self.game.as_ref().and_then(|game| game.system.aim_mouse.as_ref()) {
                     Some(mouse) => (mouse.editor_overrides(), mouse.pause_rules(), mouse.dialog_rules(), mouse.cauldron_rules(), mouse.loading_rules(), mouse.editor_navigation(), mouse.editor_hidden_layers(), mouse.editor_orders()),
                     None => (self.layout_overrides.clone(), self.pause_rules, self.dialog_rules, self.cauldron_rules, self.loading_rules, self.navigation.clone(), self.hidden.clone(), self.orders.clone()),
                 };
-                let written = save_layout(&self.data_dir, &layers, pause, dialog, cauldron, loading, navigation.clone(), hidden.clone(), orders.clone(), &self.menus.editor_folders, &self.menus.editor_names);
+                let scripted = layout_file::Scripted {
+                    overrides: layers.clone(),
+                    hidden: hidden.clone(),
+                    orders: orders.clone(),
+                    navigation: navigation.clone(),
+                    folders: self.menus.editor_folders.clone(),
+                    names: self.menus.editor_names.clone(),
+                    margins: self.menus.editor_margins.clone(),
+                    parents: self.layout_parents.clone(),
+                };
+                let written = save_layout(&self.data_dir, pause, dialog, cauldron, loading, &scripted, &self.layout_missing);
                 let path = layout_path(&self.data_dir);
                 self.menus.message = Some(match written {
                     Ok(path) => {
@@ -2904,19 +3025,40 @@ impl App {
             Action::EditorLayer(index, to) => {
                 let overrides = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()).map(|mouse| {
                     mouse.set_editor_layer(index, to);
+                    self.pause_rules = mouse.pause_rules();
                     self.cauldron_rules = mouse.cauldron_rules();
                     self.loading_rules = mouse.loading_rules();
+                    self.dialog_rules = mouse.dialog_rules();
                     mouse.editor_overrides()
                 });
                 if let Some(overrides) = overrides {
                     self.layout_overrides = overrides;
                 }
             }
+            Action::EditorLayerRule(index, rule) => {
+                if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
+                    mouse.set_editor_layer_rule(index, rule);
+                    self.pause_rules = mouse.pause_rules();
+                    self.loading_rules = mouse.loading_rules();
+                    self.dialog_rules = mouse.dialog_rules();
+                    self.layout_overrides = mouse.editor_overrides();
+                    self.layout_parents = mouse.editor_parents();
+                }
+            }
+            Action::EditorLayerParent(index, board) => {
+                if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
+                    mouse.set_editor_layer_parent(index, board);
+                    self.layout_overrides = mouse.editor_overrides();
+                    self.layout_parents = mouse.editor_parents();
+                }
+            }
             Action::EditorLayerVisible(index, visible) => {
                 if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
                     mouse.set_editor_layer_visible(index, visible);
+                    self.pause_rules = mouse.pause_rules();
                     self.cauldron_rules = mouse.cauldron_rules();
                     self.loading_rules = mouse.loading_rules();
+                    self.dialog_rules = mouse.dialog_rules();
                     self.hidden = mouse.editor_hidden_layers();
                 }
             }
@@ -2924,32 +3066,6 @@ impl App {
                 if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
                     mouse.set_editor_layer_order(order);
                     self.orders = mouse.editor_orders();
-                }
-            }
-            Action::LoadingRules(rules) => {
-                self.loading_rules = rules;
-                if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
-                    mouse.set_loading_rules(rules);
-                }
-            }
-            Action::CauldronRules(rules) => {
-                self.cauldron_rules = rules;
-                if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
-                    mouse.set_cauldron_rules(rules);
-                }
-            }
-            Action::DialogRules(rules) => {
-                self.dialog_rules = rules;
-                if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
-                    mouse.set_dialog_rules(rules);
-                }
-            }
-            Action::PauseRules(rules) => {
-                self.pause_rules = rules;
-                if let Some(game) = &mut self.game {
-                    if let Some(mouse) = game.system.aim_mouse.as_mut() {
-                        mouse.set_pause_rules(rules);
-                    }
                 }
             }
             Action::Play(path) => {
@@ -3821,25 +3937,27 @@ impl App {
         // folders and undo follow the Scripted Menu being edited
         self.menus.editor_screen = self.game.as_ref().and_then(|game| game.system.aim_mouse.as_ref()).and_then(|mouse| mouse.editor_scripted_index());
         self.menus.editor_order = self.game.as_ref().filter(|_| editor_open).and_then(|game| game.system.aim_mouse.as_ref()).map_or(Vec::new(), |mouse| mouse.editor_layer_order());
+        // each layer's Role and Anchor, and the saved keys the port lacks
+        let edited = self.game.as_ref().filter(|_| editor_open).and_then(|game| game.system.aim_mouse.as_ref());
+        self.menus.editor_layer_rules = edited.map_or(Vec::new(), |mouse| mouse.editor_layer_rules().into_iter()
+            .map(|(role, anchor)| format!("{} · {}", role.name(), anchor.label())).collect());
+        self.menus.editor_missing = self.menus.editor_screen.map_or(Vec::new(), |screen| layout_file::missing_keys(&self.layout_missing, screen));
+        // each layer's rule, for the inspector and undo
+        self.menus.editor_rules = edited.map_or(Vec::new(), |mouse| mouse.editor_edited_rules());
+        self.menus.editor_effective = edited.map_or(Vec::new(), |mouse| mouse.editor_effective_rules());
+        self.menus.editor_parents = edited.map_or(Vec::new(), |mouse| mouse.editor_layer_parents());
+        // the selected layer at the named widths, for the onion skin
+        let named: Vec<f32> = zakuro_core::aim_mouse::layout_check::NAMED_WIDTHS.iter().map(|&(_, width)| width).collect();
+        self.menus.editor_onion = match (edited, self.menus.editor_layer) {
+            (Some(mouse), Some(index)) if self.menus.onion_skin => mouse.editor_layer_at_widths(index, &named),
+            _ => Vec::new(),
+        };
         let editor_enabled = self.options.menu_editor;
         let (editor_layers, editor_visibility, navigation_controls, navigation_directions, editor_widen) = self.game.as_ref().filter(|_| editor_open).and_then(|game| game.system.aim_mouse.as_ref())
             .map_or((Vec::new(), Vec::new(), Vec::new(), [true; 4], 1.0), |mouse| (mouse.editor_layers(), mouse.editor_layer_visibility(), mouse.editor_navigation_controls(), mouse.editor_navigation_directions(), mouse.widen()));
         let game = self.game.as_ref().map(|game| {
             let fps = menus::FpsReadout::new(high_refresh, shown, game.fps);
-            // the window of the Screen the editor edits: the Cauldron, the
-            // Retreat Dialog, or Pause's rules for anything else
-            let rules = game.system.aim_mouse.as_ref().map(|mouse| {
-                if let Some(cauldron) = mouse.editor_cauldron_rules() {
-                    menus::EditorRules::Cauldron(cauldron)
-                } else if let Some(loading) = mouse.editor_loading_rules() {
-                    menus::EditorRules::Loading(loading)
-                } else if let Some(dialog) = mouse.editor_dialog_rules() {
-                    menus::EditorRules::RetreatDialog(dialog)
-                } else {
-                    menus::EditorRules::Pause(mouse.pause_rules())
-                }
-            });
-            (game.name.clone(), fps, game.system.recompiled.is_some(), rules)
+            (game.name.clone(), fps, game.system.recompiled.is_some())
         });
         let fast = self.fast_forwarding;
         let keyboard = self.game.as_ref().and_then(|game| game.system.keyboard_request().cloned());
@@ -3863,9 +3981,9 @@ impl App {
         let mut actions = Vec::new();
         let overlay = gui.frame(window, |ui| {
             match &game {
-                Some((name, fps, recompiled, rules)) => {
+                Some((name, fps, recompiled)) => {
                     actions.extend(menus.game(
-                    ui, name, program_id, show_fps.then_some(*fps), *recompiled, fast, jobs, waiting.len(), saved.as_deref(), *rules,
+                    ui, name, program_id, show_fps.then_some(*fps), *recompiled, fast, jobs, waiting.len(), saved.as_deref(),
                     editor_layers.clone(), editor_visibility.clone(), navigation_controls.clone(), navigation_directions, editor_widen, canvas, editor_open, editor_enabled,
                     settings, program_id.is_some_and(|id| settings.has_own(id)), frame_rate_display_hz,
                 ));
@@ -3896,6 +4014,14 @@ impl App {
         self.library.changed = false;
         for action in actions {
             self.act(action, event_loop);
+        }
+        // a Preview Width picked or ended reaches the backend and the game
+        // as a resize would
+        let top_width = self.top_width();
+        if top_width != self.shown_top_width {
+            self.shown_top_width = top_width;
+            if let Some(backend) = &mut self.backend { backend.set_top_width(top_width); }
+            if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) { mouse.cancel_menu_touch(); }
         }
         overlay
     }
@@ -4132,7 +4258,7 @@ fn interpret_aim_stops(system: &mut zakuro_core::System) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zakuro_core::aim_mouse::{NavigationDirection, NavigationLink, RuleScale};
+    use zakuro_core::aim_mouse::{NavigationDirection, NavigationLink, QuadRole};
 
     #[test]
     fn scripted_fallback_places_the_small_touch_screen_at_the_lower_right() {
@@ -4155,116 +4281,202 @@ mod tests {
         dir
     }
 
+    /// a layout's Scripted Menu edits as indices, from the editor's view of
+    /// the data folder: the port's with the saved edits over it.
+    /// the port's Retreat Dialog and Midstage Loading, as saving them
+    /// writes nothing.
+    fn port_dialog() -> DialogRules {
+        layout_file::ruled_from(&default_layout().screens)
+    }
+
+    fn port_loading() -> LoadingRules {
+        layout_file::ruled_from(&default_layout().screens)
+    }
+
+    fn editor_start(dir: &Path) -> StartLayout {
+        StartLayout::of(editor_layout(&Some(dir.to_path_buf())).expect("the layout is read"))
+    }
+
+    fn close(a: [f32; 4], b: [f32; 4]) -> bool {
+        a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.01)
+    }
+
+    /// the port's Pause rules, as the editor starts with them.
+    fn port_pause() -> PauseRules {
+        layout_file::ruled_from(&default_layout().screens)
+    }
+
+    /// the port's Scripted Menu edits, as the editor starts with them.
+    fn port_scripted() -> layout_file::Scripted {
+        StartLayout::of(default_layout()).scripted
+    }
+
     #[test]
-    fn saved_layout_round_trips_pause_rules_layers_navigation_and_hidden() {
+    fn saved_layout_round_trips_rules_layers_navigation_and_hidden() {
         let dir = temp_data_dir("layout-round-trip");
         let mut rules = PauseRules::default();
-        rules.center.to[0] = 60.0;
-        rules.left.scale = RuleScale::Fixed;
-        rules.corner.anchor = 0.25;
-        let layers = vec![(13, 0, [7.0, 8.0, 90.0, 40.0]), (5, 2, [0.0, 1.0, 30.0, 20.0])];
-        let navigation = vec![
+        rules.rule_mut(QuadRole::Center).offset[0] = 60.0;
+        rules.rule_mut(QuadRole::LeftButton).scale = zakuro_core::aim_mouse::ScaleMode::Fit;
+        rules.rule_mut(QuadRole::Corner).visible = false;
+        let mut scripted = port_scripted();
+        let moved = layout_file::legacy_rule(13, 0, [7.0, 8.0, 90.0, 40.0]);
+        scripted.overrides.retain(|&(screen, part, _)| (screen, part) != (13, 0));
+        scripted.overrides.push((13, 0, moved));
+        scripted.navigation = vec![
             NavigationLink { screen: 13, from: 0, direction: NavigationDirection::Up, to: 2 },
             NavigationLink { screen: 13, from: 2, direction: NavigationDirection::Left, to: 2 },
             NavigationLink { screen: 5, from: 1, direction: NavigationDirection::Down, to: 0 },
         ];
-        let hidden = vec![(13, 5), (5, 2)];
+        scripted.hidden = vec![(13, 5), (5, 2)];
         let mut cauldron = CauldronRules::default();
         cauldron.rule_mut(zakuro_core::aim_mouse::CauldronRole::Back).visible = false;
-        cauldron.rule_mut(zakuro_core::aim_mouse::CauldronRole::Top).to = [20.0, 30.0, 150.0, 100.0];
+        let top = cauldron.rule_mut(zakuro_core::aim_mouse::CauldronRole::Top);
+        (top.offset, top.size) = ([20.0, 30.0], [150.0, 100.0]);
         let mut dialog = DialogRules::default();
-        dialog.panel.to = [200.0, 20.0, 160.0, 120.0];
+        dialog.panel.offset = [20.0, 20.0];
+        dialog.panel.size = [160.0, 120.0];
         dialog.span.visible = false;
-        let path = save_layout(&Some(dir.clone()), &layers, rules, dialog, cauldron, LoadingRules::default(), navigation.clone(), hidden.clone(), Vec::new(), &[], &[]).expect("the layout is written");
+        let path = save_layout(&Some(dir.clone()), rules, dialog, cauldron, port_loading(), &scripted, &[]).expect("the layout is written");
         assert_eq!(path, layout_path(&Some(dir.clone())));
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("screen = \"Arms Altar\"") && !text.contains("part ="), "the edits are saved by name: {text}");
         let loaded = load_layout(&Some(dir.clone())).expect("the layout is read");
-        let loaded_layers: Vec<_> = loaded.layers.into_iter().map(|layer| (layer.screen, layer.part, layer.to)).collect();
-        assert_eq!(loaded_layers, layers);
-        assert_eq!(loaded.pause, Some(rules));
-        assert_eq!(loaded.cauldron, Some(cauldron));
-        assert_eq!(loaded.dialog, Some(dialog));
-        assert_eq!(loaded.navigation, navigation);
-        assert_eq!(loaded.hidden, hidden);
+        assert!(loaded.dialog.is_none() && loaded.pause.is_none() && loaded.cauldron.is_none(), "the Rust-placed Screens' Layers are kept by name");
+        let start = editor_start(&dir);
+        assert_eq!(start.pause, rules);
+        assert_eq!(start.cauldron, cauldron);
+        assert_eq!(start.dialog, dialog);
+        assert!(start.scripted.overrides.iter().any(|&(screen, part, rule)| (screen, part) == (13, 0) && rule == moved));
+        let mut hidden = start.scripted.hidden.clone();
+        hidden.sort_unstable();
+        assert_eq!(hidden, vec![(5, 2), (13, 5)]);
+        let mut links = start.scripted.navigation.clone();
+        let mut wanted = scripted.navigation.clone();
+        links.sort_by_key(|link| (link.screen, link.from, link.to));
+        wanted.sort_by_key(|link| (link.screen, link.from, link.to));
+        assert_eq!(links, wanted);
+        assert!(full_layout_path(&Some(dir.clone())).exists(), "the whole layout is written beside it");
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
     }
 
-    /// the Midstage Loading's rules are kept with the layout, and a file
-    /// written before they were has none, so the defaults apply.
+    /// the Midstage Loading's Layers are kept by name with the layout, only
+    /// what differs from the port's; a file without them follows the port.
     #[test]
     fn a_layout_keeps_the_midstage_loading_rules() {
         use zakuro_core::aim_mouse::LoadingRole;
         let dir = temp_data_dir("layout-loading");
-        let mut loading = LoadingRules::default();
+        let port: LoadingRules = layout_file::ruled_from(&default_layout().screens);
+        let mut loading = port;
         loading.rule_mut(LoadingRole::Orb).visible = false;
-        loading.rule_mut(LoadingRole::Progress).to = [10.0, 20.0, 200.0, 150.0];
-        let path = save_layout(&Some(dir.clone()), &[], PauseRules::default(), DialogRules::default(), CauldronRules::default(), loading, Vec::new(), Vec::new(), Vec::new(), &[], &[]).expect("the layout is written");
-        assert_eq!(load_layout(&Some(dir.clone())).expect("the layout is read").loading, Some(loading));
-        let mut file: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
-        file.remove("loading");
+        loading.rule_mut(LoadingRole::Progress).offset = [10.0, 20.0];
+        let path = save_layout(&Some(dir.clone()), PauseRules::default(), port_dialog(), CauldronRules::default(), loading, &port_scripted(), &[]).expect("the layout is written");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("screen = \"Midstage Loading\"") && text.contains("key = \"loading-orb\"") && !text.contains("key = \"tip-bar\""), "{text}");
+        assert_eq!(editor_start(&dir).loading, loading);
+        let mut file: toml::Table = text.parse().unwrap();
+        file["screens"].as_array_mut().unwrap().retain(|screen| screen["screen"].as_str() != Some("Midstage Loading"));
         std::fs::write(&path, toml::to_string(&file).unwrap()).unwrap();
-        assert_eq!(load_layout(&Some(dir.clone())).expect("the older layout is read").loading, None);
+        assert_eq!(editor_start(&dir).loading, port, "a file without them follows the port");
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
     }
 
-    /// a layout saved before the Cauldron's ring had a role keeps its
-    /// Cauldron rules, and the ring gets its default place.
+    /// a file from before ADR 0019's step 5 kept the Loading's and the
+    /// Dialog's rules whole: edited ones are read as Layer rules placing
+    /// them the same, unedited ones follow the port.
     #[test]
-    fn a_cauldron_layout_saved_without_the_ring_still_loads() {
+    fn an_older_layouts_loading_and_dialog_rules_are_converted() {
+        use zakuro_core::aim_mouse::{LoadingRole, PlacementRule, RuleScale};
+        let dir = temp_data_dir("layout-legacy-ruled");
+        let moved = PlacementRule { from: [164.6, 73.3, 64.0, 64.0], to: [300.0, 100.0, 40.0, 40.0], anchor: 1.0, anchor_y: 0.0, scale: RuleScale::Narrow, visible: true };
+        let defaults = LegacyLoadingRules::default();
+        let old = LegacyLoadingRules::from(vec![defaults.rule(LoadingRole::TipBar), defaults.rule(LoadingRole::Tip), moved]);
+        #[derive(serde::Serialize)]
+        struct Old { loading: LegacyLoadingRules, dialog: LegacyDialogRules }
+        std::fs::write(layout_path(&Some(dir.clone())), toml::to_string(&Old { loading: old, dialog: LegacyDialogRules::default() }).unwrap()).unwrap();
+        let start = editor_start(&dir);
+        for widen in [0.8, 1.0, 1.0675, 1.4, 2.1325] {
+            let want = moved.placement(widen).to;
+            let got = start.loading.rule(LoadingRole::Orb).squeezed(widen);
+            assert!(want.iter().zip(got).all(|(a, b)| (a - b).abs() < 1e-3), "{widen}: {want:?} {got:?}");
+        }
+        assert_eq!(start.dialog, layout_file::ruled_from::<DialogRules>(&default_layout().screens), "an unedited dialog follows the port");
+        std::fs::remove_dir_all(&dir).expect("the test's folder goes");
+    }
+
+    /// an older layout's Cauldron rules, saved before its hearts had a
+    /// role and with Back hidden, load with the hearts' default, and the
+    /// edit becomes the Fiend's Cauldron's Layers' (ADR 0019, step 5).
+    #[test]
+    fn an_older_cauldron_layout_without_the_hearts_still_loads() {
         use zakuro_core::aim_mouse::CauldronRole;
-        let dir = temp_data_dir("layout-before-ring");
-        let mut cauldron = CauldronRules::default();
+        let dir = temp_data_dir("layout-before-hearts");
+        let mut cauldron = LegacyCauldronRules::default();
         cauldron.rule_mut(CauldronRole::Back).visible = false;
-        let path = save_layout(&Some(dir.clone()), &[], PauseRules::default(), DialogRules::default(), cauldron, LoadingRules::default(), Vec::new(), Vec::new(), Vec::new(), &[], &[]).expect("the layout is written");
-        let mut file: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
+        #[derive(serde::Serialize)]
+        struct Older { cauldron: LegacyCauldronRules }
+        let mut file: toml::Table = toml::to_string(&Older { cauldron }).unwrap().parse().unwrap();
         file["cauldron"].as_array_mut().expect("the Cauldron's rules are a list").pop();
-        std::fs::write(&path, toml::to_string(&file).unwrap()).unwrap();
+        std::fs::write(layout_path(&Some(dir.clone())), toml::to_string(&file).unwrap()).unwrap();
         let loaded = load_layout(&Some(dir.clone())).expect("the old layout is read").cauldron.expect("its Cauldron rules are kept");
         assert!(!loaded.rule(CauldronRole::Back).visible);
-        assert_eq!(loaded.rule(CauldronRole::Ring), CauldronRules::default().rule(CauldronRole::Ring));
+        assert_eq!(loaded.rule(CauldronRole::Hearts), LegacyCauldronRules::default().rule(CauldronRole::Hearts));
+        let start = editor_start(&dir).cauldron;
+        let port: CauldronRules = layout_file::ruled_from(&default_layout().screens);
+        assert!(!start.rule(CauldronRole::Back).visible, "the edit is kept");
+        assert_eq!(start.rule(CauldronRole::Hearts), port.rule(CauldronRole::Hearts));
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
     }
 
-    /// a layout saved before the Retreat Dialog had rules of its own keeps
-    /// everything else, and the dialog loads with none (the defaults).
+    /// a layout that leaves the Retreat Dialog as the port has it writes
+    /// nothing of it, and loads the port's.
     #[test]
-    fn a_layout_saved_without_retreat_dialog_rules_still_loads() {
+    fn a_layout_without_retreat_dialog_edits_follows_the_port() {
         let dir = temp_data_dir("layout-before-dialog");
         let mut pause = PauseRules::default();
-        pause.center.to[0] = 60.0;
-        let path = save_layout(&Some(dir.clone()), &[], pause, DialogRules::default(), CauldronRules::default(), LoadingRules::default(), Vec::new(), Vec::new(), Vec::new(), &[], &[]).expect("the layout is written");
-        let mut file: toml::Table = std::fs::read_to_string(&path).unwrap().parse().unwrap();
-        file.remove("dialog").expect("the dialog's rules are written");
-        std::fs::write(&path, toml::to_string(&file).unwrap()).unwrap();
-        let loaded = load_layout(&Some(dir.clone())).expect("the old layout is read");
-        assert_eq!(loaded.pause, Some(pause));
-        assert_eq!(loaded.dialog, None);
+        pause.rule_mut(QuadRole::Center).offset[0] = 60.0;
+        let path = save_layout(&Some(dir.clone()), pause, port_dialog(), CauldronRules::default(), port_loading(), &port_scripted(), &[]).expect("the layout is written");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(!text.contains("Retreat Dialog") && !text.contains("[dialog"), "{text}");
+        let start = editor_start(&dir);
+        assert_eq!(start.pause, pause);
+        assert_eq!(start.dialog, port_dialog());
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
     }
 
     #[test]
     fn layer_orders_and_names_are_saved_with_the_layout() {
         let dir = temp_data_dir("layout-orders");
+        let mut scripted = port_scripted();
         let orders = vec![(24, vec![3, 0, 1, 2]), (12, vec![1, 0])];
-        let names = vec![menus::EditorName { screen: 24, part: 3, name: "Palutena".to_owned() }];
-        save_layout(&Some(dir.clone()), &[(24, 1, [1.0, 2.0, 3.0, 4.0])], PauseRules::default(), DialogRules::default(), CauldronRules::default(), LoadingRules::default(), Vec::new(), vec![(24, 2)], orders.clone(), &[], &names)
+        scripted.orders.retain(|(screen, _)| ![24, 12].contains(screen));
+        scripted.orders.extend(orders.iter().cloned());
+        scripted.names.retain(|name| name.screen != 24);
+        scripted.names.push(menus::EditorName { screen: 24, part: 3, name: "Palutena".to_owned() });
+        save_layout(&Some(dir.clone()), PauseRules::default(), port_dialog(), CauldronRules::default(), port_loading(), &scripted, &[])
             .expect("the layout with orders is written");
-        let loaded = load_layout(&Some(dir.clone())).expect("the layout is read");
-        assert_eq!(loaded.names, names, "the layer names did not come back");
-        let loaded: Vec<(usize, Vec<usize>)> = loaded.orders.into_iter().map(|order| (order.screen, order.parts)).collect();
-        assert_eq!(loaded, orders, "the orders did not come back");
+        let start = editor_start(&dir);
+        assert!(start.scripted.names.contains(&menus::EditorName { screen: 24, part: 3, name: "Palutena".to_owned() }), "the layer name did not come back");
+        for order in orders {
+            assert!(start.scripted.orders.contains(&order), "the order {order:?} did not come back");
+        }
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
     }
 
-    /// a Scripted layer hidden without ever being moved is saved on its own.
+    /// a Scripted layer hidden without ever being moved is saved on its
+    /// own, by name, without a rule.
     #[test]
     fn a_hidden_layer_is_saved_without_a_move() {
         let dir = temp_data_dir("layout-hidden");
-        let hidden = vec![(11, 5), (4, 1)];
-        save_layout(&Some(dir.clone()), &[], PauseRules::default(), DialogRules::default(), CauldronRules::default(), LoadingRules::default(), Vec::new(), hidden.clone(), Vec::new(), &[], &[])
+        let mut scripted = port_scripted();
+        scripted.hidden.push((4, 1));
+        save_layout(&Some(dir.clone()), port_pause(), port_dialog(), layout_file::ruled_from(&default_layout().screens), port_loading(), &scripted, &[])
             .expect("the layout with only a hidden layer is written");
-        let loaded = load_layout(&Some(dir.clone())).expect("the layout is read");
-        assert!(loaded.layers.is_empty(), "hiding a layer wrote a move");
-        assert_eq!(loaded.hidden, hidden, "the hidden layer did not come back");
+        let saved = load_layout(&Some(dir.clone())).expect("the layout is read");
+        assert_eq!(saved.screens.len(), 1, "only the edit is kept: {:?}", saved.screens);
+        let entry = &saved.screens[0].layers[0];
+        assert_eq!(saved.screens[0].screen, "Other");
+        assert_eq!((entry.visible, entry.anchor), (Some(false), None), "hiding a layer wrote a move");
+        assert!(editor_start(&dir).scripted.hidden.contains(&(4, 1)), "the hidden layer did not come back");
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
     }
 
@@ -4272,21 +4484,26 @@ mod tests {
     #[test]
     fn layer_folders_are_saved_with_the_layout() {
         let dir = temp_data_dir("layout-folders");
+        let mut scripted = port_scripted();
         let folders = vec![
             menus::EditorFolder { screen: 26, name: "Top".to_owned(), parts: vec![12, 15], linked: true, collapsed: false },
             menus::EditorFolder { screen: 14, name: "Folder 1".to_owned(), parts: vec![3], linked: false, collapsed: true },
         ];
-        save_layout(&Some(dir.clone()), &[(26, 15, [1.0, 2.0, 3.0, 4.0])], PauseRules::default(), DialogRules::default(), CauldronRules::default(), LoadingRules::default(), Vec::new(), vec![(26, 13)], Vec::new(), &folders, &[])
+        scripted.folders.retain(|folder| ![26, 14].contains(&folder.screen));
+        scripted.folders.extend(folders.iter().cloned());
+        save_layout(&Some(dir.clone()), PauseRules::default(), port_dialog(), CauldronRules::default(), port_loading(), &scripted, &[])
             .expect("the layout with folders is written");
-        let loaded = load_layout(&Some(dir.clone())).expect("the layout is read");
-        assert_eq!(loaded.folders, folders, "the folders did not come back");
-        assert_eq!(loaded.hidden, vec![(26, 13)]);
+        let start = editor_start(&dir);
+        for folder in folders {
+            assert!(start.scripted.folders.contains(&folder), "the folder {folder:?} did not come back");
+        }
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
     }
 
-    /// a file written before Pause rules were kept still loads its layers.
+    /// an index-keyed file, written before Pause rules were kept, is
+    /// converted once: its edited Screen's moves by key, the rest the port's.
     #[test]
-    fn a_layout_without_pause_rules_still_loads() {
+    fn an_index_keyed_layout_is_converted_once() {
         let dir = temp_data_dir("layout-legacy");
         std::fs::write(
             layout_path(&Some(dir.clone())),
@@ -4294,11 +4511,16 @@ mod tests {
         )
         .expect("the old layout is written");
         let loaded = load_layout(&Some(dir.clone())).expect("the old layout is read");
-        let loaded_layers: Vec<_> = loaded.layers.into_iter().map(|layer| (layer.screen, layer.part, layer.to)).collect();
-        assert_eq!(loaded_layers, vec![(13, 0, [1.0, 2.0, 3.0, 4.0])]);
-        assert_eq!(loaded.pause, None);
-        assert!(loaded.navigation.is_empty(), "a layout without links has none");
-        assert!(loaded.hidden.is_empty(), "a layout without hidden layers hides none");
+        assert!(loaded.legacy() && loaded.pause.is_none());
+        let start = editor_start(&dir);
+        let &(.., rule) = start.scripted.overrides.iter().find(|&&(screen, part, _)| (screen, part) == (13, 0)).expect("the move is kept");
+        assert!(close(rule.resolve(400.0), [1.0, 2.0, 3.0, 4.0]));
+        assert_eq!(start.pause, layout_file::ruled_from(&default_layout().screens), "the port's Pause rules");
+        assert!(start.scripted.overrides.iter().any(|&(screen, ..)| screen == 2), "the untouched Main Menu is the port's");
+        // the next Save writes names only
+        save_layout(&Some(dir.clone()), start.pause, start.dialog, start.cauldron, start.loading, &start.scripted, &start.missing).expect("saved again");
+        let again = load_layout(&Some(dir.clone())).unwrap();
+        assert!(!again.legacy() && again.screens.iter().any(|saved| saved.screen == "Arms Altar"));
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
     }
 
@@ -4318,67 +4540,281 @@ mod tests {
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
     }
 
-    /// the port's layout is built in and moves the Main Menu's buttons.
+    /// the port's layout is built in, by name, and moves the Main Menu's buttons.
     #[test]
     fn the_ports_layout_is_the_default() {
         let layout = default_layout();
-        assert!(layout.layers.iter().any(|layer| layer.screen == 2), "the Main Menu keeps its moves");
-        assert!(layout.pause.is_some() && layout.cauldron.is_some() && layout.loading.is_some());
+        assert!(!layout.legacy(), "kiu/menu-layout.toml is saved by name");
+        assert!(layout.screens.iter().any(|saved| saved.screen == "Main Menu" && saved.layers.iter().any(|entry| entry.anchor.is_some())), "the Main Menu keeps its moves");
+        assert!(layout.pause.is_none() && layout.cauldron.is_none() && layout.loading.is_none() && layout.dialog.is_none());
+        for screen in layout_file::RULED_SCREENS {
+            assert!(layout.screens.iter().any(|saved| saved.screen == screen), "{screen} is kept by name");
+        }
+        let (_, missing) = layout_file::to_runtime(&layout.screens);
+        assert!(missing.is_empty(), "the port's layout names only what the port has: {missing:?}");
     }
 
     /// an editor with no saved layout yet starts from the port's.
     #[test]
     fn a_missing_layout_is_the_ports() {
         let dir = std::env::temp_dir().join(format!("zakuro-layout-missing-{}", std::process::id()));
-        let loaded = load_layout(&Some(dir)).expect("a missing layout is the default");
-        assert_eq!(loaded.layers.len(), default_layout().layers.len());
-        assert_eq!(loaded.hidden, default_layout().hidden);
+        assert_eq!(editor_start(&dir).scripted, port_scripted());
     }
 
-    /// a layout saved from the editor before the Cauldron, Chapter Select
-    /// and the Armory changed shows the port's new layout for them in the
-    /// editor, and keeps a Screen the user moved.
+    /// an index-keyed layout saved from the editor before the Cauldron,
+    /// Chapter Select and the Armory changed shows the port's layout for
+    /// them in the editor, and keeps a Screen the user moved.
     #[test]
     fn an_old_saved_layout_follows_the_ports_new_screens() {
-        let old: SavedLayout = toml::from_str(include_str!("testdata/menu-layout-before-pr61.toml")).expect("the old layout parses");
-        let mut edited = toml::from_str::<SavedLayout>(include_str!("testdata/menu-layout-before-pr61.toml")).unwrap();
-        edited.layers.push(SavedLayer { screen: 2, part: 0, to: [1.0, 2.0, 3.0, 4.0] });
-        let defaults = default_layout();
-        let screen = |layout: &SavedLayout, at: usize| section_hash(&SectionKey::Screen(at), layout);
-        for layout in [old, edited] {
-            let merged = over_defaults(layout, default_layout());
-            for at in [1, 18, 19, 20] {
-                assert_eq!(screen(&merged, at), screen(&defaults, at), "Screen {at} follows the port");
+        let screen = |layout: &SavedLayout, name: &str| layout.screens.iter().find(|saved| saved.screen == name).cloned();
+        let defaults = over_defaults(SavedLayout::default(), default_layout());
+        for edit in [false, true] {
+            let mut old: SavedLayout = toml::from_str(include_str!("testdata/menu-layout-before-pr61.toml")).expect("the old layout parses");
+            if edit { old.layers.push(SavedLayer { screen: 2, part: 0, to: [1.0, 2.0, 3.0, 4.0] }); }
+            let merged = over_defaults(old, default_layout());
+            for name in ["Chapter Select", "Armory — Powers", "Armory — Weapons", "Armory — Categories"] {
+                assert_eq!(screen(&merged, name).map(|saved| saved.layers), screen(&defaults, name).map(|saved| saved.layers), "{name} follows the port");
             }
-            assert_eq!(merged.cauldron, defaults.cauldron, "the Cauldron follows the port");
+            assert_eq!(screen(&merged, "Fiend's Cauldron").map(|saved| saved.layers), screen(&defaults, "Fiend's Cauldron").map(|saved| saved.layers), "the Cauldron follows the port");
+            let (scripted, _) = layout_file::to_runtime(&merged.screens);
+            let kept = scripted.overrides.iter().any(|&(at, part, rule)| (at, part) == (2, 0) && close(rule.resolve(400.0), [1.0, 2.0, 3.0, 4.0]));
+            assert_eq!(kept, edit, "an edited Screen is kept");
         }
-        let merged = over_defaults(toml::from_str::<SavedLayout>(include_str!("testdata/menu-layout-before-pr61.toml")).map(|mut layout| {
-            layout.layers.push(SavedLayer { screen: 2, part: 0, to: [1.0, 2.0, 3.0, 4.0] }); layout }).unwrap(), default_layout());
-        assert!(merged.layers.iter().any(|layer| layer.screen == 2 && layer.to == [1.0, 2.0, 3.0, 4.0]), "an edited Screen is kept");
     }
 
-    /// a layout saved now keeps its untouched sections following the port
+    /// a layout saved now keeps its untouched layers following the port
     /// when the port's layout changes again, and its edits as they are.
     #[test]
     fn a_saved_layout_follows_later_port_changes_where_unedited() {
         let dir = temp_data_dir("layout-base");
         let defaults = default_layout();
-        let mut cauldron = defaults.cauldron.unwrap();
-        cauldron.rule_mut(zakuro_core::aim_mouse::CauldronRole::Top).to[0] += 7.0;
-        let layers: Vec<(usize, usize, [f32; 4])> = defaults.layers.iter().map(|layer| (layer.screen, layer.part, layer.to)).collect();
-        save_layout(&Some(dir.clone()), &layers, defaults.pause.unwrap(), defaults.dialog.unwrap_or_default(), cauldron, defaults.loading.unwrap(),
-            defaults.navigation.clone(), defaults.hidden.clone(), defaults.orders.iter().map(|order| (order.screen, order.parts.clone())).collect(), &[], &[])
+        let mut cauldron: CauldronRules = layout_file::ruled_from(&defaults.screens);
+        cauldron.rule_mut(zakuro_core::aim_mouse::CauldronRole::Top).offset[0] += 7.0;
+        let mut scripted = port_scripted();
+        // the user moves one Main Menu layer
+        let (_, _, rule) = scripted.overrides.iter_mut().find(|(screen, ..)| *screen == 2).unwrap();
+        rule.offset[0] += 3.0;
+        let edited = *rule;
+        save_layout(&Some(dir.clone()), layout_file::ruled_from(&defaults.screens), layout_file::ruled_from(&defaults.screens), cauldron, layout_file::ruled_from(&defaults.screens), &scripted, &[])
             .expect("the layout is saved");
-        // the port moves the Main Menu and its Cauldron later
+        // the port moves every other Main Menu layer and its Cauldron later
         let mut later = default_layout();
-        let moved = later.layers.iter_mut().find(|layer| layer.screen == 2).unwrap();
-        moved.to[1] += 5.0;
-        let moved = (moved.part, moved.to);
-        later.cauldron.as_mut().unwrap().rule_mut(zakuro_core::aim_mouse::CauldronRole::Bar).to[1] += 3.0;
+        let main = later.screens.iter_mut().find(|saved| saved.screen == "Main Menu").unwrap();
+        for entry in main.layers.iter_mut().filter_map(|entry| entry.offset.as_mut()) { entry[1] += 5.0; }
+        let pot = later.screens.iter_mut().find(|saved| saved.screen == "Fiend's Cauldron").unwrap();
+        pot.layers.iter_mut().find(|entry| entry.key == "bar").and_then(|entry| entry.offset.as_mut()).unwrap()[1] += 3.0;
+        let later_cauldron: CauldronRules = layout_file::ruled_from(&later.screens);
+        let (later_scripted, _) = layout_file::to_runtime(&later.screens);
         let merged = over_defaults(load_layout(&Some(dir.clone())).unwrap(), later);
-        assert!(merged.layers.iter().any(|layer| layer.screen == 2 && (layer.part, layer.to) == moved), "the untouched Main Menu follows the port");
-        assert_eq!(merged.cauldron, Some(cauldron), "the edited Cauldron is kept");
+        let (merged_scripted, _) = layout_file::to_runtime(&merged.screens);
+        let main_menu = |scripted: &layout_file::Scripted| -> Vec<(usize, LayerRule)> {
+            scripted.overrides.iter().filter(|(screen, ..)| *screen == 2).map(|&(_, part, rule)| (part, rule)).collect()
+        };
+        for (part, rule) in main_menu(&merged_scripted) {
+            if rule == edited { continue; }
+            assert!(main_menu(&later_scripted).contains(&(part, rule)), "the untouched layer {part} follows the port");
+        }
+        assert!(main_menu(&merged_scripted).iter().any(|&(_, rule)| rule == edited), "the edited layer is kept");
+        use zakuro_core::aim_mouse::CauldronRole;
+        let merged_cauldron: CauldronRules = layout_file::ruled_from(&merged.screens);
+        assert_eq!(merged_cauldron.rule(CauldronRole::Top), cauldron.rule(CauldronRole::Top), "the edited Cauldron Layer is kept");
+        assert_eq!(merged_cauldron.rule(CauldronRole::Bar), later_cauldron.rule(CauldronRole::Bar), "an untouched Cauldron Layer follows the port");
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
+    }
+
+    /// the committed layout, saved by name, is the index-keyed one it was
+    /// converted from: the same box at 400 wide for every edit and where
+    /// `seat_override` put it at 16:9 (427), 21:9 (560) and 32:9 (853), the
+    /// same hidden layers, orders, links, folders and names.
+    #[test]
+    fn the_committed_layout_is_the_index_keyed_one_by_name() {
+        let old: SavedLayout = toml::from_str(include_str!("testdata/menu-layout-index-keyed.toml")).expect("the old layout parses");
+        let new = default_layout();
+        let (scripted, missing) = layout_file::to_runtime(&new.screens);
+        assert!(missing.is_empty());
+        assert!(new.pause.is_none() && new.cauldron.is_none(), "Pause and the Cauldron are kept by name");
+        // the Cauldron's Layers, laid out for 427, place every part where
+        // its older rules did at every width, the panel and the dial
+        // riding the bar's value as before
+        let old_cauldron = old.cauldron.clone().expect("the old Cauldron");
+        let cauldron: CauldronRules = layout_file::ruled_from(&new.screens);
+        assert_eq!(cauldron, old_cauldron.rules());
+        for role in zakuro_core::aim_mouse::CauldronRole::ALL {
+            assert_eq!(old_cauldron.rule(role).from, role.from(), "{role:?} is drawn from the same box");
+            for width in [320.0, 400.0, 427.0, 560.0, 853.0] {
+                let widen: f32 = width / 400.0;
+                let (want, got) = (old_cauldron.rule(role).placement(widen).to, cauldron.boxes(widen, 0.0)[role as usize].to);
+                let first = if role.rides_the_bar() { 1 } else { 0 };
+                assert!((first..4).all(|at| (want[at] - got[at]).abs() < 1e-3), "{role:?} at {width}: {want:?} {got:?}");
+            }
+        }
+        // the Rust-placed Screens moved onto Layer rules place their
+        // Layers where their older rules did, at every width
+        let (pause, dialog, loading): (PauseRules, DialogRules, LoadingRules) =
+            (layout_file::ruled_from(&new.screens), layout_file::ruled_from(&new.screens), layout_file::ruled_from(&new.screens));
+        let (old_pause, old_dialog, old_loading) = (old.pause.expect("the old Pause"), old.dialog.expect("the old dialog"), old.loading.expect("the old loading"));
+        assert_eq!((pause, dialog, loading), (old_pause.rules(), old_dialog.rules(), old_loading.rules()));
+        // Pause's parts are drawn from the same boxes as before
+        for role in zakuro_core::aim_mouse::QuadRole::ALL { assert_eq!(old_pause.rule(role).from, role.from(), "{role:?}"); }
+        let old_rules: Vec<_> = zakuro_core::aim_mouse::QuadRole::ALL.map(|role| old_pause.rule(role)).into_iter()
+            .chain([old_dialog.span, old_dialog.panel])
+            .chain(zakuro_core::aim_mouse::LoadingRole::ALL.map(|role| old_loading.rule(role))).collect();
+        use zakuro_core::aim_mouse::RuledLayers;
+        let new_rules: Vec<_> = pause.rules().into_iter().chain(dialog.rules()).chain(loading.rules()).collect();
+        for width in [320.0, 400.0, 427.0, 560.0, 853.0] {
+            let widen: f32 = width / 400.0;
+            for (old, new) in old_rules.iter().zip(&new_rules) {
+                let (want, got) = (old.placement(widen).to, new.squeezed(widen));
+                assert!(want.iter().zip(got).all(|(a, b)| (a - b).abs() < 1e-3), "{width}: {want:?} {got:?}");
+            }
+        }
+        let mut moved = Vec::new();
+        for layer in &old.layers {
+            let &(.., rule) = scripted.overrides.iter().find(|&&(screen, part, _)| (screen, part) == (layer.screen, layer.part))
+                .unwrap_or_else(|| panic!("Screen {} layer {} lost its edit", layer.screen, layer.part));
+            assert!(close(rule.resolve(400.0), layer.to), "Screen {} layer {}: {:?} is not {:?} at 400", layer.screen, layer.part, rule.resolve(400.0), layer.to);
+            for width in [240.0 * 16.0 / 9.0, 560.0, 853.0] {
+                let (now, was) = (rule.resolve(width), zakuro_core::aim_mouse::seat_override(layer.to, width));
+                let most = now.iter().zip(was).map(|(a, b)| (a - b).abs()).fold(0.0_f32, f32::max);
+                let screen = zakuro_core::aim_mouse::scripted_screen_name(layer.screen).unwrap_or("?");
+                let key = zakuro_core::aim_mouse::scripted_layer_key(layer.screen, layer.part).unwrap_or_default();
+                if most > 0.05 {
+                    moved.push(format!("{screen} | {key} | {:.0} | {} {} | {} | was x {:.1} w {:.1} → now x {:.1} w {:.1} (Δ {most:.1})",
+                        width, rule.role.name(), rule.anchor.name(), rule.scale.name(), was[0], was[2], now[0], now[2]));
+                }
+            }
+        }
+        // and Chapter Select's band and words, placed by chapter_top
+        // before step 5 of ADR 0019, have the rules that place them the same
+        let chapter = zakuro_core::aim_mouse::scripted_screen_named("Chapter Select").expect("Chapter Select");
+        let keys = zakuro_core::aim_mouse::scripted_layer_keys(chapter);
+        let ruled = zakuro_core::aim_mouse::chapter_band_and_words();
+        for (key, rule) in ruled {
+            let part = keys.iter().position(|kept| kept == key).expect("Chapter Select's Layer");
+            assert!(scripted.overrides.contains(&(chapter, part, rule)), "Chapter Select's {key} has the rule chapter_band_and_words gives");
+        }
+        // and the Armory's, placed by arrange_armory before it, too
+        let mut armory = 0;
+        for name in ["Armory — Powers", "Armory — Weapons", "Armory — Categories"] {
+            let screen = zakuro_core::aim_mouse::scripted_screen_named(name).expect("an Armory Screen");
+            let keys = zakuro_core::aim_mouse::scripted_layer_keys(screen);
+            for (key, rule) in zakuro_core::aim_mouse::armory_rules(screen) {
+                let part = keys.iter().position(|kept| *kept == key).expect("an Armory Layer");
+                assert!(scripted.overrides.contains(&(screen, part, rule)), "{name}'s {key} has the rule armory_rules gives");
+                armory += 1;
+            }
+        }
+        assert_eq!(scripted.overrides.len(), old.layers.len() + ruled.len() + armory);
+        let sorted = |mut list: Vec<(usize, usize)>| { list.sort_unstable(); list };
+        assert_eq!(sorted(scripted.hidden.clone()), sorted(old.hidden.clone()));
+        let mut orders = scripted.orders.clone();
+        let mut old_orders: Vec<_> = old.orders.iter().map(|order| (order.screen, order.parts.clone())).collect();
+        orders.sort();
+        old_orders.sort();
+        assert_eq!(orders, old_orders);
+        let key = |link: &NavigationLink| (link.screen, link.from, link.to, format!("{:?}", link.direction));
+        let mut links: Vec<_> = scripted.navigation.iter().map(key).collect();
+        let mut old_links: Vec<_> = old.navigation.iter().map(key).collect();
+        links.sort();
+        old_links.sort();
+        assert_eq!(links, old_links);
+        for folder in &old.folders { assert!(scripted.folders.contains(folder), "{folder:?}"); }
+        assert_eq!(scripted.folders.len(), old.folders.len());
+        for name in &old.names { assert!(scripted.names.contains(name), "{name:?}"); }
+        assert_eq!(scripted.names.len(), old.names.len());
+        assert!(moved.is_empty(), "Layers away from seat_override's place:
+{}", moved.join("
+"));
+    }
+
+    /// Check all widths over the committed layout: every Scripted Menu at
+    /// every top width from 4:3 to 32:9 has only the problems listed in
+    /// `kiu/layout-check-baseline.txt`, and each listed one still happens,
+    /// so the list only shrinks. `ZAKURO_WRITE_BASELINE=1` rewrites it.
+    #[test]
+    fn the_committed_layout_has_only_the_known_width_problems() {
+        use zakuro_core::aim_mouse::{check_scripted_screen, scripted_screen_name, scripted_screen_named, scripted_screens};
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../kiu/layout-check-baseline.txt");
+        let scripted = StartLayout::of(default_layout()).scripted;
+        let mut found = std::collections::BTreeSet::new();
+        for screen in 0..scripted_screens() {
+            let Some(name) = scripted_screen_name(screen) else { continue };
+            // Idol Toss's two rows share one Screen and its edits
+            if scripted_screen_named(name) != Some(screen) { continue; }
+            let overrides: Vec<_> = scripted.overrides.iter().copied().filter(|&(kept, ..)| kept == screen).collect();
+            let hidden: Vec<_> = scripted.hidden.iter().copied().filter(|&(kept, _)| kept == screen).collect();
+            for problem in check_scripted_screen(screen, &overrides, &hidden, &scripted.parents) {
+                found.insert(format!("{name} | {}", problem.describe()));
+            }
+        }
+        // and the Rust-placed Screens whose Layers have rules (ADR 0019, step 5)
+        let start = StartLayout::of(default_layout());
+        fn ruled<T: zakuro_core::aim_mouse::RuledLayers>(rules: &T, found: &mut std::collections::BTreeSet<String>) {
+            for problem in zakuro_core::aim_mouse::layout_check::check_rules(rules) {
+                found.insert(format!("{} | {}", T::SCREEN, problem.describe()));
+            }
+        }
+        ruled(&start.pause, &mut found);
+        ruled(&start.dialog, &mut found);
+        ruled(&start.loading, &mut found);
+        ruled(&start.cauldron, &mut found);
+        if std::env::var_os("ZAKURO_WRITE_BASELINE").is_some() {
+            let mut text = String::from("# Check all widths' problems in the committed layout (ADR 0019, step 2), by Screen.\n# the_committed_layout_has_only_the_known_width_problems fails on a new one and on one fixed but still listed.\n");
+            for line in &found { text.push_str(line); text.push('\n'); }
+            std::fs::write(&path, text).expect("the baseline is written");
+            return;
+        }
+        let text = std::fs::read_to_string(&path).expect("kiu/layout-check-baseline.txt is read");
+        let known: std::collections::BTreeSet<String> = text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')).map(str::to_owned).collect();
+        let new: Vec<_> = found.difference(&known).collect();
+        let gone: Vec<_> = known.difference(&found).collect();
+        assert!(new.is_empty() && gone.is_empty(), "new problems:\n{}\nlisted but no longer found (take them out):\n{}",
+            new.iter().map(|line| line.as_str()).collect::<Vec<_>>().join("\n"), gone.iter().map(|line| line.as_str()).collect::<Vec<_>>().join("\n"));
+    }
+
+    /// lists the committed layout's Controls inside a Board at 400 wide,
+    /// and which of them would stay where they are at 427, 560 and 853 with
+    /// that Board as their parent (ADR 0019, step 4).
+    #[test]
+    #[ignore]
+    fn print_board_candidates() {
+        use zakuro_core::aim_mouse::{scripted_layers_at, scripted_screen_name, scripted_screen_named, scripted_screens, Role};
+        let scripted = StartLayout::of(default_layout()).scripted;
+        let inside = |a: [f32; 4], b: [f32; 4]| a[0] >= b[0] - 0.5 && a[1] >= b[1] - 0.5 && a[0] + a[2] <= b[0] + b[2] + 0.5 && a[1] + a[3] <= b[1] + b[3] + 0.5;
+        for screen in 0..scripted_screens() {
+            let Some(name) = scripted_screen_name(screen) else { continue };
+            if scripted_screen_named(name) != Some(screen) { continue; }
+            let at = |width: f32, parents: &[(usize, usize, usize)], overrides: &[(usize, usize, LayerRule)]| scripted_layers_at(screen, width, overrides, &scripted.hidden, parents);
+            let base = at(400.0, &[], &scripted.overrides);
+            for control in base.iter().filter(|layer| layer.role == Role::Control && layer.visible) {
+                let Some(rule) = scripted.overrides.iter().find(|&&(kept, part, _)| (kept, part) == (screen, control.index)).map(|&(.., rule)| rule) else { continue };
+                for board in base.iter().filter(|layer| layer.role == Role::Board && layer.index != control.index && inside(control.to, layer.to)) {
+                    let design = scripted.overrides.iter().find(|&&(kept, part, _)| (kept, part) == (screen, board.index)).map_or([board.to[2], board.to[3]], |&(.., rule)| rule.size);
+                    let inner = rule.moved_to_in(control.to, board.to, design);
+                    let mut overrides = scripted.overrides.clone();
+                    overrides.retain(|&(kept, part, _)| (kept, part) != (screen, control.index));
+                    overrides.push((screen, control.index, inner));
+                    let parents = [(screen, control.index, board.index)];
+                    let same = [427.0_f32, 560.0, 240.0 * 32.0 / 9.0].iter().all(|&width| {
+                        let (was, now) = (at(width, &[], &scripted.overrides), at(width, &parents, &overrides));
+                        was[control.index].to.iter().zip(now[control.index].to).all(|(a, b)| (a - b).abs() < 0.05)
+                    });
+                    println!("{} | {name} | {} in {}", if same { "SAME" } else { "moves" }, control.key, board.key);
+                }
+            }
+        }
+    }
+
+    /// writes `kiu/menu-layout.toml` by name from the index-keyed one in
+    /// `testdata`: run once with ZAKURO_CONVERT_OUT naming the file.
+    #[test]
+    #[ignore]
+    fn convert_committed_layout() {
+        let out = std::env::var("ZAKURO_CONVERT_OUT").expect("ZAKURO_CONVERT_OUT names the file to write");
+        let old: SavedLayout = toml::from_str(include_str!("testdata/menu-layout-index-keyed.toml")).expect("the old layout parses");
+        let screens = old.keyed_screens();
+        let new = SavedLayout { pause: old.pause, dialog: old.dialog, cauldron: old.cauldron.clone(), loading: old.loading.clone(), screens, ..SavedLayout::default() };
+        std::fs::write(out, toml::to_string_pretty(&new).expect("the layout writes")).expect("the layout is written");
     }
 
     /// prints `SHIPPED_SECTIONS` from every `*.toml` in `ZAKURO_SHIPPED`,
@@ -4413,7 +4849,7 @@ mod tests {
         let dir = temp_data_dir("layout-error");
         let blocked = dir.join("not-a-folder");
         std::fs::write(&blocked, b"").expect("a file stands where the folder would go");
-        assert!(save_layout(&Some(blocked), &[], PauseRules::default(), DialogRules::default(), CauldronRules::default(), LoadingRules::default(), Vec::new(), Vec::new(), Vec::new(), &[], &[]).is_err());
+        assert!(save_layout(&Some(blocked), PauseRules::default(), port_dialog(), CauldronRules::default(), port_loading(), &layout_file::Scripted::default(), &[]).is_err());
         std::fs::remove_dir_all(&dir).expect("the test's folder goes");
     }
 

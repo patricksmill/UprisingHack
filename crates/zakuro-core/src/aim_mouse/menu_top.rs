@@ -3,6 +3,7 @@
 
 use super::*;
 use super::screen_transform::LayoutKind;
+use super::layer_rule::{Edge, Horizontal, Room, Vertical};
 
 pub(super) const SCISSOR: u32 = 0x009164A8;
 pub(super) const SCISSOR_DONE: u32 = 0x00916580;
@@ -40,9 +41,16 @@ pub(super) struct MenuTop {
     drag_target: Option<(u32, [f32; 2])>,
     parts: Vec<Part>,
     /// dev editor moves, by screen index and part index.
-    overrides: Vec<(usize, usize, [f32; 4])>,
+    /// the edited layers' rules, by Screen and part index (ADR 0019).
+    overrides: Vec<(usize, usize, LayerRule)>,
     /// hidden editor items, by stable Screen and part index.
     hidden: Vec<(usize, usize)>,
+    /// each Control's Board (ADR 0019): Screen, Control and Board part
+    /// index. The Control's rule resolves inside the Board's box.
+    parents: Vec<(usize, usize, usize)>,
+    /// a Tile's copy each step of `draw_order` replays, by the same index;
+    /// none for a step drawn where its part is.
+    tile_places: Vec<Option<[f32; 4]>>,
     /// the editor's layer orders: each Screen's stable part indices, back
     /// to front, as the layer list was last arranged.
     orders: Vec<(usize, Vec<usize>)>,
@@ -1169,14 +1177,40 @@ const CHAPTER_TITLE_SCALE: f32 = 0.8;
 /// The grey card's overhang past the picture and records.
 const CHAPTER_CARD_MARGIN: f32 = 4.0;
 
-/// Chapter Select's top layers at `width`: the band across the window, the
-/// words on its middle, the picture under them from the List's left edge,
-/// and the records level with the picture's middle, ending at the List's
-/// right edge. Picture and records share one scale, at most 1:1, that
-/// keeps them apart and the picture above the List.
-fn chapter_top(width: f32) -> [(usize, Placement); 6] {
+/// The rules the port's layout gives Chapter Select's band and words (ADR
+/// 0019, step 5), by key: the band across the window, its top and height
+/// kept; the name and the "Chapter N" label shrunk with the window up to
+/// CHAPTER_TITLE_SCALE, centred on their words' anchors across, the label
+/// over the name, down at the share of the room that keeps each anchor at
+/// its height at 400 and lifts it as they shrink. `kiu/menu-layout.toml`
+/// holds them; `the_committed_layout_is_the_index_keyed_one_by_name`
+/// checks they are these.
+pub fn chapter_band_and_words() -> [(&'static str, LayerRule); 3] {
+    let words = |from: [f32; 4], anchor: [f32; 2], y: f32| {
+        let size = [from[2] * CHAPTER_TITLE_SCALE, from[3] * CHAPTER_TITLE_SCALE];
+        let share = y / 240.0;
+        let anchor_y = (anchor[1] - from[1]) * CHAPTER_TITLE_SCALE;
+        let offset = [CHAPTER_TITLE_SCALE * (from[0] - anchor[0]) + size[0] * 0.5, size[1] * share - anchor_y];
+        LayerRule::new(Role::Information, Anchor { h: Horizontal::Centre, v: Vertical::Share(share) }, offset, size, ScaleMode::Fit, true)
+    };
     let at = |index: usize| CHAPTER_LAYERS[index].2;
-    let (title, picture, stats, band, board, label) = (at(CHAPTER_TITLE), at(CHAPTER_PICTURE), at(CHAPTER_STATS), at(CHAPTER_BAND), at(CHAPTER_BOARD), at(CHAPTER_LABEL));
+    [
+        ("title", words(at(CHAPTER_TITLE), CHAPTER_NAME_ANCHOR, CHAPTER_NAME_Y)),
+        ("band", LayerRule::new(Role::Decoration, Anchor { h: Horizontal::Span, v: Vertical::Top }, [0.0, CHAPTER_BAND_TO[0]], [400.0, CHAPTER_BAND_TO[1]], ScaleMode::Fixed, true)),
+        ("label", words(at(CHAPTER_LABEL), CHAPTER_LABEL_ANCHOR, CHAPTER_LABEL_Y)),
+    ]
+}
+
+/// Chapter Select's List Driver at `width`: the picture under the band from
+/// the List's left edge, and the records level with the picture's middle,
+/// ending at the List's right edge, sharing one scale, at most 1:1, that
+/// keeps them apart and the picture above the List; the grey card behind
+/// them. They follow how many Rows of the scrolling Row strip fit, which
+/// no rule can say. The band and the words have rules
+/// (`chapter_band_and_words`).
+fn chapter_top(width: f32) -> [(usize, Placement); 3] {
+    let at = |index: usize| CHAPTER_LAYERS[index].2;
+    let (picture, stats, board) = (at(CHAPTER_PICTURE), at(CHAPTER_STATS), at(CHAPTER_BOARD));
     let size = CHAPTER_ROW_SOURCE.map(|value| value * CHAPTER_ROW_SCALE);
     let fit = chapter_slots(width, 0, 0.0).1 as f32;
     let (left, right) = (CHAPTER_ROW_GAP, fit * (size[0] + CHAPTER_ROW_GAP));
@@ -1189,11 +1223,6 @@ fn chapter_top(width: f32) -> [(usize, Placement); 6] {
     let picture_to = [left - (CHAPTER_ART[0] - picture[0]) * scale, band_bottom + (picture[1] - CHAPTER_ART[1]) * scale + 2.0, picture[2] * scale, picture[3] * scale];
     let middle = picture_to[1] + (CHAPTER_ART[1] + CHAPTER_ART[3] * 0.5 - picture[1]) * scale;
     let stats_to = [right - stats[2] * scale, middle - (CHAPTER_RECORDS_MIDDLE - stats[1]) * scale, stats[2] * scale, stats[3] * scale];
-    // The words shrink with the window up to CHAPTER_TITLE_SCALE, the
-    // label over the name, both anchored on the window's middle.
-    let fit_title = (width / 400.0).min(1.0) * CHAPTER_TITLE_SCALE;
-    let words = |from: [f32; 4], anchor: [f32; 2], y: f32| Placement { from, to: [
-        width * 0.5 - (anchor[0] - from[0]) * fit_title, y - (anchor[1] - from[1]) * fit_title, from[2] * fit_title, from[3] * fit_title] };
     // The card runs from the window's left edge to just past the records,
     // and from just above the picture to just below it and the records. The
     // 3DS board is part of the paper stretched behind everything, so the
@@ -1204,11 +1233,8 @@ fn chapter_top(width: f32) -> [(usize, Placement); 6] {
     let card_right = (right + CHAPTER_CARD_MARGIN).max((board[0] + board[2]) * width / 400.0 + CHAPTER_CARD_MARGIN).min(width);
     let board_to = [0.0, card_top, card_right, card_bottom - card_top];
     [
-        (CHAPTER_TITLE, words(title, CHAPTER_NAME_ANCHOR, CHAPTER_NAME_Y)),
-        (CHAPTER_LABEL, words(label, CHAPTER_LABEL_ANCHOR, CHAPTER_LABEL_Y)),
         (CHAPTER_PICTURE, Placement { from: picture, to: picture_to }),
         (CHAPTER_STATS, Placement { from: stats, to: stats_to }),
-        (CHAPTER_BAND, Placement { from: band, to: [0.0, CHAPTER_BAND_TO[0], width, CHAPTER_BAND_TO[1]] }),
         (CHAPTER_BOARD, Placement { from: board, to: board_to }),
     ]
 }
@@ -1217,7 +1243,7 @@ fn chapter_top(width: f32) -> [(usize, Placement); 6] {
 /// its share of the room between the edges, or its gap to the edge it
 /// overhangs; one spanning the screen stretches. Narrower, it shrinks
 /// evenly, keeping its share of the room vertically too.
-fn seat_override(to: [f32; 4], width: f32) -> [f32; 4] {
+pub fn seat_override(to: [f32; 4], width: f32) -> [f32; 4] {
     let scale = (width / 400.0).min(1.0);
     let [x, w] = seat_axis(to[0], to[2], 400.0, width, scale);
     let [y, h] = seat_axis(to[1], to[3], 240.0, 240.0, scale);
@@ -1232,6 +1258,7 @@ fn seat_axis(at: f32, size: f32, from: f32, to: f32, scale: f32) -> [f32; 2] {
 }
 
 /// The inverse of `seat_override`: a box placed at `width`, kept at 400.
+#[cfg(test)]
 fn unseat_override(to: [f32; 4], width: f32) -> [f32; 4] {
     let scale = (width / 400.0).min(1.0);
     let [x, w] = unseat_axis(to[0], to[2], 400.0, width, scale);
@@ -1239,11 +1266,270 @@ fn unseat_override(to: [f32; 4], width: f32) -> [f32; 4] {
     [x, y, w, h]
 }
 
+#[cfg(test)]
 fn unseat_axis(at: f32, shown: f32, from: f32, to: f32, scale: f32) -> [f32; 2] {
     if shown >= to { return [at * from / to, shown * from / to]; }
     let size = (shown / scale).min(from - 0.01);
     let at = if at < 0.0 { at } else if at > to - shown { at - (to - shown) + (from - size) } else { at / (to - shown) * (from - size) };
     [at, size]
+}
+
+/// File Select's layers, by index, as the editor names them.
+const FILE_SELECT_NAMES: [&str; 16] = [
+    "Book I", "Book II", "Book III", "Back", "How to Play", "HOME hint", "Player information Board", "Bottom-screen background",
+    "Paper background", "Coloured ribbons", "Top-left decoration", "Bottom-left decoration", "Bottom-right decoration",
+    "Right-edge decoration", "Feather decoration", "Coloured crest",
+];
+
+/// a name as a key's words: lower case, spaces as dashes.
+fn kebab(name: &str) -> String {
+    name.to_lowercase().replace(' ', "-")
+}
+
+/// a Layer's key before repeats are numbered (ADR 0019): its model's name,
+/// with its nodes for a node layer, or the port's fixed name for a layer
+/// with no model of its own.
+fn layer_key_base(screen: usize, index: usize, part: &Part) -> String {
+    if part.dialog { return "dialog".to_owned(); }
+    if part.backdrop { return if details_of(screen) { "details-card" } else { "top-screen" }.to_owned(); }
+    if part.chapter { return CHAPTER_LAYERS.get(index).map_or_else(|| "row".to_owned(), |&(name, ..)| kebab(name)); }
+    if let Some(group) = part.idol { return kebab(group.name()); }
+    let file_select = screen < ScreenTransform::scripted_len() && matches!(ScreenTransform::scripted(screen).layout, LayoutKind::FileSelect);
+    let Some(label) = part.model else {
+        if file_select { return kebab(FILE_SELECT_NAMES.get(index).copied().unwrap_or("board")); }
+        if screen == CHOICE_BOX && index == 0 { return "caption".to_owned(); }
+        return if part.top { "hint" } else { "controls" }.to_owned();
+    };
+    let node_key = |&(_, model, nodes): &super::screen_transform::TopLayer| {
+        if nodes.is_empty() { model.to_owned() } else { format!("{model}:{}", nodes.join("+")) }
+    };
+    if part.top {
+        if let Some(layer) = top_layers(screen).iter().find(|&&(name, ..)| name == label) { return node_key(layer); }
+        if let Some((_, model, _)) = texture_layer(screen, Some(label)) { return format!("{model}:texture"); }
+    } else if let Some(layer) = bottom_layers(screen).iter().find(|&&(name, ..)| name == label) {
+        return node_key(layer);
+    }
+    label.to_owned()
+}
+
+/// numbers repeated keys `#2`, `#3`, in order.
+fn number_keys(bases: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut seen: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    bases.into_iter().map(|base| {
+        let count = seen.entry(base.clone()).or_insert(0);
+        *count += 1;
+        if *count == 1 { base } else { format!("{base}#{count}") }
+    }).collect()
+}
+
+/// the Scripted Menus' registry length: Screens are indexed below it.
+pub fn scripted_screens() -> usize {
+    ScreenTransform::scripted_len()
+}
+
+/// a Scripted Menu's name in GLOSSARY.md's Screens table, which layouts are
+/// saved by.
+pub fn scripted_screen_name(screen: usize) -> Option<&'static str> {
+    (screen < ScreenTransform::scripted_len()).then(|| ScreenTransform::scripted(screen).id.name())
+}
+
+/// the Scripted Menu a saved name means: the row its edits are kept under
+/// (Idol Toss's, `screen_of_row`).
+pub fn scripted_screen_named(name: &str) -> Option<usize> {
+    (0..ScreenTransform::scripted_len()).map(screen_of_row).find(|&screen| ScreenTransform::scripted(screen).id.name() == name)
+}
+
+/// a Scripted Menu's Layer keys, by part index, as the port lays it out.
+/// Chapter Select's Rows come after these (`scripted_layer_key`).
+pub fn scripted_layer_keys(screen: usize) -> Vec<String> {
+    if screen >= ScreenTransform::scripted_len() { return Vec::new(); }
+    let parts = layout(screen, 400.0).1;
+    number_keys(parts.iter().enumerate().map(|(index, part)| layer_key_base(screen, index, part)))
+}
+
+/// one Layer's key, Chapter Select's Rows (`row`, `row#2`, ...) included.
+pub fn scripted_layer_key(screen: usize, index: usize) -> Option<String> {
+    let keys = scripted_layer_keys(screen);
+    if let Some(key) = keys.get(index) { return Some(key.clone()); }
+    let chapter = screen < ScreenTransform::scripted_len() && matches!(ScreenTransform::scripted(screen).layout, LayoutKind::Chapter);
+    chapter.then(|| match index - keys.len() { 0 => "row".to_owned(), row => format!("row#{}", row + 1) })
+}
+
+/// the part index a saved key means on the port's layout now, if it has it.
+pub fn scripted_layer_index(screen: usize, key: &str) -> Option<usize> {
+    let keys = scripted_layer_keys(screen);
+    if let Some(index) = keys.iter().position(|known| known == key) { return Some(index); }
+    let chapter = screen < ScreenTransform::scripted_len() && matches!(ScreenTransform::scripted(screen).layout, LayoutKind::Chapter);
+    if !chapter { return None; }
+    let row = match key.strip_prefix("row") {
+        Some("") => 1,
+        Some(number) => number.strip_prefix('#')?.parse::<usize>().ok().filter(|&row| row >= 2)?,
+        None => return None,
+    };
+    Some(keys.len() + row - 1)
+}
+
+/// the Role a layer's name suggests: Background, Hint, Decoration,
+/// Information or Board, or `otherwise`.
+fn role_named(name: &str, otherwise: Role) -> Role {
+    let name = name.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
+    if has(&["background", "backdrop", "paper", "sky", "hall"]) { Role::Background }
+    else if has(&["hint"]) { Role::Hint }
+    else if has(&["frame", "fade", "mask", "flash", "sparkle", "shadow", "ornament", "decoration", "flourish", "ribbon", "rays", "rings", "crest", "border", "rainbow", "ink wash"]) { Role::Decoration }
+    else if has(&["board"]) { Role::Board }
+    else if has(&["title", "description", "counter", "message", "number", "badge", "card", "stats", "label", "total", "price", "value"]) { Role::Information }
+    else { otherwise }
+}
+
+/// a layer's Role inferred from what it is today (ADR 0019 step 1): it is
+/// stored and shown, and decides nothing yet.
+fn part_role(screen: usize, index: usize, part: &Part) -> Role {
+    if part.dialog { return Role::Control; }
+    if part.backdrop { return if details_of(screen) { Role::Information } else { Role::Background }; }
+    if part.chapter {
+        return match CHAPTER_LAYERS.get(index).map(|&(name, ..)| name) {
+            None | Some("Back") => Role::Control,
+            Some("Hint strip") => Role::Hint,
+            Some("Band") => Role::Background,
+            Some("Board") => Role::Board,
+            Some(_) => Role::Information,
+        };
+    }
+    if let Some(group) = part.idol {
+        return match group { IdolGroup::Counters => Role::Information, IdolGroup::Fountain => Role::Decoration, _ => Role::Control };
+    }
+    let file_select = screen < ScreenTransform::scripted_len() && matches!(ScreenTransform::scripted(screen).layout, LayoutKind::FileSelect);
+    if file_select {
+        return match index { 0..=4 => Role::Control, 5 => Role::Hint, 6 => Role::Information, 7 | 8 => Role::Background, _ => Role::Decoration };
+    }
+    // a bottom-screen part drawn over most of the screen is the panel the
+    // Controls sit on, not one of them
+    let [_, _, from_width, from_height] = part.place.from;
+    if !part.top && from_width * from_height >= 0.75 * 320.0 * 240.0 {
+        return Role::Board;
+    }
+    let Some(label) = part.model else {
+        return if part.top { Role::Hint } else if screen == CHOICE_BOX && index == 0 { Role::Information } else { Role::Board };
+    };
+    if part.top {
+        if label == "MenCmnUpHeart0000" { return Role::Information; }
+        if super::screen_transform::HINT_BACKING.contains(&label) { return Role::Hint; }
+        return role_named(label, Role::Decoration);
+    }
+    if bottom_layers(screen).iter().any(|&(name, ..)| name == label) { return role_named(label, Role::Control); }
+    Role::Control
+}
+
+/// a Scripted Menu's Layers' Roles, by part index (`scripted_layer_keys`).
+pub fn scripted_layer_roles(screen: usize) -> Vec<Role> {
+    if screen >= ScreenTransform::scripted_len() { return Vec::new(); }
+    layout(screen, 400.0).1.iter().enumerate().map(|(index, part)| part_role(screen, index, part)).collect()
+}
+
+/// a Scripted Menu's Layers at a top `width`, as the port lays them out
+/// with `overrides` and `hidden` over it, for Check all widths. The parts
+/// only the running game adds (a Dialog, Chapter Select's Rows) are not
+/// among them.
+pub fn scripted_layers_at(screen: usize, width: f32, overrides: &[(usize, usize, LayerRule)], hidden: &[(usize, usize)], parents: &[(usize, usize, usize)]) -> Vec<super::layout_check::CheckedLayer> {
+    if screen >= ScreenTransform::scripted_len() { return Vec::new(); }
+    let keys = scripted_layer_keys(screen);
+    let roles = scripted_layer_roles(screen);
+    let mut parts = layout(screen, width).1;
+    seat_parts(screen, width, &mut parts, overrides, parents);
+    let boards = boards_of(screen, parents);
+    parts.iter().enumerate().map(|(index, part)| {
+        let rule = overrides.iter().find(|&&(kept, at, _)| (kept, at) == (screen, index)).map(|&(.., rule)| rule);
+        let visible = part.visible && !hidden.contains(&(screen, index));
+        let role = rule.map_or_else(|| roles.get(index).copied().unwrap_or(Role::Control), |rule| rule.role);
+        let mut layer = super::layout_check::CheckedLayer::new(index, keys.get(index).cloned().unwrap_or_default(), role, part.place.to, visible, rule, width);
+        layer.board = boards.iter().find(|&&(child, _)| child == index).map(|&(_, board)| board);
+        layer
+    }).collect()
+}
+
+/// Check all widths for a Scripted Menu with `overrides`, `hidden` and
+/// its Controls' Boards.
+pub fn check_scripted_screen(screen: usize, overrides: &[(usize, usize, LayerRule)], hidden: &[(usize, usize)], parents: &[(usize, usize, usize)]) -> Vec<super::layout_check::Problem> {
+    super::layout_check::check(|width| scripted_layers_at(screen, width, overrides, hidden, parents))
+}
+
+/// the Role of a layer the port has now, Chapter Select's Rows included.
+fn layer_role(screen: usize, index: usize) -> Role {
+    scripted_layer_roles(screen).get(index).copied().unwrap_or(Role::Control)
+}
+
+/// the edits' rules, as `begin` reads them.
+fn mouse_overrides(system: &System) -> Vec<(usize, usize, LayerRule)> {
+    system.aim_mouse.as_ref().map_or_else(Vec::new, |mouse| mouse.menu_top.overrides.clone())
+}
+
+/// the parts of `screen` whose rule gives them the Background Role: drawn
+/// at the back, taking no pointer.
+fn background_parts(screen: usize, overrides: &[(usize, usize, LayerRule)]) -> Vec<usize> {
+    overrides.iter().filter(|&&(kept, _, rule)| kept == screen && rule.role == Role::Background).map(|&(_, part, _)| part).collect()
+}
+
+/// at most this many copies of a tiled Background are replayed.
+const MOST_TILES: usize = 64;
+
+/// `order` with each tiled Background's step repeated once per copy, and
+/// the copy's box for every step (none for the rest).
+fn tile_order(screen: usize, width: f32, order: Vec<usize>, overrides: &[(usize, usize, LayerRule)]) -> (Vec<usize>, Vec<Option<[f32; 4]>>) {
+    let mut steps = Vec::with_capacity(order.len());
+    let mut places = Vec::with_capacity(order.len());
+    for part in order {
+        let rule = overrides.iter().find(|&&(kept, at, _)| (kept, at) == (screen, part)).map(|&(.., rule)| rule)
+            .filter(|rule| rule.role == Role::Background);
+        let tiles = rule.map_or_else(Vec::new, |rule| rule.tiles(width));
+        if tiles.is_empty() {
+            steps.push(part);
+            places.push(None);
+            continue;
+        }
+        for tile in tiles.into_iter().take(MOST_TILES) {
+            steps.push(part);
+            places.push(Some(tile));
+        }
+    }
+    (steps, places)
+}
+
+/// a Board's size at the design: its rule's, or where the port lays it out
+/// at 400 wide.
+fn board_design(screen: usize, board: usize, overrides: &[(usize, usize, LayerRule)]) -> [f32; 2] {
+    match overrides.iter().find(|&&(kept, at, _)| (kept, at) == (screen, board)) {
+        Some(&(.., rule)) => rule.size,
+        None => layout(screen, 400.0).1.get(board).map_or([400.0, 240.0], |part| [part.place.to[2], part.place.to[3]]),
+    }
+}
+
+/// the Board each Control of `screen` sits in, one level only: a Board
+/// that is itself in a Board carries nothing.
+fn boards_of(screen: usize, parents: &[(usize, usize, usize)]) -> Vec<(usize, usize)> {
+    let of_screen: Vec<(usize, usize)> = parents.iter().filter(|&&(kept, ..)| kept == screen).map(|&(_, child, board)| (child, board)).collect();
+    of_screen.iter().copied().filter(|&(child, board)| child != board && !of_screen.iter().any(|&(other, _)| other == board)).collect()
+}
+
+/// puts `screen`'s parts at `width` where their rules say: each edited
+/// layer's rule over the port's layout, a Control in a Board inside the
+/// Board's box.
+fn seat_parts(screen: usize, width: f32, parts: &mut [Part], overrides: &[(usize, usize, LayerRule)], parents: &[(usize, usize, usize)]) {
+    for &(kept, part, rule) in overrides {
+        if kept == screen {
+            if let Some(part) = parts.get_mut(part) { part.place.to = rule.resolve(width); }
+        }
+    }
+    for (child, board) in boards_of(screen, parents) {
+        let Some(rule) = overrides.iter().find(|&&(kept, at, _)| (kept, at) == (screen, child)).map(|&(.., rule)| rule) else { continue };
+        let Some(within) = parts.get(board).map(|part| part.place.to) else { continue };
+        let design = board_design(screen, board, overrides);
+        if let Some(part) = parts.get_mut(child) { part.place.to = rule.resolve_in(within, design); }
+    }
+    // the Armory Driver follows the card and Back wherever their rules put them
+    if let Some(weapon) = armory_wide(screen) {
+        drive_armory(width, weapon, parts, |part| overrides.iter().any(|&(kept, at, _)| (kept, at) == (screen, part)));
+    }
 }
 
 fn layout(index: usize, width: f32) -> (Placement, Vec<Part>) {
@@ -1422,7 +1708,7 @@ fn layout(index: usize, width: f32) -> (Placement, Vec<Part>) {
         parts.push(Part { visible: true, backdrop: false, chapter: false, dialog: false, idol: None, top: true, model: Some(layer), place: Placement { from, to: native.to_box(from) } });
     }
     if let Some(weapon) = armory_wide(index) {
-        native = arrange_armory(width, weapon, &mut parts);
+        native = arrange_armory(index, width, weapon, &mut parts);
     }
     (native, parts)
 }
@@ -1446,61 +1732,138 @@ const ARMORY_WEAPON_LIST: [f32; 4] = [0.0, 96.0, 220.0, 114.0];
 /// Room between the window's edges and the Armory's groups.
 const ARMORY_MARGIN: f32 = 6.0;
 
-/// Places an Armory Screen's parts across the window and returns the
-/// Details card's place: the paper fills the window; the Board takes the
-/// left half from the top-left corner, Back the bottom-left corner and the
-/// hint the bottom edge to Back's right. The top screen's words, with the
-/// cards and boards that carry them, fill the right half's top; the weapon
-/// and its shadow its bottom-right corner. Powers has no weapon, so its top
-/// screen sits in the right half's middle.
-fn arrange_armory(width: f32, weapon: Option<[f32; 4]>, parts: &mut [Part]) -> Placement {
+/// whether a part is an Armory Screen's Back.
+fn armory_back(part: &Part) -> bool {
+    part.model == Some("MenEquipBt9999")
+}
+
+/// whether the Armory Driver places a top part: the weapon, its shadow and
+/// its flash on a Screen that shows one, and the hint.
+fn armory_driven(weapon: Option<[f32; 4]>, part: &Part) -> bool {
+    part.top && match part.model {
+        Some("Weapon" | "Weapon shadow" | "Equip flash") => weapon.is_some(),
+        None => !part.backdrop,
+        _ => false,
+    }
+}
+
+/// the Room's size down where a rule in a Room `room` tall shrinks by
+/// `ratio` exactly: `room / size == ratio` in f32, as the Armory's Board
+/// was shrunk before ADR 0019's rules.
+fn room_height_for(room: f32, ratio: f32) -> f32 {
+    let guess = room / ratio;
+    (-8_i32..=8).map(|step| f32::from_bits((guess.to_bits() as i32 + step) as u32))
+        .find(|&size| room / size == ratio).unwrap_or(guess)
+}
+
+/// An Armory Screen's Layers as rules (ADR 0019), by part index, for parts
+/// laid out at 400 (`layout`): the paper spans the window. The Board's
+/// Controls keep their places among each other at one scale in the left
+/// half's Room, 6 pixels in from its edges, Fit both: as wide as the half,
+/// as tall as leaves room for Back, never past their own size. Back sits in
+/// the same Room's bottom-left corner, at most 0.6 of its size. The top
+/// screen's card and the words, cards and boards on it Grow across the right
+/// half's Room, from its top (or its middle, on Powers, which shows no
+/// weapon). The weapon and the hint are the Armory Driver's.
+fn armory_part_rules(screen: usize, weapon: Option<[f32; 4]>, parts: &[Part]) -> Vec<(usize, LayerRule)> {
     let margin = ARMORY_MARGIN;
-    let half = width * 0.5 - margin * 2.0;
-    let is_back = |part: &Part| part.model == Some("MenEquipBt9999");
+    let column = |left: Edge, right: Edge, top: f32, size: [f32; 2]| Room { left, top: Edge { share: 0.0, px: top }, right, bottom: Edge { share: 1.0, px: -margin }, size };
+    let role = |index: usize, part: &Part| match part_role(screen, index, part) {
+        // only the paper is drawn at the back
+        Role::Background if part.model != Some("Paper background") => Role::Decoration,
+        role => role,
+    };
+    let mut rules = Vec::new();
     // the Board: every Control but Back, kept together at one scale
-    let bounds = parts.iter().filter(|part| !part.top && !is_back(part)).fold(None, |bounds: Option<[f32; 4]>, part| {
+    let board = |part: &Part| !part.top && !armory_back(part);
+    let bounds = parts.iter().filter(|part| board(part)).fold(None, |bounds: Option<[f32; 4]>, part| {
         let [x, y, w, h] = part.place.from;
         Some(bounds.map_or([x, y, x + w, y + h], |[left, top, right, bottom]| [left.min(x), top.min(y), right.max(x + w), bottom.max(y + h)]))
     });
-    let back = parts.iter().find(|part| is_back(part)).map(|part| part.place.from);
-    let back_size = back.map_or([0.0; 2], |from| [from[2], from[3]]);
-    let mut board_scale = 1.0_f32;
-    if let Some([left, top, right, bottom]) = bounds {
-        board_scale = (half / (right - left)).min((240.0 - margin * 3.0 - back_size[1] * 0.6) / (bottom - top)).min(1.0);
-        for part in parts.iter_mut().filter(|part| !part.top && !is_back(part)) {
-            let from = part.place.from;
-            part.place.to = [margin + (from[0] - left) * board_scale, margin + (from[1] - top) * board_scale, from[2] * board_scale, from[3] * board_scale];
-        }
+    let back = parts.iter().find(|part| armory_back(part)).map_or([0.0; 4], |part| part.place.from);
+    let room_height = 240.0 - margin * 2.0;
+    let (left_half, right_half) = (Edge { share: 0.5, px: -margin }, Edge { share: 0.5, px: margin });
+    let (start, end) = (Edge { share: 0.0, px: margin }, Edge { share: 1.0, px: -margin });
+    let [left, top, right, bottom] = bounds.unwrap_or([0.0, 0.0, 320.0, 240.0]);
+    let room = column(start, left_half, margin, [right - left, room_height_for(room_height, (240.0 - margin * 3.0 - back[3] * 0.6) / (bottom - top))]);
+    for (index, part) in parts.iter().enumerate() {
+        let [x, y, w, h] = part.place.from;
+        let rule = if board(part) {
+            LayerRule::new(role(index, part), Anchor::TOP_LEFT, [x - left, y - top], [w, h], ScaleMode::FitBoth, true).in_room(room)
+        } else if armory_back(part) {
+            let anchor = Anchor { h: Horizontal::Left, v: Vertical::Bottom };
+            LayerRule::new(role(index, part), anchor, [0.0; 2], [w * 0.6, h * 0.6], ScaleMode::FitBoth, true)
+                .in_room(Room { size: room.size.map(|size| size * 0.6), ..room })
+        } else if part.model == Some("Paper background") {
+            let span = Anchor { h: Horizontal::Span, v: Vertical::Span };
+            LayerRule::new(Role::Background, span, [0.0; 2], [400.0, 240.0], ScaleMode::Fit, true)
+        } else if armory_driven(weapon, part) {
+            continue;
+        } else {
+            // the card and what is on it, from the card's source
+            let body = parts.iter().find(|part| part.backdrop).map_or([0.0, 0.0, 400.0, 240.0], |part| part.place.from);
+            let (v, top) = if weapon.is_some() { (Vertical::Top, margin) } else { (Vertical::Middle, 0.0) };
+            let room = column(right_half, end, top, [body[2], 240.0 - top]);
+            let room = Room { bottom: Edge::END, ..room };
+            LayerRule::new(role(index, part), Anchor { h: Horizontal::Left, v }, [0.0; 2], [body[2], body[3]], ScaleMode::Grow, true).in_room(room)
+        };
+        rules.push((index, rule));
     }
-    let back_scale = board_scale.min(0.6);
-    let back_to = [margin, 240.0 - margin - back_size[1] * back_scale, back_size[0] * back_scale, back_size[1] * back_scale];
-    for part in parts.iter_mut().filter(|part| is_back(part)) { part.place.to = back_to; }
-    // the top screen's words and what carries them
+    rules
+}
+
+/// An Armory Screen's Layers as rules, by key: Categories', Weapons' and
+/// Powers' (`armory_part_rules`); none for another Screen.
+pub fn armory_rules(screen: usize) -> Vec<(String, LayerRule)> {
+    let Some(weapon) = armory_wide(screen) else { return Vec::new() };
+    let keys = scripted_layer_keys(screen);
+    let parts = layout(screen, 400.0).1;
+    armory_part_rules(screen, weapon, &parts).into_iter().map(|(index, rule)| (keys[index].clone(), rule)).collect()
+}
+
+/// Lays an Armory Screen out across the window by its rules and returns the
+/// Details card's place: each part's source (the card's for what is on it,
+/// the weapon's for the weapon), its rule's box, and the Armory Driver.
+fn arrange_armory(screen: usize, width: f32, weapon: Option<[f32; 4]>, parts: &mut [Part]) -> Placement {
     let body = parts.iter().find(|part| part.backdrop).map_or([0.0, 0.0, 400.0, 240.0], |part| part.place.from);
-    let info_scale = half / body[2];
-    let info_height = body[3] * info_scale;
-    let info_top = if weapon.is_some() { margin } else { (240.0 - info_height) * 0.5 };
-    let info = Placement { from: body, to: [width - margin - half, info_top, half, info_height] };
-    let weapon_place = weapon.map(|from| {
-        let top = info_top + info_height + margin;
-        let room = [half, 240.0 - margin - top];
-        let scale = (room[0] / from[2]).min(room[1] / from[3]).min(1.0);
-        Placement { from, to: [width - margin - from[2] * scale, 240.0 - margin - from[3] * scale, from[2] * scale, from[3] * scale] }
-    });
-    let hint_left = back_to[0] + back_to[2] + margin;
-    for part in parts.iter_mut().filter(|part| part.top) {
-        part.place = match part.model {
-            Some("Paper background") => Placement { from: part.place.from, to: [0.0, 0.0, width, 240.0] },
-            Some("Weapon" | "Weapon shadow" | "Equip flash") => weapon_place.unwrap_or(info),
-            None if !part.backdrop => {
-                let from = part.place.from;
-                let scale = HINT_SCALE.min((width * 0.5 - margin - hint_left) / from[2]);
-                Placement { from, to: [hint_left, 240.0 - margin - from[3] * scale, from[2] * scale, from[3] * scale] }
-            }
-            _ => info,
+    for part in parts.iter_mut().filter(|part| part.top && part.model != Some("Paper background")) {
+        part.place.from = match part.model {
+            Some("Weapon" | "Weapon shadow" | "Equip flash") => weapon.unwrap_or(body),
+            None if !part.backdrop => part.place.from,
+            _ => body,
         };
     }
-    info
+    for (index, rule) in armory_part_rules(screen, weapon, parts) {
+        parts[index].place.to = rule.resolve(width);
+    }
+    drive_armory(width, weapon, parts, |_| false);
+    let card = parts.iter().find(|part| part.backdrop).map_or([0.0, 0.0, width, 240.0], |part| part.place.to);
+    Placement { from: body, to: card }
+}
+
+/// The Armory Driver: the weapon, its shadow and its flash in the room
+/// under the Details card, as large as fits up to their own size, in the
+/// window's bottom-right corner; the hint along the bottom edge from Back's
+/// right to the left half's edge. Where the card and Back are, whatever put
+/// them there; a part `ruled` says has its own rule is left where that put
+/// it.
+fn drive_armory(width: f32, weapon: Option<[f32; 4]>, parts: &mut [Part], ruled: impl Fn(usize) -> bool) {
+    let margin = ARMORY_MARGIN;
+    let Some(card) = parts.iter().find(|part| part.backdrop).map(|part| part.place.to) else { return };
+    let back = parts.iter().find(|part| armory_back(part)).map_or([margin, 240.0 - margin, 0.0, 0.0], |part| part.place.to);
+    let hint_left = back[0] + back[2] + margin;
+    for (index, part) in parts.iter_mut().enumerate() {
+        if !armory_driven(weapon, part) || ruled(index) { continue; }
+        let from = part.place.from;
+        part.place.to = if part.model.is_some() {
+            let top = card[1] + card[3] + margin;
+            let scale = (card[2] / from[2]).min((240.0 - margin - top) / from[3]).min(1.0);
+            [width - margin - from[2] * scale, 240.0 - margin - from[3] * scale, from[2] * scale, from[3] * scale]
+        } else {
+            let scale = HINT_SCALE.min((width * 0.5 - margin - hint_left) / from[2]);
+            [hint_left, 240.0 - margin - from[3] * scale, from[2] * scale, from[3] * scale]
+        };
+    }
 }
 
 /// Idol Toss's bowl, the fountain under it and the egg queue beside it, in
@@ -1979,8 +2342,10 @@ impl AimMouse {
             let on_screen = inside(point, [0.0, 0.0, 400.0 * self.widen, 240.0]);
             let idols = self.menu_screen.is_some_and(|(index, ..)| ScreenTransform::scripted(index).id == super::screen_transform::Screen::Idols);
             let fuse = self.menu_screen.is_some_and(|(index, ..)| ScreenTransform::scripted(index).id == super::screen_transform::Screen::ArmoryFuseWeapons);
+            // a Background takes no pointer
+            let backgrounds = self.menu_screen.map_or_else(Vec::new, |(screen, ..)| background_parts(screen, &self.menu_top.overrides));
             self.menu_top.candidates = self.menu_top.parts.iter().enumerate().rev().filter_map(|(index, part)| {
-                if !self.menu_top.enabled(part) || part.top || part.idol == Some(IdolGroup::Fountain)
+                if !self.menu_top.enabled(part) || part.top || part.idol == Some(IdolGroup::Fountain) || backgrounds.contains(&index)
                     || (self.menu_top.dialog.is_some() && !part.dialog)
                     || self.menu_top.dialog_owners.contains(&index)
                     // a Dialog takes the pointer by its own rule, whichever Screen it is over
@@ -2126,9 +2491,7 @@ impl AimMouse {
     /// the Cauldron's parts, the Loading's, Pause's or the active Scripted
     /// Menu's.
     pub fn editor_layers(&self) -> Vec<(String, [f32; 4])> {
-        if self.editing_cauldron() { return self.cauldron_editor_layers(); }
-        if self.editing_loading() { return self.loading_editor_layers(); }
-        if self.editing_pause() { return self.pause_editor_layers(); }
+        if let Some(which) = self.editing_ruled() { return self.ruled_editor_layers(which); }
         if !self.editing_scripted() { return Vec::new(); }
         self.menu_top.parts.iter().enumerate().map(|(index, part)| {
             let name = if self.menu_top.file_select() {
@@ -2160,7 +2523,7 @@ impl AimMouse {
     /// the Scripted Menu the editor's layers belong to, by registry index;
     /// none for the Cauldron, Pause and the Retreat Dialog.
     pub fn editor_scripted_index(&self) -> Option<usize> {
-        if self.editing_cauldron() || !self.editing_scripted() { return None; }
+        if !self.editing_scripted() { return None; }
         self.edited_screen()
     }
 
@@ -2173,19 +2536,179 @@ impl AimMouse {
     }
 
     /// the dev editor's saved moves, by screen and part index.
-    pub fn editor_overrides(&self) -> Vec<(usize, usize, [f32; 4])> {
+    pub fn editor_overrides(&self) -> Vec<(usize, usize, LayerRule)> {
         self.menu_top.overrides.clone()
     }
 
-    pub fn set_editor_overrides(&mut self, overrides: Vec<(usize, usize, [f32; 4])>) {
+    pub fn set_editor_overrides(&mut self, overrides: Vec<(usize, usize, LayerRule)>) {
         self.menu_top.overrides = overrides;
+    }
+
+    /// the edited Scripted Menu's layers' Roles and Anchors, by the same
+    /// indices as `editor_layers`: an edited layer's rule's, otherwise its
+    /// inferred Role and the Anchor where the port puts it now (what a
+    /// first drag keeps). Empty for the Cauldron, the Loading and Pause.
+    pub fn editor_layer_rules(&self) -> Vec<(Role, Anchor)> {
+        if let Some(which) = self.editing_ruled() { return self.ruled_rules(which).iter().map(|rule| (rule.role, rule.anchor)).collect(); }
+        if !self.editing_scripted() { return Vec::new(); }
+        let Some(screen) = self.edited_screen() else { return Vec::new() };
+        let width = 400.0 * self.widen;
+        let defaults = layout(screen, width).1;
+        self.menu_top.parts.iter().enumerate().map(|(index, part)| {
+            match self.menu_top.overrides.iter().find(|&&(kept, at, _)| (kept, at) == (screen, index)) {
+                Some(&(_, _, rule)) => (rule.role, rule.anchor),
+                None => {
+                    let role = layer_role(screen, index);
+                    (role, LayerRule::seated(role, defaults.get(index).map_or(part.place.to, |part| part.place.to), width).anchor)
+                }
+            }
+        }).collect()
+    }
+
+    /// the edited Scripted Menu's layers' rules by the same indices as
+    /// `editor_layers`: each edited layer's own (`Some`), what the
+    /// inspector shows and undo restores. Empty for the Cauldron, the
+    /// Loading and Pause; none for a Dialog.
+    pub fn editor_edited_rules(&self) -> Vec<Option<LayerRule>> {
+        if let Some(which) = self.editing_ruled() { return self.ruled_rules(which).into_iter().map(Some).collect(); }
+        if !self.editing_scripted() { return Vec::new(); }
+        let Some(screen) = self.edited_screen() else { return Vec::new() };
+        (0..self.menu_top.parts.len()).map(|index| {
+            let (screen, index) = self.menu_top.saved_as(screen, index)?;
+            self.menu_top.overrides.iter().find(|&&(kept, at, _)| (kept, at) == (screen, index)).map(|&(.., rule)| rule)
+        }).collect()
+    }
+
+    /// each layer's rule as the inspector shows it: its own, or for one not
+    /// edited yet its inferred Role with the Anchor where the port puts it
+    /// now (`LayerRule::seated`), which resolves to where it is.
+    pub fn editor_effective_rules(&self) -> Vec<Option<LayerRule>> {
+        if let Some(which) = self.editing_ruled() { return self.ruled_rules(which).into_iter().map(Some).collect(); }
+        let edited = self.editor_edited_rules();
+        let Some(screen) = self.edited_screen() else { return Vec::new() };
+        let width = 400.0 * self.widen;
+        edited.into_iter().enumerate().map(|(index, rule)| {
+            let (screen, at) = self.menu_top.saved_as(screen, index)?;
+            Some(rule.unwrap_or_else(|| {
+                let shown = self.menu_top.parts.get(index).map_or([0.0, 0.0, 1.0, 1.0], |part| part.place.to);
+                LayerRule::seated(layer_role(screen, at), shown, width)
+            }))
+        }).collect()
+    }
+
+    /// sets a Scripted Menu layer's rule, or with none returns it to the
+    /// port's layout: what the inspector and undo write.
+    pub fn set_editor_layer_rule(&mut self, index: usize, rule: Option<LayerRule>) {
+        if let Some(which) = self.editing_ruled() {
+            // a Rust-placed Screen's Layers always have a rule
+            if let Some(rule) = rule { self.set_ruled_rule(which, index, rule); }
+            return;
+        }
+        if !self.editing_scripted() { return; }
+        let Some(screen) = self.edited_screen() else { return };
+        let Some((screen, at)) = self.menu_top.saved_as(screen, index) else { return };
+        let width = 400.0 * self.widen;
+        self.menu_top.overrides.retain(|&(kept, part, _)| (kept, part) != (screen, at));
+        // a layer back to the port's layout leaves its Board
+        if rule.is_none() { self.menu_top.parents.retain(|&(kept, child, _)| (kept, child) != (screen, at)); }
+        let to = match rule {
+            Some(rule) => {
+                self.menu_top.overrides.push((screen, at, rule));
+                match self.board_box(screen, at) { Some((within, design)) => rule.resolve_in(within, design), None => rule.resolve(width) }
+            }
+            None => layout(screen, width).1.get(at).map_or([0.0; 4], |part| part.place.to),
+        };
+        if let Some(part) = self.menu_top.parts.get_mut(index) { part.place.to = to; }
+        self.clear_menus_top_pointer();
+    }
+
+    /// the Board a Control of `screen` sits in, as its box now and its size
+    /// at the design.
+    fn board_box(&self, screen: usize, child: usize) -> Option<([f32; 4], [f32; 2])> {
+        let (_, board) = boards_of(screen, &self.menu_top.parents).into_iter().find(|&(kept, _)| kept == child)?;
+        Some((self.menu_top.parts.get(board)?.place.to, board_design(screen, board, &self.menu_top.overrides)))
+    }
+
+    /// each layer's Board by the same indices as `editor_layers`.
+    pub fn editor_layer_parents(&self) -> Vec<Option<usize>> {
+        if !self.editing_scripted() { return Vec::new(); }
+        let Some(screen) = self.edited_screen() else { return Vec::new() };
+        let boards = boards_of(screen, &self.menu_top.parents);
+        (0..self.menu_top.parts.len()).map(|index| boards.iter().find(|&&(child, _)| child == index).map(|&(_, board)| board)).collect()
+    }
+
+    /// every Control's Board, by Screen and part index, to save.
+    pub fn editor_parents(&self) -> Vec<(usize, usize, usize)> {
+        self.menu_top.parents.clone()
+    }
+
+    pub fn set_editor_parents(&mut self, parents: Vec<(usize, usize, usize)>) {
+        self.menu_top.parents = parents;
+    }
+
+    /// puts a Scripted Menu layer in a Board, or with none takes it out,
+    /// where it is now: its rule is written again inside the Board's box
+    /// (or the window's), its Anchor kept. A Board cannot go in a Board.
+    pub fn set_editor_layer_parent(&mut self, index: usize, board: Option<usize>) {
+        if !self.editing_scripted() { return; }
+        let Some(screen) = self.edited_screen() else { return };
+        let Some((screen, at)) = self.menu_top.saved_as(screen, index) else { return };
+        if board == Some(at) || board.is_some_and(|board| self.menu_top.parents.iter().any(|&(kept, child, _)| (kept, child) == (screen, board))) { return; }
+        let width = 400.0 * self.widen;
+        let shown = self.menu_top.parts.get(index).map_or([0.0, 0.0, 1.0, 1.0], |part| part.place.to);
+        let rule = self.editor_effective_rules().get(index).copied().flatten()
+            .unwrap_or_else(|| LayerRule::seated(layer_role(screen, at), shown, width));
+        self.menu_top.parents.retain(|&(kept, child, _)| (kept, child) != (screen, at));
+        // the Controls it carried leave it, as it cannot be a Board in a Board
+        if board.is_some() {
+            let carried: Vec<usize> = self.menu_top.parents.iter().filter(|&&(kept, _, parent)| (kept, parent) == (screen, at)).map(|&(_, child, _)| child).collect();
+            for child in carried { self.set_editor_layer_parent(child, None); }
+        }
+        if let Some(board) = board { self.menu_top.parents.push((screen, at, board)); }
+        let rule = match self.board_box(screen, at) {
+            Some((within, design)) => rule.moved_to_in(shown, within, design),
+            None => rule.moved_to(shown, width),
+        };
+        self.menu_top.overrides.retain(|&(kept, part, _)| (kept, part) != (screen, at));
+        self.menu_top.overrides.push((screen, at, rule));
+    }
+
+    /// Check all widths for the edited Scripted Menu, with its edits now;
+    /// none for the Cauldron, the Loading and Pause.
+    pub fn editor_check_widths(&self) -> Option<Vec<super::layout_check::Problem>> {
+        if let Some(which) = self.editing_ruled() { return Some(self.check_ruled(which)); }
+        if !self.editing_scripted() { return None; }
+        let screen = self.edited_screen()?;
+        Some(check_scripted_screen(screen, &self.menu_top.overrides, &self.menu_top.hidden, &self.menu_top.parents))
+    }
+
+    /// where the edited Scripted Menu's layer `index` is at each of
+    /// `widths`, for the onion skin; empty for one the port does not lay
+    /// out (a Dialog, a Row).
+    pub fn editor_layer_at_widths(&self, index: usize, widths: &[f32]) -> Vec<(f32, [f32; 4])> {
+        if let Some(which) = self.editing_ruled() {
+            return self.ruled_at_widths(which, index, widths);
+        }
+        if !self.editing_scripted() { return Vec::new(); }
+        let Some(screen) = self.edited_screen() else { return Vec::new() };
+        widths.iter().filter_map(|&width| {
+            let layers = scripted_layers_at(screen, width, &self.menu_top.overrides, &self.menu_top.hidden, &self.menu_top.parents);
+            Some((width, layers.get(index)?.to))
+        }).collect()
+    }
+
+    /// the edited Scripted Menu's layers' keys, by the same indices as
+    /// `editor_layers`; the Dialog has none.
+    pub fn editor_layer_keys(&self) -> Vec<Option<String>> {
+        if let Some(which) = self.editing_ruled() { return Self::ruled_layers(which).iter().map(|&(key, _)| Some(key.to_owned())).collect(); }
+        if !self.editing_scripted() { return Vec::new(); }
+        let Some(screen) = self.edited_screen() else { return Vec::new() };
+        (0..self.menu_top.parts.len()).map(|index| self.menu_top.saved_as(screen, index).and_then(|(screen, index)| scripted_layer_key(screen, index))).collect()
     }
 
     /// Visibility follows the same stable indices as `editor_layers`.
     pub fn editor_layer_visibility(&self) -> Vec<bool> {
-        if self.editing_cauldron() { return self.cauldron_editor_visibility(); }
-        if self.editing_loading() { return self.loading_editor_visibility(); }
-        if self.editing_pause() { return self.pause_editor_visibility(); }
+        if let Some(which) = self.editing_ruled() { return self.ruled_rules(which).iter().map(|rule| rule.visible).collect(); }
         if !self.editing_scripted() { return Vec::new(); }
         self.menu_top.parts.iter().map(|part| part.visible).collect()
     }
@@ -2210,7 +2733,7 @@ impl AimMouse {
     /// `editor_layers`; empty where it has no order (the Cauldron, the
     /// Loading, Pause).
     pub fn editor_layer_order(&self) -> Vec<usize> {
-        if self.editing_cauldron() || self.editing_loading() || !self.editing_scripted() { return Vec::new(); }
+        if !self.editing_scripted() { return Vec::new(); }
         if self.menu_top.layer_order.len() != self.menu_top.parts.len() { return Vec::new(); }
         self.menu_top.layer_order.iter().rev().copied().collect()
     }
@@ -2226,7 +2749,7 @@ impl AimMouse {
     /// arrange the edited Screen's layers, front to back by `editor_layers`
     /// index; an empty order goes back to the game's own.
     pub fn set_editor_layer_order(&mut self, front_to_back: Vec<usize>) {
-        if self.editing_cauldron() || self.editing_loading() || !self.editing_scripted() { return; }
+        if !self.editing_scripted() { return; }
         let Some(screen) = self.edited_screen() else { return };
         self.menu_top.orders.retain(|&(kept, _)| kept != screen);
         if !front_to_back.is_empty() {
@@ -2242,9 +2765,7 @@ impl AimMouse {
     }
 
     pub fn set_editor_layer_visible(&mut self, index: usize, visible: bool) {
-        if self.editing_cauldron() { return self.set_cauldron_editor_visible(index, visible); }
-        if self.editing_loading() { return self.set_loading_editor_visible(index, visible); }
-        if self.editing_pause() { return self.set_pause_editor_visible(index, visible); }
+        if let Some(which) = self.editing_ruled() { return self.set_ruled_editor_visible(which, index, visible); }
         if !self.editing_scripted() { return; }
         let Some(screen) = self.edited_screen() else { return };
         let Some(part) = self.menu_top.parts.get_mut(index) else { return };
@@ -2259,9 +2780,7 @@ impl AimMouse {
     /// move one layer of the edited Screen, keeping the edit for the next
     /// frame.
     pub fn set_editor_layer(&mut self, index: usize, to: [f32; 4]) {
-        if self.editing_cauldron() { return self.set_cauldron_editor_layer(index, to); }
-        if self.editing_loading() { return self.set_loading_editor_layer(index, to); }
-        if self.editing_pause() { return self.set_pause_editor_layer(index, to); }
+        if let Some(which) = self.editing_ruled() { return self.set_ruled_editor_layer(which, index, to); }
         if !self.editing_scripted() { return; }
         let screen = self.edited_screen();
         // A texture layer rides on the layer drawing its texture: moving
@@ -2294,11 +2813,21 @@ impl AimMouse {
         if let Some(part) = self.menu_top.parts.get(index).filter(|part| part.idol == Some(IdolGroup::Counters)) {
             to[2] *= IDOL_COUNTERS_WIDTH / part.place.from[2];
         }
-        let kept = unseat_override(to, 400.0 * self.widen);
+        let width = 400.0 * self.widen;
         let Some((screen, index)) = self.menu_top.saved_as(screen, index) else { return };
+        // offset and size move under the layer's Anchor: its rule's, or
+        // for a layer not edited yet, where the port puts it now
+        let board = self.board_box(screen, index);
         match self.menu_top.overrides.iter_mut().find(|(kept, part, _)| *kept == screen && *part == index) {
-            Some(entry) => entry.2 = kept,
-            None => self.menu_top.overrides.push((screen, index, kept)),
+            Some(entry) => entry.2 = match board {
+                Some((within, design)) => entry.2.moved_to_in(to, within, design),
+                None => entry.2.moved_to(to, width),
+            },
+            None => {
+                let role = layer_role(screen, index);
+                let was = layout(screen, width).1.get(index).map_or(to, |part| part.place.to);
+                self.menu_top.overrides.push((screen, index, LayerRule::seated(role, was, width).moved_to(to, width)));
+            }
         }
     }
 
@@ -2314,6 +2843,7 @@ impl AimMouse {
             blocked: self.menu_top.blocked,
             overrides: std::mem::take(&mut self.menu_top.overrides),
             hidden: std::mem::take(&mut self.menu_top.hidden),
+            parents: std::mem::take(&mut self.menu_top.parents),
             ..MenuTop::default()
         };
         self.pointer = None;
@@ -2538,13 +3068,7 @@ pub(super) fn begin(system: &mut System) -> bool {
         mouse.menu_top.chapter_outlined = None;
     }
     let (mut native, mut parts) = layout(index, 400.0 * mouse.widen);
-    for &(screen, part, to) in &mouse.menu_top.overrides {
-        if screen == index {
-            if let Some(part) = parts.get_mut(part) {
-                part.place.to = seat_override(to, 400.0 * mouse.widen);
-            }
-        }
-    }
+    seat_parts(index, 400.0 * mouse.widen, &mut parts, &mouse.menu_top.overrides, &mouse.menu_top.parents);
     for &(screen, part) in &mouse.menu_top.hidden {
         if screen == index {
             if let Some(part) = parts.get_mut(part) { part.visible = false; }
@@ -2626,24 +3150,34 @@ pub(super) fn begin(system: &mut System) -> bool {
     // The editor's saved order comes over the game's; a part it does not
     // name (new since it was saved) keeps its place after its neighbour.
     let mut layer_order = merge_order(&full, saved_order.as_deref());
+    // a layer given the Background Role draws at the back of its Screen
+    let backgrounds: Vec<usize> = background_parts(index, &mouse_overrides(system));
+    if !backgrounds.is_empty() {
+        let (back, front): (Vec<usize>, Vec<usize>) = layer_order.iter().partition(|part| backgrounds.contains(part));
+        layer_order = back.into_iter().chain(front).collect();
+    }
     // the Dialog is in front of everything
     if let Some(dialog) = system.aim_mouse.as_ref().unwrap().menu_top.dialog {
         layer_order.retain(|&part| part != dialog.part);
         layer_order.push(dialog.part);
     }
+    let width = 400.0 * system.aim_mouse.as_ref().unwrap().widen;
     let menu_top = &mut system.aim_mouse.as_mut().unwrap().menu_top;
     let replay_details = !top_layers(index).is_empty();
-    let order = layer_order.iter().copied().filter(|&at| {
+    let order: Vec<usize> = layer_order.iter().copied().filter(|&at| {
         let part = &parts[at];
         menu_top.enabled(part) && !menu_top.dialog_owners.contains(&at) && if file_select { FILE_SELECT_ORDER.contains(&at) } else {
             // A texture layer draws through its owner's mesh, never by itself.
             drawable(part, replay_details) && texture_layer(index, part.model).is_none()
         }
     }).collect();
+    // a tiled Background replays once per copy
+    let (order, tile_places) = tile_order(index, width, order, &menu_top.overrides);
     menu_top.parts = parts;
     menu_top.ordered = saved_order.is_some();
     menu_top.layer_order = layer_order;
     menu_top.draw_order = order;
+    menu_top.tile_places = tile_places;
     let idols_list = !bottom_layers(index).is_empty() && {
         let found = std::cell::Cell::new(false);
         filter_models(system, bottom, false, false, &mut Vec::new(), |name| { found.set(found.get() || name == "MenColViewlistBt0000"); true });
@@ -3372,7 +3906,14 @@ pub(super) fn draw(system: &mut System) -> bool {
 /// starts replaying part `next` of the shown menu, or ends the replays.
 fn draw_part(system: &mut System, top: u32, next: usize) -> bool {
     let Some((index, object, bottom, _)) = scene(system, top) else { return true };
-    let part = system.aim_mouse.as_ref().unwrap().menu_top.part(next).cloned();
+    let part = {
+        let menu_top = &system.aim_mouse.as_ref().unwrap().menu_top;
+        // a Tile's copy replays its part at the copy's box
+        menu_top.part(next).cloned().map(|mut part| {
+            if let Some(to) = menu_top.tile_places.get(next).copied().flatten() { part.place.to = to; }
+            part
+        })
+    };
     let Some(part) = part else {
         let mouse = system.aim_mouse.as_mut().unwrap();
         mouse.menu_top.duration = system.frames.saturating_sub(mouse.menu_top.started);
@@ -3841,12 +4382,130 @@ mod tests {
         assert_eq!(mouse.menu_looked, Some(((80.0, 40.0), 10)));
     }
 
+    /// the band's and the words' rules place them where `chapter_top` did
+    /// before ADR 0019's step 5, at every width from 4:3 to 32:9.
+    #[test]
+    fn chapter_band_and_words_rules_place_them_as_before() {
+        let ruled = chapter_band_and_words();
+        let rule = |key: &str| ruled.iter().find(|&&(kept, _)| kept == key).unwrap().1;
+        for width in (320..=853).map(|width| width as f32) {
+            // as chapter_top placed them
+            let fit_title = (width / 400.0).min(1.0) * CHAPTER_TITLE_SCALE;
+            let words = |from: [f32; 4], anchor: [f32; 2], y: f32| [
+                width * 0.5 - (anchor[0] - from[0]) * fit_title, y - (anchor[1] - from[1]) * fit_title, from[2] * fit_title, from[3] * fit_title];
+            let at = |index: usize| CHAPTER_LAYERS[index].2;
+            for (key, want) in [
+                ("title", words(at(CHAPTER_TITLE), CHAPTER_NAME_ANCHOR, CHAPTER_NAME_Y)),
+                ("label", words(at(CHAPTER_LABEL), CHAPTER_LABEL_ANCHOR, CHAPTER_LABEL_Y)),
+                ("band", [0.0, CHAPTER_BAND_TO[0], width, CHAPTER_BAND_TO[1]]),
+            ] {
+                let got = rule(key).resolve(width);
+                assert!(want.iter().zip(got).all(|(a, b)| (a - b).abs() < 1e-3), "{key} at {width}: {want:?} {got:?}");
+            }
+        }
+    }
+
+    /// the Armory's rules and Driver place every part where
+    /// `arrange_armory` did before ADR 0019's step 5, at every width from
+    /// 4:3 to 32:9: as the port lays it out, and with the rules as the
+    /// layout file's edits.
+    #[test]
+    fn armory_rules_place_it_as_before() {
+        // as arrange_armory placed it
+        fn before(width: f32, weapon: Option<[f32; 4]>, parts: &mut [Part]) {
+            let margin = ARMORY_MARGIN;
+            let half = width * 0.5 - margin * 2.0;
+            let is_back = |part: &Part| part.model == Some("MenEquipBt9999");
+            let bounds = parts.iter().filter(|part| !part.top && !is_back(part)).fold(None, |bounds: Option<[f32; 4]>, part| {
+                let [x, y, w, h] = part.place.from;
+                Some(bounds.map_or([x, y, x + w, y + h], |[left, top, right, bottom]| [left.min(x), top.min(y), right.max(x + w), bottom.max(y + h)]))
+            });
+            let back = parts.iter().find(|part| is_back(part)).map(|part| part.place.from);
+            let back_size = back.map_or([0.0; 2], |from| [from[2], from[3]]);
+            let mut board_scale = 1.0_f32;
+            if let Some([left, top, right, bottom]) = bounds {
+                board_scale = (half / (right - left)).min((240.0 - margin * 3.0 - back_size[1] * 0.6) / (bottom - top)).min(1.0);
+                for part in parts.iter_mut().filter(|part| !part.top && !is_back(part)) {
+                    let from = part.place.from;
+                    part.place.to = [margin + (from[0] - left) * board_scale, margin + (from[1] - top) * board_scale, from[2] * board_scale, from[3] * board_scale];
+                }
+            }
+            let back_scale = board_scale.min(0.6);
+            let back_to = [margin, 240.0 - margin - back_size[1] * back_scale, back_size[0] * back_scale, back_size[1] * back_scale];
+            for part in parts.iter_mut().filter(|part| is_back(part)) { part.place.to = back_to; }
+            let body = parts.iter().find(|part| part.backdrop).map_or([0.0, 0.0, 400.0, 240.0], |part| part.place.from);
+            let info_scale = half / body[2];
+            let info_height = body[3] * info_scale;
+            let info_top = if weapon.is_some() { margin } else { (240.0 - info_height) * 0.5 };
+            let info = [width - margin - half, info_top, half, info_height];
+            let weapon_to = weapon.map(|from| {
+                let top = info_top + info_height + margin;
+                let scale = (half / from[2]).min((240.0 - margin - top) / from[3]).min(1.0);
+                [width - margin - from[2] * scale, 240.0 - margin - from[3] * scale, from[2] * scale, from[3] * scale]
+            });
+            let hint_left = back_to[0] + back_to[2] + margin;
+            for part in parts.iter_mut().filter(|part| part.top) {
+                part.place.to = match part.model {
+                    Some("Paper background") => [0.0, 0.0, width, 240.0],
+                    Some("Weapon" | "Weapon shadow" | "Equip flash") => weapon_to.unwrap_or(info),
+                    None if !part.backdrop => {
+                        let from = part.place.from;
+                        let scale = HINT_SCALE.min((width * 0.5 - margin - hint_left) / from[2]);
+                        [hint_left, 240.0 - margin - from[3] * scale, from[2] * scale, from[3] * scale]
+                    }
+                    _ => info,
+                };
+            }
+        }
+        for name in ["Armory — Powers", "Armory — Weapons", "Armory — Categories"] {
+            let screen = scripted_screen_named(name).unwrap();
+            let weapon = armory_wide(screen).unwrap();
+            let keys = scripted_layer_keys(screen);
+            let rules = armory_rules(screen);
+            assert!(rules.iter().all(|(key, rule)| keys.contains(key) && rule.room.is_some() || rule.role == Role::Background), "{name}: every rule but the paper's is in a Room");
+            let overrides: Vec<(usize, usize, LayerRule)> = rules.iter().map(|(key, rule)| (screen, keys.iter().position(|kept| kept == key).unwrap(), *rule)).collect();
+            for width in (320..=853).map(|width| width as f32).chain([240.0 * 16.0 / 9.0, 240.0 * 32.0 / 9.0]) {
+                let (_, ported) = layout(screen, width);
+                let mut want = ported.clone();
+                before(width, weapon, &mut want);
+                let mut ruled = ported.clone();
+                seat_parts(screen, width, &mut ruled, &overrides, &[]);
+                for (index, ((want, got), ruled)) in want.iter().zip(&ported).zip(&ruled).enumerate() {
+                    let close = |a: [f32; 4], b: [f32; 4]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-3);
+                    assert!(close(want.place.to, got.place.to), "{name} {} at {width}: {:?} was {:?}", keys[index], got.place.to, want.place.to);
+                    assert!(close(want.place.to, ruled.place.to), "{name} {} at {width} by its rule: {:?} was {:?}", keys[index], ruled.place.to, want.place.to);
+                }
+            }
+            // the Driver follows the card: the card moved down, the weapon's room shrinks under it
+            if weapon.is_some() {
+                let card = keys.iter().position(|key| key == "details-card").unwrap();
+                let mut moved = overrides.clone();
+                let rule = moved.iter_mut().find(|(_, at, _)| *at == card).unwrap();
+                rule.2.room.as_mut().unwrap().top.px = 40.0;
+                let (mut parts, mut was) = (layout(screen, 560.0).1, layout(screen, 560.0).1);
+                seat_parts(screen, 560.0, &mut parts, &moved, &[]);
+                seat_parts(screen, 560.0, &mut was, &overrides, &[]);
+                let weapon_at = parts.iter().position(|part| part.model == Some("Weapon")).unwrap();
+                assert!(parts[weapon_at].place.to[1] >= parts[card].place.to[1] + parts[card].place.to[3]);
+                assert!(parts[weapon_at].place.to[2] < was[weapon_at].place.to[2], "{name}: the weapon shrinks into the room left");
+            }
+        }
+    }
+
     #[test]
     fn chapter_top_lines_the_picture_and_records_up_with_the_list() {
         // 5:3, 16:9, 21:9 and a 3:1 window like a single-screen widescreen one
         for width in [400.0, 426.6667, 560.0, 700.0] {
             let places = chapter_top(width);
-            let place = |index: usize| places.iter().find(|&&(at, _)| at == index).unwrap().1;
+            // the band and the words by their rules
+            let ruled = chapter_band_and_words();
+            let rule = |key: &str| ruled.iter().find(|&&(kept, _)| kept == key).unwrap().1;
+            let place = |index: usize| match index {
+                CHAPTER_TITLE => Placement { from: CHAPTER_LAYERS[index].2, to: rule("title").resolve(width) },
+                CHAPTER_LABEL => Placement { from: CHAPTER_LAYERS[index].2, to: rule("label").resolve(width) },
+                CHAPTER_BAND => Placement { from: CHAPTER_LAYERS[index].2, to: rule("band").resolve(width) },
+                _ => places.iter().find(|&&(at, _)| at == index).unwrap().1,
+            };
             let size = CHAPTER_ROW_SOURCE.map(|value| value * CHAPTER_ROW_SCALE);
             let (slots, fit) = chapter_slots(width, 26, 0.0);
             let list = [slots[0].1[0], slots[fit - 1].1[0] + size[0], CHAPTER_ROW_BOTTOM - size[1]];
@@ -4564,6 +5223,47 @@ mod tests {
         assert_eq!(mouse.menus_top_touch(11, 500.0, point[1], false), None);
     }
 
+    /// every registered Scripted Menu's Layers have keys of their own, and
+    /// a key finds its layer again; keys need numbering only where one
+    /// mesh is cut into several Controls.
+    #[test]
+    fn layer_keys_are_unique_per_screen() {
+        for screen in 0..scripted_screens() {
+            let keys = scripted_layer_keys(screen);
+            let parts = layout(screen, 400.0).1;
+            assert_eq!(keys.len(), parts.len(), "{screen}");
+            let unique: std::collections::HashSet<&String> = keys.iter().collect();
+            assert_eq!(unique.len(), keys.len(), "Screen {screen} repeats a key: {keys:?}");
+            for (index, key) in keys.iter().enumerate() {
+                assert_eq!(scripted_layer_index(screen, key), Some(index), "{screen} {key}");
+                // SpotPass's No and Yes and Birthday Entry's Controls are
+                // cut from one mesh each, so their model repeats
+                assert!(!key.contains('#') || [CHOICE_BOX, BIRTHDAY_ENTRY].contains(&screen), "Screen {screen}'s {key} needed numbering: {keys:?}");
+            }
+            assert_eq!(scripted_layer_roles(screen).len(), keys.len());
+            let name = scripted_screen_name(screen).expect("a Scripted Menu has a name");
+            assert_eq!(scripted_screen_named(name), Some(screen_of_row(screen)), "{name}");
+        }
+        // Chapter Select's Rows follow its own layers
+        let layers = scripted_layer_keys(1).len();
+        assert_eq!(scripted_layer_key(1, layers).as_deref(), Some("row"));
+        assert_eq!(scripted_layer_key(1, layers + 2).as_deref(), Some("row#3"));
+        assert_eq!(scripted_layer_index(1, "row#3"), Some(layers + 2));
+        assert_eq!(scripted_layer_index(2, "row"), None);
+    }
+
+    /// prints every Scripted Menu's keys and Roles, for review.
+    #[test]
+    #[ignore]
+    fn print_layer_keys() {
+        for screen in 0..scripted_screens() {
+            println!("{}", scripted_screen_name(screen).unwrap());
+            for (key, role) in scripted_layer_keys(screen).iter().zip(scripted_layer_roles(screen)) {
+                println!("    {key}  {role:?}");
+            }
+        }
+    }
+
     #[test]
     fn editor_moves_a_scripted_layer() {
         let mut mouse = shown(13);
@@ -4574,7 +5274,9 @@ mod tests {
         moved[0] += 7.0;
         mouse.set_editor_layer(0, moved);
         assert_eq!(mouse.editor_layers()[0].1, moved);
-        assert_eq!(mouse.menu_top.overrides, vec![(13, 0, moved)]);
+        let [(screen, part, rule)] = mouse.menu_top.overrides[..] else { panic!("one edit: {:?}", mouse.menu_top.overrides) };
+        assert_eq!((screen, part), (13, 0));
+        assert!(rule.resolve(400.0 * mouse.widen).iter().zip(moved).all(|(a, b)| (a - b).abs() < 0.01));
     }
 
     #[test]
@@ -4583,7 +5285,9 @@ mod tests {
         let moved = [23.0, 42.0, 150.0, 80.0];
         mouse.set_editor_layer(0, moved);
         mouse.reset_menu_after_load();
-        assert_eq!(mouse.editor_overrides(), vec![(13, 0, moved)]);
+        let kept: Vec<_> = mouse.editor_overrides().into_iter().map(|(screen, part, rule)| (screen, part, rule.resolve(400.0 * mouse.widen))).collect();
+        assert_eq!(kept.len(), 1);
+        assert!(kept[0].2.iter().zip(moved).all(|(a, b)| (a - b).abs() < 0.01) && kept[0].0 == 13 && kept[0].1 == 0);
         assert!(mouse.editor_layers().is_empty());
         assert!(mouse.menu_screen.is_none());
         assert!(mouse.menu_top.drawn.is_none());

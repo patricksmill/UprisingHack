@@ -27,9 +27,9 @@ touch screen beside the large top screen at the lower right. Launch with
 
 | Screen | Layerized | Controller | Mouse | Rearranged | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Pause | ✅ | ✅ | ✅ | ? | Split into layers (`[pause]` rules). |
-| Retreat Dialog | ✅ | ✅ | ✅ | ? | Its own `DialogRules`; moved No click checked on `trace/s5.state`. |
-| Midstage Loading | ✅ | — | — | ✅ | No Controls. Four layers, apart by default. |
+| Pause | ✅ | ✅ | ✅ | ? | Sixteen Layers with rules (ADR 0019 step 5), placed as before at every width; edited in the one Menu editor window. |
+| Retreat Dialog | ✅ | ✅ | ✅ | ? | Its own `DialogRules`, two Layers with rules (ADR 0019 step 5); moved No click checked on `trace/s5.state`. |
+| Midstage Loading | ✅ | — | — | ✅ | No Controls. Four Layers with rules (ADR 0019 step 5), apart by default; Midstage Progress 4 px off the left edge below 418 wide. |
 | Control Configuration | ☐ | ? | ◐ | ☐ | No `ScreenId`; Step 1 has input hooks only. |
 
 ## Scripted Menus
@@ -37,7 +37,7 @@ touch screen beside the large top screen at the lower right. Launch with
 | Screen | Layerized | Controller | Mouse | Rearranged | Notes |
 | --- | --- | --- | --- | --- | --- |
 | File Select | ✅ | ✅ | ✅ | ✅ | Board and backdrop are separate layers. |
-| Chapter Select | ✅ | ✅ | ✅ | ✅ | The keyboard or controller binding shown in the Gear Hint strip opens Armory — Gear. Rows in one row; wheel glides it; keys pull it back to the Outline. #53: rainbow band across the window with "Chapter XX" (and a cleared chapter's laurels) over the title, both centred at 0.8 size; picture from the List's left edge, records ending at its right edge level with the picture's middle, every glyph of a cleared chapter's third line shown, on a grey card from just above the picture to below it. Checked with cleared and uncleared chapters at 5:3, 16:9 and 700x240. With the generated shared font, the GPU draws its glyph outlines at four times the texture resolution. |
+| Chapter Select | ✅ | ✅ | ✅ | ✅ | The keyboard or controller binding shown in the Gear Hint strip opens Armory — Gear. Rows in one row; wheel glides it; keys pull it back to the Outline. #53, the band and words as Layer rules and the rest a List Driver (ADR 0019 step 5): rainbow band across the window with "Chapter XX" (and a cleared chapter's laurels) over the title, both centred at 0.8 size; picture from the List's left edge, records ending at its right edge level with the picture's middle, every glyph of a cleared chapter's third line shown, on a grey card from just above the picture to below it. Checked with cleared and uncleared chapters at 5:3, 16:9 and 700x240. With the generated shared font, the GPU draws its glyph outlines at four times the texture resolution. |
 | Main Menu | ✅ | ✅ | ✅ | ? | StreetPass/Together/AR out of scope. |
 | Options | ✅ | ✅ | ✅ | ? | |
 | Other | ✅ | ✅ | ✅ | ? | Labels are baked textures. |
@@ -55,9 +55,9 @@ touch screen beside the large top screen at the lower right. Launch with
 | Armory — Redeem Hearts | ? | ✅ | ✅ | ? | Editor preview. No toml rows of its own; may share Gear's. |
 | Armory — Convert to Hearts | ? | ✅ | ✅ | ? | Editor preview. Same as Redeem Hearts. |
 | Armory — Fuse Weapons | ✅ | ✅ | ✅ | ✅ | Editor preview. Layers in code; both screens split. |
-| Armory — Powers | ✅ | ✅ | ✅ | ? | Editor preview. Layers in code (`POWERS_TOP`); entry froze once (fixed 16 Nov), recheck. #55: paper fills the window, Board in the left half from the top-left corner, Back bottom-left, the power's top screen in the right half's middle. |
-| Armory — Weapons | ✅ | ✅ | ✅ | ? | Editor preview. Category filter is a Dialog. #55: paper fills the window, Board in the left half, Back bottom-left, hint to its right; stats card, name and description board top right, weapon bottom right. A one-Row List shows the paper below its Row. |
-| Armory — Categories | ✅ | ✅ | ✅ | ? | Editor preview. #55: paper fills the window, tiles in the left half, Back bottom-left, hint along the bottom edge to its right; emblem and label top right, weapon bottom right. Only unlocked tiles were clicked (the save has All and Blade). |
+| Armory — Powers | ✅ | ✅ | ✅ | ? | Editor preview. Layers in code (`POWERS_TOP`); entry froze once (fixed 16 Nov), recheck. #55: paper fills the window, Board in the left half from the top-left corner, Back bottom-left, the power's top screen in the right half's middle. Layers with rules (ADR 0019 step 5): Board Fit both in the left half's Room, card Grow in the right half's; captures identical at 400, 427, 560 and 853. The card runs past the window's top and bottom from 828 wide, as before. |
+| Armory — Weapons | ✅ | ✅ | ✅ | ? | Editor preview. Category filter is a Dialog. #55: paper fills the window, Board in the left half, Back bottom-left, hint to its right; stats card, name and description board top right, weapon bottom right. A one-Row List shows the paper below its Row. Layers with rules (ADR 0019 step 5), the weapon and hint an Armory Driver; captures identical at 400, 427, 560 and 853. |
+| Armory — Categories | ✅ | ✅ | ✅ | ? | Editor preview. #55: paper fills the window, tiles in the left half, Back bottom-left, hint along the bottom edge to its right; emblem and label top right, weapon bottom right. Only unlocked tiles were clicked (the save has All and Blade). Layers with rules (ADR 0019 step 5), the weapon and hint an Armory Driver; captures identical at 400, 427, 560 and 853. |
 | Practice Range | ✅ | ✅ | ✅ | ? | |
 | Idol Toss (Solo) | ◐ | ? | ◐ | ✅ | Parts are touch-only (click = touch). Mist and black ground off; `placed_scripted_text_omits_the_same_colour_offset_copy` fails. |
 | Idol Toss (Vault) | ◐ | ? | ◐ | ✅ | Same as Solo. |
@@ -70,7 +70,7 @@ touch screen beside the large top screen at the lower right. Launch with
 | Offering | ◐ | ✅ | ✅ | ✅ | Screen 30. The wheel rolls the outlined reel; a click on a reel outlines it. |
 | Records | ◐ | ✅ | ✅ | ✅ | Screen 31. A click picks a Row; the wheel scrolls the List. |
 | I'm Finished! | ✅ | ✅ | ✅ | ✅ | Screen 32. Hover moves the Cursor through its keys; a click is A. A pointer resting on a choice wins over keys, as on every Scripted Menu. |
-| Fiend's Cauldron | ✅ | ✅ | ✅ | ✅ | Own F2 editor. One wide screen (#54): bar on top, centred picture and pot, wide Move Out, blue/red backdrop. Dial drag to 9.0 not rechecked: the harness save has no hearts. The top's hearts box (the hearts there are) in the bottom-right corner, with the saved editor positions and sizes for the picture, pot, dial, and top bars, Move Out's fade over the whole screen. |
+| Fiend's Cauldron | ✅ | ✅ | ✅ | ✅ | Ten Layers with rules laid out for 427 (ADR 0019 step 5), the panel and dial a Driver on the bar; edited in the one Menu editor window. One wide screen (#54): bar on top, centred picture and pot, wide Move Out, blue/red backdrop. Dial drag to 9.0 not rechecked: the harness save has no hearts. The top's hearts box (the hearts there are) in the bottom-right corner, with the saved editor positions and sizes for the picture, pot, dial, and top bars, Move Out's fade over the whole screen. |
 
 ## Frontend Menus
 

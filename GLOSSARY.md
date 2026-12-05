@@ -59,7 +59,7 @@ _Avoid_: Offset, box, viewport
 ### UI structure
 
 **Board**:
-The fixed layout container of a Screen, holding Controls at anchored positions.
+The fixed layout container of a Screen, holding Controls at anchored positions. A Control inside a Board anchors to the Board, not the window, so moving or resizing the Board takes its Controls with it. One level only: a Board holds no Board.
 _Avoid_: Panel, layout, canvas, scene
 
 **Control**:
@@ -89,6 +89,40 @@ _Avoid_: Pointer, mouse cursor
 **Pointer**:
 The host's mouse position in window space.
 _Avoid_: Cursor (when the mouse is meant)
+
+### Layout
+
+**Layer**:
+One editable piece of a Screen in the layout editor: a Control, a Board, a background, a Hint strip, a decoration, or the game's own top-screen drawing.
+_Avoid_: Part (outside code), element, item, sprite
+
+**Role**:
+What a Layer is for, set in the layout editor: Background, Board, Control, Information, Hint or Decoration. The Role gives a new Layer its Anchor and Scale Mode, decides which Scale Modes the editor offers, and can be locked as a whole so a drag can't pick its Layers. Only Control Layers take clicks; a Background is always at the back.
+_Avoid_: Type, kind, category
+
+**Anchor**:
+The point of the window (or of its Board, for a Control in one, or of its Room) that a Layer is placed from: left, centre, right, a share or span by top, middle, bottom, a share or span, plus an offset in pixels. A share is a fraction of the space left beside the Layer (0 the left or top edge, ½ the middle, 1 the right or bottom edge), shown as "Share 37%"; converted layouts use it so nothing moves, until each Screen is tidied with Preview Width. On a span axis the Layer's box runs the window's (or Room's) length, its edges following the window's as it widens, at their share of it, or, in a Room with pixel edges, at fixed pixel margins; any Role may span. Every Layer declares one; the port never guesses it from where the Layer sits.
+_Avoid_: Pin, origin, alignment
+
+**Scale Mode**:
+How a Layer's size follows the window (or its Room): Fixed (its own size), Fit (shrinks evenly when there is no room across, keeping its shape), Fit both (shrinks evenly by the less of how far the room shrank across and down, never past its own size), Grow (grows and shrinks evenly with the room across, without limit, keeping its shape). Backgrounds alone also take Stretch (fill the window, out of shape), Cover (grow evenly to fill it, cropping the overflow) and Tile (repeat at its own size from its Anchor, optionally mirrored).
+_Avoid_: Resize mode, fill (for anything but a Background)
+
+**Room**:
+The part of the window (or of its Board) a Layer is placed in instead of all of it: each edge a share of the window plus pixels, such as the left half 6 pixels in from its edges. The Layer's Anchor, offset and Span are the Room's, and Fit, Fit both and Grow follow how the Room compares to its size at the design.
+_Avoid_: Region, area, column, frame
+
+**Driver**:
+Port code attached to a Layer that moves what is inside it where rules can't: Chapter Select's scrolling Row strip, the Fiend's Cauldron's panel and dial riding the bar's value, the Armory's weapon in the room under its Details card and hint beside Back. The Layer's rules place it; the Driver works within that box ([ADR 0019](docs/adr/0019-declared-layer-rules-for-every-width.md)).
+_Avoid_: Script, controller, custom layout
+
+**Safe Margin**:
+A Screen's inset from the window's edges, which snapping to an edge lands on.
+_Avoid_: Padding, safe area, gutter
+
+**Preview Width**:
+The top-screen shape the layout editor renders a Screen at (4:3, 5:3, 16:9, 21:9, 32:9 or the window's own), letterboxed in the window, so a layout can be edited at any width.
+_Avoid_: Viewport, preview mode, aspect preview
 
 ### Input
 
@@ -251,6 +285,7 @@ Canonical names for the Screens a change request can name. Use the game's visibl
 | Treasure Hunt | Scripted Menu | Tile board |
 | Vault | Scripted Menu | Idols, Music Gallery, Power Portrait, Offering, Idol Toss, Records, AR, Back |
 | Idols | Scripted Menu | Idol List and one idol's description inside Vault; Rows, Back, AR |
+| Power Portrait | Scripted Menu | The portrait of Palutena's Powers inside Vault: Message, Completion badge, Back |
 | Music Gallery | Scripted Menu | Track List inside Vault (MENUID 38) |
 | Records | Scripted Menu | Play statistics inside Vault: a List in sections, Back (MENUID 36) |
 | Offering | Scripted Menu | Hearts offered to Palutena inside Vault: reels, OFFER, Back (MENUID 48) |

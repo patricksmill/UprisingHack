@@ -1,0 +1,126 @@
+# Check all widths' problems in the committed layout (ADR 0019, step 2), by Screen.
+# the_committed_layout_has_only_the_known_width_problems fails on a new one and on one fixed but still listed.
+Armory — Categories | Overlap: MenEquipBt0102, MenEquipBt0103 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0102, MenEquipBt0104 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0102, MenEquipBt0105 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0103, MenEquipBt0104 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0103, MenEquipBt0105 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0104, MenEquipBt0105 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0104, MenEquipBt0106 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0104, MenEquipBt0107 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0105, MenEquipBt0106 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0105, MenEquipBt0107 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0106, MenEquipBt0107 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0106, MenEquipBt0108 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0106, MenEquipBt0109 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0107, MenEquipBt0108 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0107, MenEquipBt0109 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0108, MenEquipBt0109 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0108, MenEquipBt0110 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0108, MenEquipBt0111 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0109, MenEquipBt0110 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0109, MenEquipBt0111 at 320–853 wide
+Armory — Categories | Overlap: MenEquipBt0110, MenEquipBt0111 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0120, MenAltersoldBt0121 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0120, MenAltersoldBt0124 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0120, MenAltersoldBt0125 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0120, MenAltersoldBt0132 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0120, MenAltersoldBt9999 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0121, MenAltersoldBt0125 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0121, MenAltersoldBt0132 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0121, MenAltersoldBt9999 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0124, MenAltersoldBt0121 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0124, MenAltersoldBt0125 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0124, MenAltersoldBt0132 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0124, MenAltersoldBt9999 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0125, MenAltersoldBt0132 at 320–853 wide
+Armory — Convert to Hearts | Overlap: MenAltersoldBt0125, MenAltersoldBt9999 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0002:MN_B0000_+MN_B0004+MN_B0005+NN_B0004, MenAltermixBt0006 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0002:MN_B0001_+MN_B0002+MN_B0003, MenAltermixBt0005 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0002:MN_B0001_+MN_B0002+MN_B0003, MenAltermixBt0007 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0002:NN_B0005, MenAltermixBt0007 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0006, MenAltermixBt0001 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0006, MenAltermixBt0004 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0006, MenAltermixBt0007 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0006, MenAltermixBt0008 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0007, MenAltermixBt0001 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0007, MenAltermixBt0005 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0007, MenAltermixBt0008 at 320–853 wide
+Armory — Fuse Weapons | Overlap: MenAltermixBt0008, MenAltermixBt0001 at 320–853 wide
+Armory — Gear | Off-screen: MenEquipUp0000 at 320–853 wide
+Armory — Gear | Off-screen: MenEquipUp0000:NN_U0027 at 320–853 wide
+Armory — Gear | Off-screen: MenEquipUp0001:NN_U0000+NN_U0001 at 320–853 wide
+Armory — Powers | Off-screen: MenEquipUp0202 at 828–853 wide
+Armory — Powers | Off-screen: MenEquipUp0210:ML_B0000 at 828–853 wide
+Armory — Powers | Off-screen: MenEquipUp0210:NN_U0000 at 828–853 wide
+Armory — Powers | Off-screen: MenEquipUp0210:Wbase at 828–853 wide
+Armory — Powers | Off-screen: details-card at 828–853 wide
+Armory — Powers | Overlap: MenEquipBt0203, MenEquipBt0205 at 320–853 wide
+Armory — Powers | Overlap: MenEquipBt0203, MenEquipBt0211 at 320–853 wide
+Armory — Powers | Overlap: MenEquipBt0211, MenEquipBt0205 at 320–853 wide
+Armory — Redeem Hearts | Overlap: MenAlterbuyBt0120, MenAlterbuyBt0123 at 461–853 wide
+Armory — Redeem Hearts | Overlap: MenAlterbuyBt0120, MenAlterbuyBt0131 at 320–853 wide
+Armory — Redeem Hearts | Overlap: MenAlterbuyBt0131, MenAlterbuyBt0123 at 461–853 wide
+Arms Altar | Overlap: MenAlterBt0002, MenAlterBt9999 at 320–580 wide
+Arms Altar | Overlap: MenAlterBt0003, MenAlterBt0001 at 387–853 wide
+Controls | Overlap: MenOptionControlBt0001, MenOptionControlBt0004 at 320–853 wide
+Controls | Overlap: MenOptionControlBt0002, MenOptionControlBt0004 at 320–853 wide
+Controls | Overlap: MenOptionControlBt0002, MenOptionControlBt0008 at 320–853 wide
+Controls | Overlap: MenOptionControlBt0004, MenOptionControlBt0008 at 400–853 wide
+Controls | Overlap: MenOptionControlBt0006, MenOptionControlBt0007 at 320–853 wide
+Controls | Overlap: MenOptionControlBt0006, MenOptionControlBt0008 at 320–853 wide
+Fiend's Cauldron | Overlap: moveout, rest at 362–853 wide
+File Select | Off-screen: NN_U0007 at 320–853 wide
+I'm Finished! | Off-screen: MenContinueUp0001 at 320–853 wide
+I'm Finished! | Off-screen: details-card at 320–853 wide
+I'm Finished! | Overlap: MenContinueBt0001:KamaM+OyuN+pPlane1, MenContinueBt0001:base+exe+honki+honkido+Left+Right at 320–853 wide
+I'm Finished! | Overlap: MenContinueBt0001:KamaM+OyuN+pPlane1, MenContinueBt0001:kama_heart+heart_base+lostheart_base at 320–853 wide
+I'm Finished! | Overlap: MenContinueBt0001:KamaM+OyuN+pPlane1, PtcCmnMenuKamaMizu at 320–853 wide
+I'm Finished! | Overlap: MenContinueBt0001:kama_heart+heart_base+lostheart_base, MenContinueBt0001:base+exe+honki+honkido+Left+Right at 320–853 wide
+I'm Finished! | Overlap: PtcCmnMenuKamaMizu, MenContinueBt0001:base+exe+honki+honkido+Left+Right at 320–853 wide
+I'm Finished! | Overlap: PtcCmnMenuKamaMizu, MenContinueBt0001:kama_heart+heart_base+lostheart_base at 320–853 wide
+Idol Toss | Off-screen: egg-queue at 320–853 wide
+Idol Toss | Overlap: launcher, egg-queue at 320–561 wide
+Main Menu | Overlap: MenTopBt0000, MenTopBt0007 at 320–323 wide
+Main Menu | Overlap: MenTopBt0002, MenTopBt0001 at 320–456 wide
+Main Menu | Overlap: MenTopBt0002, MenTopBt0004 at 361–853 wide
+Main Menu | Overlap: MenTopBt0002, MenTopBt0005 at 333–853 wide
+Main Menu | Overlap: MenTopBt0003, MenTopBt0001 at 375–853 wide
+Main Menu | Overlap: MenTopBt0003, MenTopBt0005 at 320–411 wide
+Midstage Loading | Off-screen: midstage-progress at 320–417 wide
+Music Gallery | Off-screen: MenColSdtstMusicUp0001 at 320–853 wide
+Options | Overlap: MenOptionTopBt0001, MenOptionTopBt0002 at 333–853 wide
+Options | Overlap: MenOptionTopBt0002, MenOptionTopBt0003 at 328–853 wide
+Other | Overlap: MenOptionOtherBt0001, MenOptionOtherBt0002 at 399–853 wide
+Pause | Off-screen: loot at 320–412 wide
+Pause | Off-screen: right at 320–853 wide
+Pause | Overlap: left, row1 at 320–505 wide
+Pause | Overlap: left, row2 at 320–505 wide
+Pause | Overlap: options, row3 at 320–853 wide
+Pause | Overlap: options, row4 at 320–853 wide
+Pause | Overlap: right, row1 at 320–512 wide
+Pause | Overlap: right, row2 at 320–512 wide
+Pause | Overlap: right, row3 at 320–512 wide
+Pause | Overlap: row1, row2 at 320–853 wide
+Pause | Overlap: row2, row3 at 320–853 wide
+Pause | Overlap: row3, row4 at 320–853 wide
+Practice Range | Off-screen: MenTrymissionBt0003 at 320–853 wide
+Practice Range | Off-screen: hint at 320–853 wide
+Records | Off-screen: MenCollectionTopUp0003 at 320–853 wide
+Records | Off-screen: MenCollectionTopUp0004 at 320–853 wide
+Records | Off-screen: MenCollectionTopUp0005 at 320–853 wide
+Records | Off-screen: details-card at 320–853 wide
+Solo Hub | Off-screen: MenSgHomeBt0005 at 320–853 wide
+Solo Hub | Overlap: MenSgHomeBt0001, MenSgHomeBt0002 at 320–853 wide
+Solo Hub | Overlap: MenSgHomeBt0001, MenSgHomeBt0006 at 320–389 wide
+Solo Hub | Overlap: MenSgHomeBt0003, MenSgHomeBt0002 at 320–853 wide
+Solo Hub | Overlap: MenSgHomeBt0003, MenSgHomeBt0005 at 320–365 wide
+Treasure Hunt | Off-screen: hint at 320–853 wide
+Vault | Overlap: MenCollectionTopBt0002, MenCollectionTopBt0007 at 320–416 wide
+Vault | Overlap: MenCollectionTopBt0003, MenCollectionTopBt0009 at 320–394 wide
+Vault | Overlap: MenCollectionTopBt0005, MenCollectionTopBt0001 at 320–454 wide
+Vault | Overlap: MenCollectionTopBt0005, MenCollectionTopBt0006 at 352–400 wide
+Volume | Off-screen: MenOptionSoundBt0002 at 320–853 wide
+Volume | Off-screen: MenOptionSoundBt0003 at 320–853 wide
+Volume | Off-screen: MenOptionSoundBt0004 at 320–853 wide
+Volume | Off-screen: MenOptionSoundBt0005 at 320–853 wide

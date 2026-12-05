@@ -6,6 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::layer_rule::{horizontal_at, vertical_at, Anchor, Horizontal, LayerRule, Role, RuledLayers, ScaleMode, Vertical};
+
 use super::{
     outline_altar, outline_armory, outline_buttons, outline_chapter, outline_controls, outline_dialog, outline_file,
     outline_continue, outline_idol, outline_none, outline_other, outline_practice, outline_profile, outline_queued, outline_solo, outline_subtitles,
@@ -54,6 +56,53 @@ pub enum Screen {
     Pause,
     RetreatDialog,
     MidstageLoading,
+}
+
+impl Screen {
+    /// its name in GLOSSARY.md's Screens table, which saved layouts are
+    /// keyed by. Both Idol Toss rows are the one Screen.
+    pub fn name(self) -> &'static str {
+        use Screen::*;
+        match self {
+            FileSelect => "File Select",
+            ChapterSelect => "Chapter Select",
+            MainMenu => "Main Menu",
+            Options => "Options",
+            Other => "Other",
+            Controls => "Controls",
+            ReticleCamera => "Reticle/Camera",
+            Subtitles => "Subtitles",
+            Volume => "Volume",
+            Profile => "Profile",
+            ProfileYesNo => "Profile Yes/No",
+            SpotPassDialog => "SpotPass Dialog",
+            SoloHub => "Solo Hub",
+            ArmsAltar => "Arms Altar",
+            ArmoryGear => "Armory — Gear",
+            ArmoryRedeemHearts => "Armory — Redeem Hearts",
+            ArmoryConvertToHearts => "Armory — Convert to Hearts",
+            ArmoryFuseWeapons => "Armory — Fuse Weapons",
+            ArmoryPowers => "Armory — Powers",
+            ArmoryWeapons => "Armory — Weapons",
+            ArmoryCategories => "Armory — Categories",
+            PracticeRange => "Practice Range",
+            IdolTossSolo | IdolTossVault => "Idol Toss",
+            TreasureHunt => "Treasure Hunt",
+            Vault => "Vault",
+            Idols => "Idols",
+            PowerPortrait => "Power Portrait",
+            ChapterResults => "Chapter Results",
+            MusicGallery => "Music Gallery",
+            Offering => "Offering",
+            Records => "Records",
+            ImFinished => "I'm Finished!",
+            BirthdayEntry => "Birthday Entry",
+            FiendsCauldron => "Fiend's Cauldron",
+            Pause => "Pause",
+            RetreatDialog => "Retreat Dialog",
+            MidstageLoading => "Midstage Loading",
+        }
+    }
 }
 
 /// the fastest a Screen may be drawn in High Refresh Mode.
@@ -1183,6 +1232,43 @@ impl QuadRole {
         ][self as usize]
     }
 
+    /// where the game draws the part: the bottom screen's whole 320 for the
+    /// dimming, the panel and the band, the part's box for the rest.
+    pub fn from(self) -> [f32; 4] {
+        let whole = [0.0, 0.0, 320.0, 240.0];
+        let row = |index: f32| [ROW_BOX[0], ROW_BOX[1] + index * ROW_STEP, ROW_BOX[2], ROW_BOX[3]];
+        match self {
+            QuadRole::Span | QuadRole::Center | QuadRole::Band => whole,
+            QuadRole::LeftButton => RESUME_BOX,
+            QuadRole::RightButton => RETREAT_BOX,
+            QuadRole::Corner => REMOVE_DISPLAY_BOX,
+            QuadRole::OptionsButton => OPTIONS_BOX,
+            QuadRole::Loot => LOOT_BOX,
+            QuadRole::Row1 => row(0.0),
+            QuadRole::Row2 => row(1.0),
+            QuadRole::Row3 => row(2.0),
+            QuadRole::Row4 => row(3.0),
+            QuadRole::Back => BACK_BOX,
+            QuadRole::HintBar => HINT_BAR_BOX,
+            QuadRole::Hint => HINT_BOX,
+            QuadRole::PausedLabel => PAUSED_LABEL_BOX,
+        }
+    }
+
+    /// what the part is for as a Layer: the dimming and the band are
+    /// Backgrounds, the panel and the Hint bar Boards, the buttons and rows
+    /// Controls.
+    pub fn layer_role(self) -> Role {
+        match self {
+            QuadRole::Span | QuadRole::Band => Role::Background,
+            QuadRole::Center | QuadRole::HintBar => Role::Board,
+            QuadRole::Hint => Role::Hint,
+            QuadRole::Loot | QuadRole::PausedLabel => Role::Information,
+            _ if self.control() => Role::Control,
+            _ => Role::Decoration,
+        }
+    }
+
     /// whether the part is drawn by the top screen's own pass, in its 400
     /// across, rather than replayed from the bottom screen's 320.
     pub fn top(self) -> bool {
@@ -1315,51 +1401,45 @@ impl PlacementRule {
     }
 }
 
-/// one rule as the Rust that writes it.
-fn rule_rust(rule: PlacementRule) -> String {
-    format!(
-        "PlacementRule {{ from: {:?}, to: {:?}, anchor: {:?}, anchor_y: {:?}, scale: RuleScale::{:?}, visible: {:?} }}",
-        rule.from, rule.to, rule.anchor, rule.anchor_y, rule.scale, rule.visible
-    )
+impl PlacementRule {
+    /// the Layer rule that places this one's target the same at every
+    /// width (ADR 0019, step 5): Fixed spans across in the squeezed 400
+    /// and keeps its height; Stretch spans the whole width; Narrow keeps
+    /// its size at the share of the room its anchor point sits at. Fit
+    /// (the Cauldron's) stays Fit, its anchors the shares of the room they
+    /// kept, laid out for its design width: resolve it in a window
+    /// `[design_width, 240]` at the design (`RuledLayers::DESIGN`).
+    pub fn layer_rule(self, role: Role) -> LayerRule {
+        let [x, y, width, height] = self.to;
+        let rule = |h, offset, size| LayerRule::new(role, Anchor { h, v: Vertical::Top }, offset, size, ScaleMode::Fixed, self.visible);
+        match self.scale {
+            RuleScale::Fixed => rule(Horizontal::Span, [x, y], [width, height]),
+            RuleScale::Stretch => rule(Horizontal::Span, [0.0, y], [400.0, height]),
+            RuleScale::Fit { design_width } => {
+                // the box keeps `anchor` of the room across the window and
+                // `anchor_y` of the room a smaller box leaves down it
+                let anchor = Anchor { h: horizontal_at(self.anchor), v: vertical_at(self.anchor_y) };
+                let offset = [x - self.anchor * (design_width - width), y + self.anchor_y * (height - 240.0)];
+                LayerRule::new(role, anchor, offset, [width, height], ScaleMode::Fit, self.visible)
+            }
+            RuleScale::Narrow => {
+                // a Narrow box's point at `anchor` along it is laid out at
+                // the same share of the width it was at on 400
+                let share = (x + self.anchor * width) / 400.0;
+                rule(horizontal_at(share), [width * (share - self.anchor), y], [width, height])
+            }
+        }
+    }
 }
 
-/// what changes from a Screen's default rules, named, one line per rule
-/// and one more for a rule hidden or shown, then the acceptance.
-fn change_request(screen: &str, rules: &[(&str, PlacementRule, PlacementRule)], acceptance: &str) -> String {
-    let mut lines = Vec::new();
-    let mut hid = false;
-    for &(name, before, after) in rules {
-        if before.visible != after.visible {
-            hid = true;
-            lines.push(format!("{} the {name} rule on {screen}.", if after.visible { "Show" } else { "Hide" }));
-        }
-        if before.from == after.from && before.to == after.to && before.anchor == after.anchor
-            && before.anchor_y == after.anchor_y && before.scale == after.scale
-        {
-            continue;
-        }
-        lines.push(format!(
-            "Move the {name} rule on {screen}: source {:?} -> {:?}, target {:?} -> {:?}, anchor {:?} -> {:?}, anchor_y {:?} -> {:?}, {:?} -> {:?}.",
-            before.from, after.from, before.to, after.to, before.anchor, after.anchor, before.anchor_y, after.anchor_y, before.scale, after.scale
-        ));
-    }
-    if lines.is_empty() {
-        return format!("No changes from the default {screen} rules.\n");
-    }
-    lines.push(acceptance.to_owned());
-    if hid {
-        lines.push("Hidden rules draw nothing on the top screen and take no touches.".to_owned());
-    }
-    lines.join("\n") + "\n"
-}
-
-/// the pause screen's editable rules, one per part (`QuadRole`). Rules
-/// saved before a part was split out load with its default; Resume's,
-/// Retreat's and Remove Display's old whole-screen defaults load as their
-/// boxes, which place them the same.
+/// the pause screen's rules, one per part (`QuadRole`), as
+/// `menu-layout.toml` kept them before ADR 0019's step 5: read from older
+/// files and converted (`rules`). Rules saved before a part was split out
+/// load with its default; Resume's, Retreat's and Remove Display's old
+/// whole-screen defaults load as their boxes, which place them the same.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(from = "SavedPauseRules")]
-pub struct PauseRules {
+pub struct LegacyPauseRules {
     pub span: PlacementRule,
     pub center: PlacementRule,
     pub left: PlacementRule,
@@ -1399,9 +1479,9 @@ struct SavedPauseRules {
     label: Option<PlacementRule>,
 }
 
-impl From<SavedPauseRules> for PauseRules {
-    fn from(saved: SavedPauseRules) -> PauseRules {
-        let default = PauseRules::default();
+impl From<SavedPauseRules> for LegacyPauseRules {
+    fn from(saved: SavedPauseRules) -> LegacyPauseRules {
+        let default = LegacyPauseRules::default();
         // a whole-screen rule as Resume, Retreat and Remove Display had
         // before they had boxes: the same place, from their box
         let boxed = |saved: Option<PlacementRule>, default: PlacementRule, offset: f32| match saved {
@@ -1409,7 +1489,7 @@ impl From<SavedPauseRules> for PauseRules {
             Some(rule) => rule,
             None => default,
         };
-        PauseRules {
+        LegacyPauseRules {
             span: saved.span.unwrap_or(default.span),
             center: saved.center.unwrap_or(default.center),
             left: boxed(saved.left, default.left, 0.0),
@@ -1454,8 +1534,8 @@ const HINT_BAR_BOX: [f32; 4] = [0.0, 186.0, 400.0, 54.0];
 const HINT_BOX: [f32; 4] = [90.0, 205.0, 220.0, 16.0];
 const PAUSED_LABEL_BOX: [f32; 4] = [0.0, 5.0, 172.0, 34.0];
 
-impl Default for PauseRules {
-    fn default() -> PauseRules {
+impl Default for LegacyPauseRules {
+    fn default() -> LegacyPauseRules {
         let from = [0.0, 0.0, 320.0, 240.0];
         let rule = |to, anchor| PlacementRule { from, to, anchor, anchor_y: 0.0, scale: RuleScale::Narrow, visible: true };
         // a box of the bottom screen, moved right by `offset` and narrowed
@@ -1474,7 +1554,7 @@ impl Default for PauseRules {
         // narrow on a wider one as its other 2D does: the Hint about the
         // middle, the Paused label by the left edge, the bar not at all
         let top = |from: [f32; 4], about: f32, scale| PlacementRule { from, to: from, anchor: (about - from[0]) / from[2], anchor_y: 0.0, scale, visible: true };
-        PauseRules {
+        LegacyPauseRules {
             span: PlacementRule { scale: RuleScale::Stretch, ..rule([0.0, 0.0, 400.0, 240.0], 0.0) },
             center: rule([PAUSE_MENU_OFFSET, 0.0, 320.0, 240.0], 0.5),
             left: part(RESUME_BOX, 0.0, 0.0),
@@ -1495,7 +1575,7 @@ impl Default for PauseRules {
     }
 }
 
-impl PauseRules {
+impl LegacyPauseRules {
     pub fn rule(&self, role: QuadRole) -> PlacementRule {
         let mut rules = *self;
         *rules.rule_mut(role)
@@ -1522,22 +1602,48 @@ impl PauseRules {
         }
     }
 
-    /// the Rust row a layout change would land as.
-    pub fn rust_fragment(&self) -> String {
-        let rules: String = QuadRole::ALL.iter().map(|&role| format!("    {}: {},\n", role.name(), rule_rust(self.rule(role)))).collect();
-        format!("PauseRules {{\n{rules}}}\n")
+    /// the same places as Layer rules.
+    pub fn rules(&self) -> PauseRules {
+        PauseRules(QuadRole::ALL.map(|role| self.rule(role).layer_rule(role.layer_role())))
+    }
+}
+
+/// Pause's Layers, one per part (`QuadRole`), each with a rule, keyed by
+/// the part's name.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PauseRules([LayerRule; PAUSE_PARTS]);
+
+impl Default for PauseRules {
+    fn default() -> PauseRules {
+        LegacyPauseRules::default().rules()
+    }
+}
+
+impl RuledLayers for PauseRules {
+    const SCREEN: &'static str = "Pause";
+    const LAYERS: &'static [(&'static str, &'static str)] = &[
+        ("span", "Dimming"), ("center", "Panel"), ("left", "Resume"), ("right", "Retreat"), ("corner", "Remove Display"),
+        ("band", "Band"), ("options", "Options"), ("loot", "Loot"), ("row1", "Option row 1"), ("row2", "Option row 2"),
+        ("row3", "Option row 3"), ("row4", "Option row 4"), ("back", "Back"), ("hint_bar", "Hint bar"), ("hint", "Hint"),
+        ("label", "Paused label"),
+    ];
+
+    fn rule(&self, index: usize) -> LayerRule {
+        self.0[index]
     }
 
-    /// what changes from the default Pause rules, one line per rule and one
-    /// more for a rule hidden or shown.
-    pub fn change_request(&self) -> String {
-        let default = PauseRules::default();
-        let rules: Vec<_> = QuadRole::ALL.iter().map(|&role| (role.label(), default.rule(role), self.rule(role))).collect();
-        change_request(
-            "Pause",
-            &rules,
-            "Acceptance: on a Pause capture and on its Options page each part draws in its exported rectangle, and a click on a moved Control (Resume, Retreat, Options, an Option row, Back) picks it.",
-        )
+    fn set_rule(&mut self, index: usize, rule: LayerRule) {
+        self.0[index] = rule;
+    }
+}
+
+impl PauseRules {
+    pub fn rule(&self, role: QuadRole) -> LayerRule {
+        self.0[role as usize]
+    }
+
+    pub fn rule_mut(&mut self, role: QuadRole) -> &mut LayerRule {
+        &mut self.0[role as usize]
     }
 
     /// seats the rules for a completed title frame. `frame` is the title's
@@ -1546,47 +1652,71 @@ impl PauseRules {
         let mut placements = [None; ROLES];
         for role in QuadRole::ALL {
             let rule = self.rule(role);
-            placements[role as usize] = rule.visible.then(|| rule.placement(widen));
+            placements[role as usize] = rule.visible.then(|| Placement { from: role.from(), to: rule.squeezed(widen) });
         }
         ScreenLayout { frame, placements }
     }
 }
 
-/// the Retreat Dialog's editable rules: the dimming across the screen, and
-/// the panel, its box, buttons and words, in the middle by default.
+/// the Retreat Dialog's rules as `menu-layout.toml` kept them before ADR
+/// 0019's step 5, read from older files and converted (`rules`).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct DialogRules {
+pub struct LegacyDialogRules {
     pub span: PlacementRule,
     pub panel: PlacementRule,
 }
 
+impl Default for LegacyDialogRules {
+    fn default() -> LegacyDialogRules {
+        let pause = LegacyPauseRules::default();
+        LegacyDialogRules { span: pause.span, panel: pause.center }
+    }
+}
+
+impl LegacyDialogRules {
+    /// the same places as Layer rules.
+    pub fn rules(self) -> DialogRules {
+        DialogRules { span: self.span.layer_rule(Role::Background), panel: self.panel.layer_rule(Role::Board) }
+    }
+}
+
+/// where the Retreat Dialog's two Layers are drawn from: the whole bottom
+/// screen, the dimming and the panel's box, buttons and words on it.
+const DIALOG_FROM: [f32; 4] = [0.0, 0.0, 320.0, 240.0];
+
+/// the Retreat Dialog's Layers, each with a rule: the dimming across the
+/// screen, and the panel, its box, buttons and words, in the middle by
+/// default.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DialogRules {
+    pub span: LayerRule,
+    pub panel: LayerRule,
+}
+
 impl Default for DialogRules {
     fn default() -> DialogRules {
-        let pause = PauseRules::default();
-        DialogRules { span: pause.span, panel: pause.center }
+        LegacyDialogRules::default().rules()
+    }
+}
+
+impl RuledLayers for DialogRules {
+    const SCREEN: &'static str = "Retreat Dialog";
+    const LAYERS: &'static [(&'static str, &'static str)] = &[("dimming", "Dimming"), ("panel", "Panel")];
+
+    fn rule(&self, index: usize) -> LayerRule {
+        if index == 0 { self.span } else { self.panel }
+    }
+
+    fn set_rule(&mut self, index: usize, rule: LayerRule) {
+        if index == 0 { self.span = rule } else { self.panel = rule }
     }
 }
 
 impl DialogRules {
-    /// the Rust row a layout change would land as.
-    pub fn rust_fragment(&self) -> String {
-        format!("DialogRules {{\n    span: {},\n    panel: {},\n}}\n", rule_rust(self.span), rule_rust(self.panel))
-    }
-
-    /// what changes from the default Retreat Dialog rules.
-    pub fn change_request(&self) -> String {
-        let default = DialogRules::default();
-        change_request(
-            "Retreat Dialog",
-            &[("span", default.span, self.span), ("panel", default.panel, self.panel)],
-            "Acceptance: on a Retreat Dialog capture the box, No, Yes and the question are drawn in the panel's rectangle, and a click on No or Yes picks it.",
-        )
-    }
-
     /// seats the rules for a completed title frame, in QuadRole order: the
     /// dimming spans, the panel is the middle, and there are no edges.
     pub(super) fn layout(self, frame: u64, widen: f32) -> ScreenLayout {
-        let place = |rule: PlacementRule| rule.visible.then(|| rule.placement(widen));
+        let place = |rule: LayerRule| rule.visible.then(|| Placement { from: DIALOG_FROM, to: rule.squeezed(widen) });
         let mut placements = [None; ROLES];
         placements[QuadRole::Span as usize] = place(self.span);
         placements[QuadRole::Center as usize] = place(self.panel);
@@ -1635,6 +1765,36 @@ impl CauldronRole {
 
     pub fn from_name(name: &str) -> Option<CauldronRole> {
         CauldronRole::ALL.into_iter().find(|role| role.name() == name)
+    }
+
+    /// what the Layer is for: the picture, the panel and the hearts are
+    /// read, the bar, its dial, Back, Move Out and the pot are touched, the
+    /// ring is the bottom screen's backdrop.
+    pub fn role(self) -> Role {
+        use Role::*;
+        [Information, Information, Control, Control, Control, Control, Control, Background, Hint, Information][self as usize]
+    }
+
+    /// where the game draws it, for an intensity of 0: the panel's and the
+    /// dial's slide with the pot's value (`CauldronRules::boxes`).
+    pub fn from(self) -> [f32; 4] {
+        match self {
+            CauldronRole::Top => [36.0, 22.0, 328.0, 190.0],
+            CauldronRole::Panel => [PANEL_ZERO - 70.0, 170.0, 140.0, 72.0],
+            CauldronRole::Bar => [14.0, 0.0, 312.0, 32.0],
+            CauldronRole::Dial => [DIAL_ZERO - DIAL_SIZE[0] * 0.5, DIAL_TOP, DIAL_SIZE[0], DIAL_SIZE[1]],
+            CauldronRole::Back => [6.0, 202.0, 42.0, 38.0],
+            CauldronRole::MoveOut => [16.0, 160.0, 288.0, 80.0],
+            CauldronRole::Rest | CauldronRole::Ring => [0.0, 0.0, 320.0, 240.0],
+            CauldronRole::Hint => [36.0, 2.0, 328.0, 22.0],
+            CauldronRole::Hearts => HEARTS_BOX,
+        }
+    }
+
+    /// the Driver's: the panel and the dial ride the bar's value, centred
+    /// across on its point for it, wherever the bar is placed.
+    pub fn rides_the_bar(self) -> bool {
+        matches!(self, CauldronRole::Panel | CauldronRole::Dial)
     }
 }
 
@@ -1699,17 +1859,17 @@ pub(super) const CAULDRON_CONTROLS: [CauldronControl; 5] = [
     CauldronControl { role: CauldronRole::Rest, cursor: None, hit: None, grab: None },
 ];
 
-/// the Cauldron's editable rules, one per `CauldronRole`. The panel's and
-/// the dial's are where they are for an intensity of 0; seating slides
-/// them along the bar with the pot's value. A saved list from before a
-/// role was added gets that role's default.
+/// the Cauldron's rules, one per `CauldronRole`, as `menu-layout.toml`
+/// kept them before ADR 0019's step 5: read from older files and
+/// converted (`rules`). A saved list from before a role was added gets
+/// that role's default.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(from = "Vec<PlacementRule>")]
-pub struct CauldronRules([PlacementRule; CAULDRON_ROLES]);
+pub struct LegacyCauldronRules([PlacementRule; CAULDRON_ROLES]);
 
-impl From<Vec<PlacementRule>> for CauldronRules {
-    fn from(saved: Vec<PlacementRule>) -> CauldronRules {
-        let mut rules = CauldronRules::default();
+impl From<Vec<PlacementRule>> for LegacyCauldronRules {
+    fn from(saved: Vec<PlacementRule>) -> LegacyCauldronRules {
+        let mut rules = LegacyCauldronRules::default();
         for (rule, saved) in rules.0.iter_mut().zip(saved) {
             *rule = saved;
         }
@@ -1717,7 +1877,7 @@ impl From<Vec<PlacementRule>> for CauldronRules {
     }
 }
 
-impl Default for CauldronRules {
+impl Default for LegacyCauldronRules {
     /// one wide screen: the hint across the top, the bar under it, the top's
     /// picture nearly the whole width under that, with the pot, the pan and
     /// the hearts bet over its middle and the panel over them, hanging under
@@ -1725,7 +1885,7 @@ impl Default for CauldronRules {
     /// the picture's lower edge and Back in the corner. The ring is hidden:
     /// the backdrop is the colour of the intensity (see AimMouse's
     /// memory_fill_value). Made for 16:9, smaller on a narrower screen.
-    fn default() -> CauldronRules {
+    fn default() -> LegacyCauldronRules {
         let rule = |to, from, anchor, anchor_y| PlacementRule {
             from,
             to,
@@ -1751,7 +1911,7 @@ impl Default for CauldronRules {
         // their middle (the bottom screen's 134) near the picture's
         let rest_scale = 0.8 * k;
         let pot_y = 31.0 + 134.0 * 0.8;
-        let mut rules = CauldronRules([
+        let mut rules = LegacyCauldronRules([
             rule([middle(360.0), 54.0, 360.0, 164.0], [36.0, 22.0, 328.0, 190.0], 0.5, 0.0),
             rule([dial_middle - panel_width * 0.5, dial_top + dial[1] + 2.0, panel_width, 47.0 * k], [PANEL_ZERO - 70.0, 170.0, 140.0, 72.0], 0.5, 0.0),
             rule(bar_to, bar_from, 0.5, 0.0),
@@ -1792,16 +1952,16 @@ fn hearts_rule() -> PlacementRule {
 }
 
 /// how many roles the Cauldron had when saved layouts began to be told
-/// apart by fingerprint (see CauldronRules::fingerprint).
+/// apart by fingerprint (see LegacyCauldronRules::fingerprint).
 const CAULDRON_FINGERPRINTED_ROLES: usize = 9;
 
-impl CauldronRules {
+impl LegacyCauldronRules {
     /// the rules a saved layout's Cauldron is told apart by: every role
     /// there was when fingerprints began, and a role added since only once
     /// it differs from its default, so a layout saved before a role was
     /// added keeps its fingerprint and still follows the port's.
     pub fn fingerprint(&self) -> Vec<PlacementRule> {
-        let default = CauldronRules::default();
+        let default = LegacyCauldronRules::default();
         let kept = (CAULDRON_FINGERPRINTED_ROLES..CAULDRON_ROLES).rev().find(|&at| self.0[at] != default.0[at]).map_or(CAULDRON_FINGERPRINTED_ROLES, |at| at + 1);
         self.0[..kept].to_vec()
     }
@@ -1814,11 +1974,65 @@ impl CauldronRules {
         &mut self.0[role as usize]
     }
 
-    /// every role's placement at the pot's value, hidden ones too: the
-    /// panel's and the dial's source slide with it, and both sit centred
-    /// on the bar where it shows the value, wherever the bar is.
+    /// the same places as Layer rules, laid out for 16:9's 427.
+    pub fn rules(&self) -> CauldronRules {
+        CauldronRules(CauldronRole::ALL.map(|role| self.rule(role).layer_rule(role.role())))
+    }
+}
+
+/// the Fiend's Cauldron's Layers, each with a rule, laid out for a window
+/// 427 wide as shown (16:9) and made evenly smaller on a narrower one (Fit
+/// about each one's Anchor). The panel's and the dial's rules place them
+/// for an intensity of 0, and only down: a Driver rides them across on the
+/// bar's point for the pot's value (`boxes`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CauldronRules([LayerRule; CAULDRON_ROLES]);
+
+impl Default for CauldronRules {
+    fn default() -> CauldronRules {
+        LegacyCauldronRules::default().rules()
+    }
+}
+
+/// each Layer's key and label, by CauldronRole.
+const CAULDRON_LAYERS: [(&str, &str); CAULDRON_ROLES] = [
+    ("top", "Top picture"), ("panel", "Panel"), ("bar", "Bar"), ("dial", "Dial"), ("back", "Back"),
+    ("moveout", "Move Out"), ("rest", "Rest"), ("ring", "Ring"), ("hint", "Hint"), ("hearts", "Hearts"),
+];
+
+impl RuledLayers for CauldronRules {
+    const SCREEN: &'static str = "Fiend's Cauldron";
+    const LAYERS: &'static [(&'static str, &'static str)] = &CAULDRON_LAYERS;
+    const DESIGN: [f32; 2] = [CAULDRON_WIDTH, 240.0];
+
+    fn rule(&self, index: usize) -> LayerRule {
+        self.0[index]
+    }
+
+    fn set_rule(&mut self, index: usize, rule: LayerRule) {
+        if let Some(kept) = self.0.get_mut(index) { *kept = rule; }
+    }
+
+    fn placed(&self, width: f32) -> Vec<[f32; 4]> {
+        self.placed_at(width, 0.0)
+    }
+}
+
+impl CauldronRules {
+    pub fn rule(&self, role: CauldronRole) -> LayerRule {
+        self.0[role as usize]
+    }
+
+    pub fn rule_mut(&mut self, role: CauldronRole) -> &mut LayerRule {
+        &mut self.0[role as usize]
+    }
+
+    /// every role's placement at the pot's value, hidden ones too: each
+    /// from where the game draws it to its rule's box, squeezed into 400.
+    /// The Driver slides the panel's and the dial's source with the value
+    /// and centres both across on the bar where it shows it.
     pub fn boxes(&self, widen: f32, value: f32) -> [Placement; CAULDRON_ROLES] {
-        let mut boxes = CauldronRole::ALL.map(|role| self.rule(role).placement(widen));
+        let mut boxes = CauldronRole::ALL.map(|role| Placement { from: role.from(), to: self.rule(role).squeezed_in(widen, Self::DESIGN) });
         let point = boxes[CauldronRole::Bar as usize].map_x(DIAL_ZERO + value * DIAL_STEP);
         for (role, from_step) in [(CauldronRole::Panel, PANEL_STEP), (CauldronRole::Dial, DIAL_STEP)] {
             let place = &mut boxes[role as usize];
@@ -1828,11 +2042,14 @@ impl CauldronRules {
         boxes
     }
 
-    /// moves a role so that it is placed at `to` in the top screen's 400 by
-    /// 240; the panel and the dial keep their place across, on the bar.
-    pub fn set_box(&mut self, role: CauldronRole, widen: f32, to: [f32; 4]) {
-        let rule = self.rule_mut(role);
-        rule.to = rule.target_for(widen, to);
+    /// every Layer's box on a top screen `width` wide at the pot's value,
+    /// in pixels as shown.
+    pub fn placed_at(&self, width: f32, value: f32) -> Vec<[f32; 4]> {
+        let widen = width / 400.0;
+        self.boxes(widen, value).iter().map(|place| {
+            let [x, y, w, h] = place.to;
+            [x * widen, y, w * widen, h]
+        }).collect()
     }
 
     /// seats the rules for a completed title frame at the pot's value: the
@@ -1842,28 +2059,9 @@ impl CauldronRules {
         let boxes = self.boxes(widen, value.unwrap_or(0.0));
         let mut placements = [None; ROLES];
         for role in CauldronRole::ALL {
-            let slides = matches!(role, CauldronRole::Panel | CauldronRole::Dial);
-            placements[role as usize] = (self.rule(role).visible && (value.is_some() || !slides)).then_some(boxes[role as usize]);
+            placements[role as usize] = (self.rule(role).visible && (value.is_some() || !role.rides_the_bar())).then_some(boxes[role as usize]);
         }
         ScreenLayout { frame, placements }
-    }
-
-    /// the Rust a layout change would land as, for `Default`.
-    pub fn rust_fragment(&self) -> String {
-        let rules: String = CauldronRole::ALL.iter().map(|&role| format!("    // {}\n    {},\n", role.name(), rule_rust(self.rule(role)))).collect();
-        format!("CauldronRules([\n{rules}])\n")
-    }
-
-    /// what changes from the default Cauldron rules, one line per rule
-    /// and one more for a rule hidden or shown.
-    pub fn change_request(&self) -> String {
-        let default = CauldronRules::default();
-        let rules: Vec<_> = CauldronRole::ALL.iter().map(|&role| (role.name(), default.rule(role), self.rule(role))).collect();
-        change_request(
-            "Fiend's Cauldron",
-            &rules,
-            "Acceptance: on a Fiend's Cauldron capture at 5:3, 16:9 and 21:9 the seven rules resolve to the exported rectangles, and hovering each Control lights it.",
-        )
     }
 }
 
@@ -1894,6 +2092,17 @@ impl LoadingRole {
     pub fn label(self) -> &'static str {
         ["Tip bar", "Tip", "Loading orb", "Midstage Progress"][self as usize]
     }
+
+    /// what the Layer is for: the bar carries the tip, which is read like
+    /// Midstage Progress; the orb only turns.
+    pub fn role(self) -> Role {
+        [Role::Board, Role::Information, Role::Decoration, Role::Information][self as usize]
+    }
+
+    /// where the game draws it.
+    pub fn from(self) -> [f32; 4] {
+        [TIP_BAR, TIP_BAR, LOADING_ORB, MIDSTAGE_PROGRESS][self as usize]
+    }
 }
 
 impl From<LoadingRole> for usize {
@@ -1912,15 +2121,16 @@ const LOADING_ORB: [f32; 4] = [164.6, 73.3, 64.0, 64.0];
 /// left to the last line's foot.
 const MIDSTAGE_PROGRESS: [f32; 4] = [0.0, 0.0, 320.0, 230.0];
 
-/// the Midstage Loading's editable rules, one per `LoadingRole`. A saved
-/// list from before a role was added gets that role's default.
+/// the Midstage Loading's rules as `menu-layout.toml` kept them before
+/// ADR 0019's step 5, read from older files and converted (`rules`). A
+/// saved list from before a role was added gets that role's default.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(from = "Vec<PlacementRule>")]
-pub struct LoadingRules([PlacementRule; LOADING_ROLES]);
+pub struct LegacyLoadingRules([PlacementRule; LOADING_ROLES]);
 
-impl From<Vec<PlacementRule>> for LoadingRules {
-    fn from(saved: Vec<PlacementRule>) -> LoadingRules {
-        let mut rules = LoadingRules::default();
+impl From<Vec<PlacementRule>> for LegacyLoadingRules {
+    fn from(saved: Vec<PlacementRule>) -> LegacyLoadingRules {
+        let mut rules = LegacyLoadingRules::default();
         for (rule, saved) in rules.0.iter_mut().zip(saved) {
             *rule = saved;
         }
@@ -1928,15 +2138,15 @@ impl From<Vec<PlacementRule>> for LoadingRules {
     }
 }
 
-impl Default for LoadingRules {
+impl Default for LegacyLoadingRules {
     /// the tip bar and its tip where the game draws them; Midstage Progress
     /// above them at four fifths of its size, in the middle, clear of the
     /// bar; the Loading orb by the right edge, just above the bar.
-    fn default() -> LoadingRules {
+    fn default() -> LegacyLoadingRules {
         let rule = |from, to, anchor, scale| PlacementRule { from, to, anchor, anchor_y: 0.0, scale, visible: true };
         let progress = 0.8;
         let progress_size = [MIDSTAGE_PROGRESS[2] * progress, MIDSTAGE_PROGRESS[3] * progress];
-        LoadingRules([
+        LegacyLoadingRules([
             rule(TIP_BAR, TIP_BAR, 0.0, RuleScale::Stretch),
             rule(TIP_BAR, TIP_BAR, 0.5, RuleScale::Narrow),
             rule(LOADING_ORB, [336.0, 125.0, 48.0, 48.0], 1.0, RuleScale::Narrow),
@@ -1945,52 +2155,63 @@ impl Default for LoadingRules {
     }
 }
 
-impl LoadingRules {
+impl LegacyLoadingRules {
     pub fn rule(&self, role: LoadingRole) -> PlacementRule {
         self.0[role as usize]
     }
 
-    pub fn rule_mut(&mut self, role: LoadingRole) -> &mut PlacementRule {
+    /// the same places as Layer rules.
+    pub fn rules(&self) -> LoadingRules {
+        LoadingRules(LoadingRole::ALL.map(|role| self.0[role as usize].layer_rule(role.role())))
+    }
+}
+
+/// the Midstage Loading's Layers, one per `LoadingRole`, each with a rule.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LoadingRules([LayerRule; LOADING_ROLES]);
+
+impl Default for LoadingRules {
+    fn default() -> LoadingRules {
+        LegacyLoadingRules::default().rules()
+    }
+}
+
+impl RuledLayers for LoadingRules {
+    const SCREEN: &'static str = "Midstage Loading";
+    const LAYERS: &'static [(&'static str, &'static str)] =
+        &[("tip-bar", "Tip bar"), ("tip", "Tip"), ("loading-orb", "Loading orb"), ("midstage-progress", "Midstage Progress")];
+
+    fn rule(&self, index: usize) -> LayerRule {
+        self.0[index]
+    }
+
+    fn set_rule(&mut self, index: usize, rule: LayerRule) {
+        self.0[index] = rule;
+    }
+}
+
+impl LoadingRules {
+    pub fn rule(&self, role: LoadingRole) -> LayerRule {
+        self.0[role as usize]
+    }
+
+    pub fn rule_mut(&mut self, role: LoadingRole) -> &mut LayerRule {
         &mut self.0[role as usize]
     }
 
     /// every role's placement, hidden ones too.
     pub fn boxes(&self, widen: f32) -> [Placement; LOADING_ROLES] {
-        LoadingRole::ALL.map(|role| self.rule(role).placement(widen))
-    }
-
-    /// moves a role so that it is placed at `to` in the top screen's 400 by
-    /// 240.
-    pub fn set_box(&mut self, role: LoadingRole, widen: f32, to: [f32; 4]) {
-        let rule = self.rule_mut(role);
-        rule.to = rule.target_for(widen, to);
+        LoadingRole::ALL.map(|role| Placement { from: role.from(), to: self.rule(role).squeezed(widen) })
     }
 
     /// seats the rules for a completed title frame, by `LoadingRole`.
     pub(super) fn layout(&self, frame: u64, widen: f32) -> ScreenLayout {
         let mut placements = [None; ROLES];
+        let boxes = self.boxes(widen);
         for role in LoadingRole::ALL {
-            placements[role as usize] = self.rule(role).visible.then(|| self.rule(role).placement(widen));
+            placements[role as usize] = self.rule(role).visible.then_some(boxes[role as usize]);
         }
         ScreenLayout { frame, placements }
-    }
-
-    /// the Rust a layout change would land as, for `Default`.
-    pub fn rust_fragment(&self) -> String {
-        let rules: String = LoadingRole::ALL.iter().map(|&role| format!("    // {}\n    {},\n", role.name(), rule_rust(self.rule(role)))).collect();
-        format!("LoadingRules([\n{rules}])\n")
-    }
-
-    /// what changes from the default Midstage Loading rules, one line per
-    /// rule and one more for a rule hidden or shown.
-    pub fn change_request(&self) -> String {
-        let default = LoadingRules::default();
-        let rules: Vec<_> = LoadingRole::ALL.iter().map(|&role| (role.name(), default.rule(role), self.rule(role))).collect();
-        change_request(
-            "Midstage Loading",
-            &rules,
-            "Acceptance: on the loading between an air and a land battle at 5:3 and 16:9, the tip bar, the tip, the Loading orb and Midstage Progress draw in their rules' rectangles, and none covers another.",
-        )
     }
 }
 
@@ -2328,19 +2549,41 @@ mod tests {
         }
     }
 
-    /// a hidden Midstage Loading rule has no placement, and a list saved
-    /// before a role was added gives it its default.
+    /// a hidden Midstage Loading rule has no placement, and an older list
+    /// saved before a role was added gives it its default.
     #[test]
     fn loading_rules_hide_and_load_older_lists() {
         let mut rules = LoadingRules::default();
         rules.rule_mut(LoadingRole::Orb).visible = false;
         assert!(rules.layout(10, 1.0).place(LoadingRole::Orb).is_none());
         assert!(rules.layout(10, 1.0).place(LoadingRole::Progress).is_some());
-        let saved: Vec<PlacementRule> = LoadingRole::ALL[..2].iter().map(|&role| rules.rule(role)).collect();
-        let loaded = LoadingRules::from(saved);
-        assert_eq!(loaded.rule(LoadingRole::Orb), LoadingRules::default().rule(LoadingRole::Orb));
-        assert!(LoadingRules::default().change_request().contains("No changes from the default Midstage Loading rules"));
-        assert!(rules.change_request().contains("Hide the Loading orb rule on Midstage Loading."));
+        let old = LegacyLoadingRules::default();
+        let loaded = LegacyLoadingRules::from(vec![old.rule(LoadingRole::TipBar), old.rule(LoadingRole::Tip)]);
+        assert_eq!(loaded.rules().rule(LoadingRole::Orb), LoadingRules::default().rule(LoadingRole::Orb));
+    }
+
+    /// every kind of older rule the Loading, the Dialog and Pause keep
+    /// converts to a Layer rule placing it the same at every width from
+    /// 4:3 to 32:9 (ADR 0019, step 5).
+    #[test]
+    fn an_older_rule_converts_to_a_layer_rule_that_places_it_the_same() {
+        let mut rules: Vec<PlacementRule> = LoadingRole::ALL.iter().map(|&role| LegacyLoadingRules::default().rule(role)).collect();
+        let dialog = LegacyDialogRules::default();
+        rules.extend([dialog.span, dialog.panel]);
+        rules.extend(QuadRole::ALL.iter().map(|&role| LegacyPauseRules::default().rule(role)));
+        for (x, anchor) in [(-30.0, 0.0), (17.5, 0.25), (140.0, 0.5), (310.0, 1.0), (390.0, 0.7)] {
+            for scale in [RuleScale::Fixed, RuleScale::Narrow, RuleScale::Stretch] {
+                rules.push(PlacementRule { from: [0.0, 0.0, 10.0, 10.0], to: [x, 30.0, 80.0, 40.0], anchor, anchor_y: 0.0, scale, visible: true });
+            }
+        }
+        for rule in rules {
+            let converted = rule.layer_rule(Role::Control);
+            for width in (320..=853).map(|width| width as f32) {
+                let widen = width / 400.0;
+                let (want, got) = (rule.placement(widen).to, converted.squeezed(widen));
+                assert!(want.iter().zip(got).all(|(a, b)| (a - b).abs() < 1e-3), "{rule:?} at {width}: {want:?} {got:?}");
+            }
+        }
     }
 
     /// moving a part in the editor lands where it was put, at any width,
@@ -2350,7 +2593,8 @@ mod tests {
         let mut transform = ScreenTransform::default();
         let mut rules = LoadingRules::default();
         let widen = 427.0 / 400.0;
-        rules.set_box(LoadingRole::Progress, widen, [20.0, 10.0, 200.0, 150.0]);
+        let progress = rules.rule(LoadingRole::Progress);
+        *rules.rule_mut(LoadingRole::Progress) = progress.moved_to([20.0 * widen, 10.0, 200.0 * widen, 150.0], 400.0 * widen);
         let moved = rules.layout(10, widen).place(LoadingRole::Progress).unwrap().to;
         assert!(moved.iter().zip([20.0, 10.0, 200.0, 150.0]).all(|(a, b)| (a - b).abs() < 0.001), "{moved:?}");
         transform.set_loading_rules(rules);
@@ -2456,9 +2700,10 @@ mod tests {
     #[test]
     fn the_dial_and_panel_stay_on_an_edited_bar() {
         let mut rules = CauldronRules::default();
-        rules.rule_mut(CauldronRole::Bar).to = [60.0, 190.0, 250.0, 26.0];
-        rules.rule_mut(CauldronRole::Dial).to[0] += 7.0;
-        rules.rule_mut(CauldronRole::Panel).to[0] -= 5.0;
+        let bar = rules.rule_mut(CauldronRole::Bar);
+        (bar.anchor, bar.offset, bar.size) = (Anchor::TOP_LEFT, [60.0, 190.0], [250.0, 26.0]);
+        rules.rule_mut(CauldronRole::Dial).offset[0] += 7.0;
+        rules.rule_mut(CauldronRole::Panel).offset[0] -= 5.0;
         for widen in [1.0, 533.0 / 400.0] {
             for value in [0.0, 2.1, 8.4, 9.0] {
                 let layout = rules.layout(10, widen, Some(value));
@@ -2534,23 +2779,63 @@ mod tests {
         }
     }
 
+    /// the Cauldron's older rules, the port's and ones edited to every kind
+    /// of anchor, convert to Layer rules laid out for 427 that place every
+    /// part as before at every width from 4:3 to 32:9, the panel and the
+    /// dial still riding the bar.
     #[test]
-    fn rules_export_rust_and_a_change_request() {
-        let rules = PauseRules::default();
-        assert!(rules.rust_fragment().contains("center: PlacementRule"));
-        assert!(rules.change_request().contains("No changes from the default Pause rules"));
+    fn older_cauldron_rules_place_every_part_the_same() {
+        let port = LegacyCauldronRules::default();
+        assert_eq!(port.rules(), CauldronRules::default());
+        for role in CauldronRole::ALL { assert_eq!(port.rule(role).from, role.from(), "{role:?}"); }
+        let mut edited = port;
+        for (index, role) in CauldronRole::ALL.into_iter().enumerate() {
+            let rule = edited.rule_mut(role);
+            (rule.anchor, rule.anchor_y) = ([0.0, 0.3, 0.5, 1.0, 0.75][index % 5], [1.0, 0.0, 0.6, 0.5][index % 4]);
+            rule.to[0] += 11.0 * index as f32 - 30.0;
+        }
+        for old in [port, edited] {
+            let new = old.rules();
+            for width in (320..=853).map(|width| width as f32) {
+                let widen = width / 400.0;
+                for value in [0.0, 3.7] {
+                    let boxes = new.boxes(widen, value);
+                    for role in CauldronRole::ALL {
+                        let (want, got) = (old.rule(role).placement(widen).to, boxes[role as usize].to);
+                        // the Driver places the panel and the dial across
+                        let first = if role.rides_the_bar() { 1 } else { 0 };
+                        assert!((first..4).all(|at| (want[at] - got[at]).abs() < 1e-3), "{role:?} at {width}: {want:?} {got:?}");
+                    }
+                }
+            }
+        }
+    }
 
-        let mut edited = rules;
-        edited.center.to[0] = 60.0;
-        let request = edited.change_request();
-        assert!(request.contains("Move the Panel rule on Pause"));
-        assert!(request.contains("Acceptance:"));
+    /// Pause's older rules convert to Layer rules that place every part
+    /// as before, at every width from 4:3 to 32:9.
+    #[test]
+    fn older_pause_rules_place_every_part_the_same() {
+        let old = LegacyPauseRules::default();
+        let new = old.rules();
+        assert_eq!(new, PauseRules::default());
+        for width in (320..=853).map(|width| width as f32) {
+            let widen = width / 400.0;
+            let after = new.layout(10, widen);
+            for role in QuadRole::ALL {
+                let (want, got) = (old.rule(role).placement(widen), after.place(role).unwrap());
+                for point in [[0.0, 0.0], [37.0, 120.0], [160.0, 61.0], [320.0, 240.0]] {
+                    let (a, b) = (want.map_point(point), got.map_point(point));
+                    assert!((a[0] - b[0]).abs() < 0.01 && (a[1] - b[1]).abs() < 0.01, "{role:?} at {width}: {a:?} vs {b:?}");
+                }
+            }
+        }
     }
 
     #[test]
     fn pause_rules_are_editable_data() {
         let mut rules = PauseRules::default();
-        rules.center.to[0] = 60.0;
+        // the panel sits in the middle: 20 more to the right moves it 20
+        rules.rule_mut(QuadRole::Center).offset[0] += 20.0;
         let mut transform = ScreenTransform::default();
         transform.set_pause_rules(rules);
         assert_eq!(transform.layout(10, 1.0).place(QuadRole::Center).unwrap().map_x(160.0), 220.0);
@@ -2562,8 +2847,8 @@ mod tests {
     #[test]
     fn reset_keeps_editor_rules() {
         let mut rules = PauseRules::default();
-        rules.center.to[0] = 60.0;
-        rules.left.scale = RuleScale::Fixed;
+        rules.rule_mut(QuadRole::Center).offset[0] = 60.0;
+        rules.rule_mut(QuadRole::LeftButton).scale = ScaleMode::Stretch;
         let mut dialog = DialogRules::default();
         dialog.panel.visible = false;
         let mut transform = ScreenTransform::default();
@@ -2601,24 +2886,12 @@ mod tests {
         ];
         for (hidden, role) in roles.iter().enumerate() {
             let mut rules = PauseRules::default();
-            match hidden {
-                0 => rules.span.visible = false,
-                1 => rules.center.visible = false,
-                2 => rules.left.visible = false,
-                3 => rules.right.visible = false,
-                _ => rules.corner.visible = false,
-            }
+            rules.rule_mut(*role).visible = false;
             let layout = rules.layout(10, 1.0);
             for (index, other) in roles.iter().enumerate() {
                 assert_eq!(layout.place(*other).is_some(), index != hidden, "{other:?}");
             }
-            match hidden {
-                0 => rules.span.visible = true,
-                1 => rules.center.visible = true,
-                2 => rules.left.visible = true,
-                3 => rules.right.visible = true,
-                _ => rules.corner.visible = true,
-            }
+            rules.rule_mut(*role).visible = true;
             assert!(rules.layout(10, 1.0).place(*role).is_some(), "{role:?}");
         }
     }
