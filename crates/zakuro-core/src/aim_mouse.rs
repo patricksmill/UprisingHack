@@ -14,6 +14,7 @@ mod command_lists;
 mod menu_top;
 mod screen_transform;
 mod script_fades;
+pub mod single_view;
 pub mod region;
 pub mod variable_step;
 use menu_top::MenuTop;
@@ -68,7 +69,7 @@ pub const RIGHT_EYE: zakuro_gpu::UnseenTarget = zakuro_gpu::UnseenTarget { addre
 /// places are in the top pass TOP_UI_AFTER_HUD is in, and the dialogs'
 /// in one function, their bottom sites in another, and the paused input's
 /// in one.
-pub const PLACES: [u32; 160] = [
+pub const PLACES: [u32; 161] = [
     DRAW_MESSAGE_LINE, DRAW_MESSAGE_LINE_TOP,
     SOLO_CAMERA, SOLO_CAMERA_RET1, SOLO_CAMERA_RET2, APPLY_CONTROLS, INPUT_FRAME, MOVE_CHOICE_PICK,
     0x0025EF84,
@@ -124,6 +125,7 @@ pub const PLACES: [u32; 160] = [
     script_fades::CLEAR_WORKS,
     CAMERA_CALL,
     RIGHT_EYE_LAYER,
+    single_view::EYE_SWITCH,
     menu_top::START,
     menu_top::FINISHED,
     menu_top::CIRCLE_SHADOW_DRAW,
@@ -983,8 +985,9 @@ const TOP_TEXT_DRAWN: u32 = 0x00727F14;
 /// in the top's 3D (0x00727C24), each layer drawn for the left eye: where it
 /// turns to the right eye (target 2) to draw the layer again, and where it
 /// turns back to the left. the right eye is never shown (its draws are
-/// dropped as RIGHT_EYE), so the game skips building it: each menu replay
-/// built every layer twice.
+/// dropped as RIGHT_EYE), so in Single View the game skips building it:
+/// each menu replay built every layer twice. the other Right Eye Passes are
+/// in single_view.
 const RIGHT_EYE_LAYER: u32 = 0x00727E88;
 const LEFT_EYE_AGAIN: u32 = 0x00727ED0;
 
@@ -1852,6 +1855,9 @@ pub struct AimMouse {
     /// Wheel fractions, kept with the menu that received them.
     menu_wheel: Option<(u32, u64, [f32; 2])>,
     solo_camera_back: Option<u32>,
+    /// the callers (USA) seen switching to the right eye in Single View
+    /// that no Right Eye Pass skips, each logged once.
+    right_eye_callers: Vec<u32>,
     /// how many times wider than the console's 5:3 the top screen shows,
     /// 1 for its own shape: the view is that much wider and the top
     /// screen's 2D that much narrower, so it shows the right shape stretched.
@@ -1954,6 +1960,7 @@ impl Default for AimMouse {
             field_of_view: 1.0,
             pulled_back: None,
             solo_camera_back: None,
+            right_eye_callers: Vec::new(),
             screens: Vec::new(),
             lenses: Vec::new(),
             repair_lenses_until: 0,
@@ -2466,6 +2473,17 @@ impl AimMouse {
         ((left..right).contains(&x) && (top..bottom).contains(&y)).then_some(QUIT_TOUCH)
     }
 
+    /// whether a Screen the port draws on the top screen by its own
+    /// replays is shown (a Scripted Menu, the pause menu and its dialogs,
+    /// the Fiend's Cauldron, the Midstage Loading), frame as for
+    /// pause_menu_shown. Its replays draw into the left eye only, so Stereo
+    /// 3D keeps it flat (single_view::active).
+    pub fn placed_screen_shown(&self, frame: u64) -> bool {
+        (self.menus_on_top && self.active_screen(frame).is_some())
+            || (self.pause_on_top && (self.pause_menu_shown(frame) || self.loading_shown(frame)))
+            || self.cauldron_on_top_shown(frame)
+    }
+
     /// whether the Fiend's Cauldron is shown, frame as for pause_menu_shown.
     pub fn cauldron_shown(&self, frame: u64) -> bool {
         self.transform.cauldron_shown(frame)
@@ -2769,7 +2787,12 @@ pub(crate) fn apply(system: &mut System, pc: u32) {
             if !menu_top::text(system, pc) { top_text_viewport(system, pc); }
         }
         CAMERA_CALL | CAMERA_CALL_COPIED => cauldron_hint(system, pc),
-        RIGHT_EYE_LAYER => system.cpu.regs[15] = region::game(system, LEFT_EYE_AGAIN),
+        RIGHT_EYE_LAYER => {
+            if single_view::active(system) {
+                system.cpu.regs[15] = region::game(system, LEFT_EYE_AGAIN);
+            }
+        }
+        single_view::EYE_SWITCH => single_view::switch(system),
         menu_top::SCISSOR => menu_top::scissor(system),
         menu_top::SCISSOR_DONE => menu_top::scissor_done(system),
         menu_top::BOTTOM_TEXT => menu_top::bottom_text(system),

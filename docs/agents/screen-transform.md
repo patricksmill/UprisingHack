@@ -88,6 +88,8 @@ Anchors are layout-rule data, not runtime fields: edge-anchored Controls and cen
 
 ### One view
 
+Changed by Stereo 3D ([ADR 0020](../adr/0020-stereo-3d-draws-the-right-eye-only-when-on.md), issue #113): with the 3D off, Single View skips the right eye's passes on the CPU too (`aim_mouse::single_view`). The 3D settings are back in the Display tab. With Stereo 3D on the game draws both eyes, except while a Screen the port places on the top screen (a Scripted Menu, Pause and its Dialogs, the Fiend's Cauldron, the Midstage Loading) is shown: those replay into the left eye only, so Single View stays on and the presenter shows the left eye's picture to both eyes. The paragraph below is how Single View works.
+
 The pipeline draws one view: the top screen as shown. Kid Icarus draws every top-screen pass twice, into the left eye (`0x18080000`, shown) and the right eye (`0x18000000`, never shown with the 3D off), even with the slider down. The GPU drops every draw into the right eye's target at the top screen's size (`aim_mouse::RIGHT_EYE`, set each frame while the mouse module is attached); the bottom screen reuses that VRAM at 240×320 and is kept. Replays are made once, into the shown eye (the Retreat Dialog's words at `0x007258C0`). The 3D settings are hidden and always off.
 
 ## Behaviour invariants
@@ -252,7 +254,7 @@ Acceptance: on Convert to Hearts pick a weapon and press B; on Idol Toss with no
 
 A Dialog draws its whole model, or only the nodes its entry names (Fuse's buttons), the rest of the model staying with the Screen where the game draws it; the Screen's own layer of a whole-model Dialog gives way to it. While a Dialog is up, a Screen's own pointer rules (Idols', Fuse's) do not apply to it.
 
-Every replay writes into the game's GPU command list. The game sizes its two lists for its own drawing, so the port gives them 1 MiB buffers outside the game's memory (`aim_mouse::command_lists`); without them a Screen of many layers overflowed a list and the game stopped (`FINDINGS.md`).
+Every replay writes into the game's GPU command list. The game sizes its two lists for its own drawing, so the port gives them 2 MiB buffers (room for Stereo 3D's two eyes) outside the game's memory (`aim_mouse::command_lists`); without them a Screen of many layers overflowed a list and the game stopped (`FINDINGS.md`).
 
 Links redirect native graph lookups, including the per-Screen inline lookups, rather than rewriting pad input. Native Outline updates and A activation remain the game's. Volume uses its native queued-name path when a link overrides a slider direction; without a link, Left/Right still adjusts the slider, while a self-link leaves its value unchanged. Diagonal directions retain their native routes. Close the editor with F2 to test game input. **Save layout** stores links alongside placements and Pause rules; older layout files default to no links. Links survive console state loads and game resets; normal launches take them from the committed layout.
 
