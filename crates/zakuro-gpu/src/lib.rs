@@ -18,6 +18,7 @@ pub mod raster;
 pub mod registers;
 pub mod renderer;
 pub mod shader;
+pub mod sharpen;
 pub mod state;
 pub mod tev;
 pub mod texture;
@@ -717,6 +718,15 @@ impl Gpu {
         let textures = textures.filter(|_| false);
         let drawn = textures.is_some();
         self.resources.textures.set_dynamic(textures);
+        drawn
+    }
+
+    /// draws the Sharpened Textures' pictures in place of the textures they sharpen, or none,
+    /// only on the host's GPU like a texture pack, and says if they're drawn
+    pub fn set_sharpened_textures(&mut self, textures: Option<std::sync::Arc<sharpen::SharpenedTextures>>) -> bool {
+        let textures = textures.filter(|textures| self.draws_on_gpu() && !textures.is_empty());
+        let drawn = textures.is_some();
+        self.resources.textures.set_sharpened(textures);
         drawn
     }
 

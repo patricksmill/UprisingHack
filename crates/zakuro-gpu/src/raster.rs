@@ -1694,6 +1694,8 @@ pub struct TextureCache {
     /// the Dynamic Input Textures, tried b4 the pack
     dynamic: Option<Arc<crate::dynamic::DynamicTextures>>,
     font_sheets: Option<Box<FontSheets>>,
+    /// the Sharpened Textures, tried after the pack and the font's sheets, and the base of a Dynamic Input Texture of theirs
+    sharpened: Option<Arc<crate::sharpen::SharpenedTextures>>,
     rows: Vec<u8>,
 }
 
@@ -1747,9 +1749,18 @@ impl TextureCache {
         self.refresh_pictures();
     }
 
+    /// sharpens the set's textures from now on, or none
+    pub fn set_sharpened(&mut self, sharpened: Option<Arc<crate::sharpen::SharpenedTextures>>) {
+        if self.sharpened.is_none() && sharpened.is_none() {
+            return;
+        }
+        self.sharpened = sharpened;
+        self.refresh_pictures();
+    }
+
     fn refresh_pictures(&mut self) {
         for (&key, decoded) in self.entries.iter_mut() {
-            decoded.replacement = picture_for(self.pack.as_deref(), self.dynamic.as_deref(), self.font_sheets.as_deref(), &decoded.bytes, &decoded.texels, key, &mut self.rows);
+            decoded.replacement = picture_for(self.pack.as_deref(), self.dynamic.as_deref(), self.font_sheets.as_deref(), self.sharpened.as_deref(), &decoded.bytes, &decoded.texels, key, &mut self.rows);
         }
     }
 
@@ -1834,7 +1845,7 @@ impl TextureCache {
                 decoded.bytes.copy_from_slice(data);
                 decoded.texels = copy;
                 decoded.hash = hash;
-                decoded.replacement = picture_for(self.pack.as_deref(), self.dynamic.as_deref(), self.font_sheets.as_deref(), data, &decoded.texels, key, &mut self.rows);
+                decoded.replacement = picture_for(self.pack.as_deref(), self.dynamic.as_deref(), self.font_sheets.as_deref(), self.sharpened.as_deref(), data, &decoded.texels, key, &mut self.rows);
             }
             if decoded.hash == hash {
                 decoded.checked = checked;
@@ -1860,7 +1871,7 @@ impl TextureCache {
                 texels.iter().map(|_| [255, 0, 255, 255]).collect(),
             _ => texels,
         };
-        let replacement = picture_for(self.pack.as_deref(), self.dynamic.as_deref(), self.font_sheets.as_deref(), data, &texels, key, &mut self.rows);
+        let replacement = picture_for(self.pack.as_deref(), self.dynamic.as_deref(), self.font_sheets.as_deref(), self.sharpened.as_deref(), data, &texels, key, &mut self.rows);
         let decoded = Decoded { hash, bytes: data.to_vec(), texels: texels.clone(), checked, replacement: replacement.clone(), watch: None };
         if let Some(old) = self.entries.insert(key, decoded) {
             self.texels -= old.texels.len();
@@ -1875,6 +1886,7 @@ fn picture_for(
     pack: Option<&crate::pack::Pack>,
     dynamic: Option<&crate::dynamic::DynamicTextures>,
     font_sheets: Option<&FontSheets>,
+    sharpened: Option<&crate::sharpen::SharpenedTextures>,
     data: &[u8],
     texels: &[[u8; 4]],
     key: TextureKey,
@@ -1886,11 +1898,12 @@ fn picture_for(
     if crate::pack::recording() {
         crate::pack::record(data, texels, format, width, height);
     }
-    if let Some(found) = dynamic.and_then(|dynamic| dynamic.find(data, format, width, height, texels, rows)) {
+    if let Some(found) = dynamic.and_then(|dynamic| dynamic.find(data, format, width, height, texels, sharpened, rows)) {
         return Some(found);
     }
     pack.and_then(|pack| pack.find(data, format, width, height, rows))
         .or_else(|| font_sheets.and_then(|sheets| sheets(address, format, width, height, data)))
+        .or_else(|| sharpened.and_then(|sharpened| sharpened.find(data, format, width, height, texels, rows)))
 }
 
 /// a quick hash of a texture's bytes, to notice when they change, four running hashes side by side so the CPU works on them at once

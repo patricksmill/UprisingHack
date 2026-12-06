@@ -7,6 +7,7 @@ pub mod enhancements;
 pub mod cro;
 pub mod download_play;
 pub mod dynamic_textures;
+pub mod sharpened_textures;
 pub mod hints;
 pub mod idle;
 pub mod spin;

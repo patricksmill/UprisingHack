@@ -28,6 +28,8 @@ fn main() {
         dir => Config::load(Path::new(dir)),
     };
     let prompts = sample_prompts::sample(controller);
+    // the game's texture under the inputs is sharpened as the game draws it
+    let sharpened = zakuro_core::sharpened_textures::for_title(0x0004_0000_0003_0100);
     let Some(built) = config.build(&prompts) else {
         eprintln!("the configs draw nothing for these bindings");
         return;
@@ -46,11 +48,9 @@ fn main() {
         let Some(pack) = text.lines().find_map(|line| line.strip_prefix("pack ")) else {
             continue;
         };
-        let Some(texture) =
-            zakuro_gpu::pack::hash_in_name(pack).and_then(|hash| built.texture(hash))
-        else {
-            continue;
-        };
+        let Some(hash) = zakuro_gpu::pack::hash_in_name(pack) else { continue };
+        let Some(texture) = built.texture(hash) else { continue };
+        let regions = sharpened.as_ref().and_then(|sharpened| sharpened.get(hash)).map(|sharpened| sharpened.regions.as_slice());
         let image = zakuro_gpu::pack::read_image(&notes.with_extension("png"))
             .expect("read the dumped texture");
         let texels: Vec<[u8; 4]> = image
@@ -58,7 +58,7 @@ fn main() {
             .chunks_exact(4)
             .map(|texel| [texel[0], texel[1], texel[2], texel[3]])
             .collect();
-        let made = zakuro_gpu::dynamic::compose(texture, &texels, image.width, image.height);
+        let made = zakuro_gpu::dynamic::compose(texture, &texels, image.width, image.height, regions);
         let name = notes.file_stem().expect("a name").to_string_lossy();
         let path = Path::new(out).join(format!("{name}.png"));
         let file = std::io::BufWriter::new(std::fs::File::create(&path).expect("make the picture"));

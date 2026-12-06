@@ -222,6 +222,10 @@ _Avoid_: UI shrink, sprite unstretch, aspect correction
 The game showing a new picture on every host refresh above 60 Hz while gameplay keeps its 60 FPS speed.
 _Avoid_: High FPS, uncapped, 120 FPS patch
 
+**Sharpened Texture**:
+A game texture of flat-coloured lettering or digits that the GPU draws from a larger picture made from the game's own texels when it first appears, its edges kept sharp instead of blurred, so it stays crisp at PC window sizes; `kiu/sharpened_textures/kiu.json` names each by its pack hash, with the regions to sharpen when only part of an atlas holds lettering.
+_Avoid_: HD texture, upscale pack, AI upscale
+
 ### Build
 
 **C Override**:

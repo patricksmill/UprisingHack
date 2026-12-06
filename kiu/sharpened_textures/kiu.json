@@ -1,0 +1,20 @@
+{
+  "scale": 4,
+  "textures": {
+    "tex1_32x32_980A4F21EF46896C_10_mip0.png": { "note": "Fiend's Cauldron hearts digit 0 (MenBetheartUpDynamic_00000)" },
+    "tex1_32x32_083CFCC6B6D59861_10_mip0.png": { "note": "digit 1" },
+    "tex1_32x32_DADB9B7EEE4FD9E4_10_mip0.png": { "note": "digit 2" },
+    "tex1_32x32_F770969FDCF50B0F_10_mip0.png": { "note": "digit 3" },
+    "tex1_32x32_D40C258149DE16B2_10_mip0.png": { "note": "digit 4" },
+    "tex1_32x32_762EBCC7138038B7_10_mip0.png": { "note": "digit 5" },
+    "tex1_32x32_FB12AA4A9BD9B94F_10_mip0.png": { "note": "digit 6" },
+    "tex1_32x32_5185942E89AD4C8E_10_mip0.png": { "note": "digit 7" },
+    "tex1_32x32_322FA78FC4A19876_10_mip0.png": { "note": "digit 8" },
+    "tex1_32x32_35FAD33156DE7216_10_mip0.png": { "note": "digit 9" },
+    "tex1_256x256_24DEA6B40A97265C_9_mip0.png": { "note": "Pause menu atlas: Resume and Retreat banners with their selection rims, the words and icons" },
+    "tex1_256x256_B76149565D0DDB15_9_mip0.png": {
+      "note": "battle HUD atlas: its four rows of digits (power counts, score, timers)",
+      "regions": [[0, 85, 90, 96], [0, 97, 130, 112], [0, 117, 230, 132], [0, 133, 120, 147]]
+    }
+  }
+}

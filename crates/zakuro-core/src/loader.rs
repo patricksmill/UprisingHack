@@ -234,6 +234,11 @@ pub fn load(path: impl AsRef<std::path::Path>, mut config: Config) -> Result<Sys
         }
     }
 
+    if on_gpu {
+        // small textures, such as the hearts counter's digits, drawn again with crisp edges at the GPU's scale
+        system.gpu.set_sharpened_textures(crate::sharpened_textures::for_title(title.program_id()));
+    }
+
     // the hooks' addresses are the USA cartridge's, another build's code goes by its own
     system.build = crate::aim_mouse::region::Build::of(title.program_id()).unwrap_or_default();
     system.title = Some(title);

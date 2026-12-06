@@ -86,8 +86,17 @@ impl DynamicTextures {
     }
 
     /// the picture replacing a texture of these bytes, its largest size, made
-    /// from texels the first time
-    pub fn find(&self, data: &[u8], format: TextureFormat, width: u32, height: u32, texels: &[[u8; 4]], rows: &mut Vec<u8>) -> Option<Arc<Material>> {
+    /// from texels the first time, on the texture sharpened when sharpened has it
+    pub fn find(
+        &self,
+        data: &[u8],
+        format: TextureFormat,
+        width: u32,
+        height: u32,
+        texels: &[[u8; 4]],
+        sharpened: Option<&crate::sharpen::SharpenedTextures>,
+        rows: &mut Vec<u8>,
+    ) -> Option<Arc<Material>> {
         // the hashes a texture pack knows a texture by, Citra's first, as dumps and exports name them
         let (hash, texture) = [Hashing::Rows, Hashing::Bytes]
             .into_iter()
@@ -99,7 +108,8 @@ impl DynamicTextures {
         let mut made = self.made.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         made.entry(hash)
             .or_insert_with(|| {
-                let image = compose(texture, texels, width, height);
+                let regions = sharpened.and_then(|sharpened| sharpened.lookup(data, format, width, height, rows)).map(|(_, sharpened)| sharpened.regions.as_slice());
+                let image = compose(texture, texels, width, height, regions);
                 let salted = hash ^ self.generation.rotate_left(17) ^ 0xD1A1_7E57_0000_0000;
                 Some(Material::made(salted, pack::mipmapped(image.width, image.height, image.rgba)))
             })
@@ -107,11 +117,13 @@ impl DynamicTextures {
     }
 }
 
-/// the base with each patch put on it.
-pub fn compose(texture: &Texture, texels: &[[u8; 4]], width: u32, height: u32) -> Image {
-    let mut image = match &texture.base {
-        Some(base) => base.clone(),
-        None => {
+/// the base with each patch put on it; the game's texture as base is sharpened in
+/// sharpen's regions (all of it when there are none) when they're given.
+pub fn compose(texture: &Texture, texels: &[[u8; 4]], width: u32, height: u32, sharpen: Option<&[[u32; 4]]>) -> Image {
+    let mut image = match (&texture.base, sharpen) {
+        (Some(base), _) => base.clone(),
+        (None, Some(regions)) => crate::sharpen::sharpen(texels, width, height, texture.scale, regions),
+        (None, None) => {
             let scale = texture.scale.max(1);
             let mut image = Image::new(width * scale, height * scale);
             for y in 0..image.height {
@@ -192,7 +204,7 @@ mod tests {
         let mut picture = solid(2, 2, [255, 255, 255, 255]);
         picture.rgba[12..16].copy_from_slice(&[0, 0, 0, 0]);
         let texture = Texture { width: 4, height: 4, base: None, scale: 2, patches: vec![Patch { x: 2, y: 2, picture, fill: None, over: false }] };
-        let image = compose(&texture, &texels, 4, 4);
+        let image = compose(&texture, &texels, 4, 4, None);
         assert_eq!((image.width, image.height), (8, 8));
         assert_eq!(&image.rgba[image.at(0, 0)..][..4], &[10, 20, 30, 255]);
         assert_eq!(&image.rgba[image.at(2, 2)..][..4], &[255, 255, 255, 255]);
@@ -212,7 +224,7 @@ mod tests {
             scale: 1,
             patches: vec![Patch { x: 0, y: 0, picture, fill: Some(([0, 0, 255, 255], true)), over: false }],
         };
-        let image = compose(&texture, &texels, 8, 8);
+        let image = compose(&texture, &texels, 8, 8, None);
         assert_eq!(&image.rgba[image.at(4, 4)..][..4], &[0, 0, 255, 255], "the ellipse's middle");
         assert_eq!(&image.rgba[image.at(0, 0)..][..4], &[200, 200, 200, 255], "a corner, outside the ellipse, stays");
     }
