@@ -275,6 +275,27 @@ pub enum StereoMode {
     HalfSideBySide,
     /// the eyes on alternate rows of the window, for passive 3D monitors
     Interlaced,
+    /// each eye in its half of the window, the left one over the right,
+    /// for 3D TVs, video players and headsets that take it
+    TopAndBottom,
+    /// the same squeezed to half height, a 3D TV stretches it back
+    HalfTopAndBottom,
+}
+
+/// the part of the window each eye's places are laid out in, and where a
+/// point of the window falls in it: (width, height, x, y). side by side
+/// and top and bottom lay each eye out in its half (the half ones the
+/// whole window, squeezed), so the pointer over either half is over the
+/// same place of its eye's picture.
+pub fn eye_point(mode: StereoMode, window_width: u32, window_height: u32, x: f32, y: f32) -> (u32, u32, f32, f32) {
+    let (half_width, half_height) = ((window_width / 2).max(1) as f32, (window_height / 2).max(1) as f32);
+    match mode {
+        StereoMode::Off | StereoMode::Anaglyph | StereoMode::Interlaced => (window_width, window_height, x, y),
+        StereoMode::SideBySide => (window_width / 2, window_height, x.rem_euclid(half_width), y),
+        StereoMode::HalfSideBySide => (window_width, window_height, x.rem_euclid(half_width) * 2.0, y),
+        StereoMode::TopAndBottom => (window_width, window_height / 2, x, y.rem_euclid(half_height)),
+        StereoMode::HalfTopAndBottom => (window_width, window_height, x, y.rem_euclid(half_height) * 2.0),
+    }
 }
 
 /// the 3D a presenter shows
@@ -328,6 +349,22 @@ pub fn place(window_width: u32, window_height: u32, arrangement: ScreenLayout, o
             let half = window_width as f32 / 2.0;
             let squeezed = |by: f32| move |(viewport, shown): (Viewport, Shown)| {
                 (Viewport { x: viewport.x / 2.0 + by, width: viewport.width / 2.0, ..viewport }, shown)
+            };
+            screens(places, first).map(squeezed(0.0)).chain(screens(places, second).map(squeezed(half))).collect()
+        }
+        StereoMode::TopAndBottom => {
+            // each half a window of its own, the left eye's on top
+            let half = window_height / 2;
+            let places = layout(window_width, half, arrangement, orientation, top_width, integer);
+            let moved = |(viewport, shown): (Viewport, Shown)| (Viewport { y: viewport.y + half as f32, ..viewport }, shown);
+            screens(places, first).chain(screens(places, second).map(moved)).collect()
+        }
+        StereoMode::HalfTopAndBottom => {
+            // the whole window's places, squeezed into each half
+            let places = layout(window_width, window_height, arrangement, orientation, top_width, integer);
+            let half = window_height as f32 / 2.0;
+            let squeezed = |by: f32| move |(viewport, shown): (Viewport, Shown)| {
+                (Viewport { y: viewport.y / 2.0 + by, height: viewport.height / 2.0, ..viewport }, shown)
             };
             screens(places, first).map(squeezed(0.0)).chain(screens(places, second).map(squeezed(half))).collect()
         }
@@ -524,6 +561,32 @@ mod tests {
         assert_eq!(shown(&swapped), [Shown::Right, Shown::Bottom, Shown::Top, Shown::Bottom]);
         let flat = place(800, 480, ScreenLayout::TopOnly, ScreenOrientation::North, TOP_WIDTH, false, on(StereoMode::SideBySide), false);
         assert_eq!(shown(&flat), [Shown::Top, Shown::Top]);
+
+        // top and bottom, the left eye's half over the right's
+        let stacked = place(400, 960, ScreenLayout::Stacked, ScreenOrientation::North, TOP_WIDTH, false, on(StereoMode::TopAndBottom), true);
+        assert_eq!(shown(&stacked), [Shown::Top, Shown::Bottom, Shown::Right, Shown::Bottom]);
+        assert_eq!(at(&stacked, 0), (0.0, 0.0, 400.0, 240.0));
+        assert_eq!(at(&stacked, 2), (0.0, 480.0, 400.0, 240.0));
+        assert_eq!(at(&stacked, 3), (40.0, 720.0, 320.0, 240.0));
+
+        // squeezed to half height in each half
+        let squeezed = place(400, 480, ScreenLayout::Stacked, ScreenOrientation::North, TOP_WIDTH, false, on(StereoMode::HalfTopAndBottom), true);
+        assert_eq!(shown(&squeezed), [Shown::Top, Shown::Bottom, Shown::Right, Shown::Bottom]);
+        assert_eq!(at(&squeezed, 0), (0.0, 0.0, 400.0, 120.0));
+        assert_eq!(at(&squeezed, 2), (0.0, 240.0, 400.0, 120.0));
+        let flat = place(400, 480, ScreenLayout::TopOnly, ScreenOrientation::North, TOP_WIDTH, false, on(StereoMode::TopAndBottom), false);
+        assert_eq!(shown(&flat), [Shown::Top, Shown::Top]);
+    }
+
+    /// the pointer over either eye's half is over the same place of its picture
+    #[test]
+    fn the_pointer_falls_in_its_eyes_layout() {
+        assert_eq!(eye_point(StereoMode::Off, 800, 480, 500.0, 300.0), (800, 480, 500.0, 300.0));
+        assert_eq!(eye_point(StereoMode::Anaglyph, 800, 480, 500.0, 300.0), (800, 480, 500.0, 300.0));
+        assert_eq!(eye_point(StereoMode::SideBySide, 800, 480, 500.0, 300.0), (400, 480, 100.0, 300.0));
+        assert_eq!(eye_point(StereoMode::HalfSideBySide, 800, 480, 500.0, 300.0), (800, 480, 200.0, 300.0));
+        assert_eq!(eye_point(StereoMode::TopAndBottom, 800, 480, 500.0, 300.0), (800, 240, 500.0, 60.0));
+        assert_eq!(eye_point(StereoMode::HalfTopAndBottom, 800, 480, 500.0, 300.0), (800, 480, 500.0, 120.0));
     }
 
     #[test]

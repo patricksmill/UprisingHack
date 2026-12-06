@@ -20,6 +20,7 @@
 //!   shotbetween <name>            the picture in between High Refresh Mode shows, as shotscaled;
 //!                                 needs KIUTRACE_DIRECT=1, KIUTRACE_SCALE and interpolation 1
 //!   stereo <0..1>                 set the console's 3D slider (0 is off)
+//!   fb                            print the top framebuffer's format, eye addresses and draws_in_3d
 //!   prompts keyboard|controller|console   show sample bindings in the button symbols and
 //!                                 Dynamic Input Textures (needs KIUTRACE_SCALE for the textures)
 //!   save <file> / load <file>     a Zakuro saved state
@@ -274,6 +275,17 @@ fn main() {
                     let (image, width, height) = system.read_screen_scaled(screen);
                     write_ppm(&path, width, height, &image);
                 }
+                if let Some((image, width, height)) = system.read_right_eye_scaled() {
+                    write_ppm(&out.join(format!("{}_right.ppm", words[1])), width, height, &image);
+                }
+            }
+            "stereo" => system.set_slider_3d(float(1)),
+            "fb" => {
+                let top = system.gpu.framebuffers[0];
+                println!(
+                    "  top format {:#06X} left {:#010X} right {:#010X} draws_in_3d {} slider {}",
+                    top.format, top.address_left(), top.address_right(), system.draws_in_3d(), system.config.slider_3d
+                );
             }
             "shotbetween" => {
                 for (screen, suffix) in [(Screen::Top, "top"), (Screen::Bottom, "bottom")] {

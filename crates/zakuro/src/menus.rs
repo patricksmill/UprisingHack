@@ -21,7 +21,7 @@ use zakuro_core::services::keyboard::Request;
 use crate::library::{Game, Library, ICON_SIZE};
 use crate::recompile::{Job, Stage, Wanted};
 use crate::settings::{
-    game_key, CameraSource, Filter, FrameRate, GameSettings, Language, MicrophoneSource, Orientation, Presentation, Renderer, Screens, Settings, TopShape,
+    game_key, CameraSource, Filter, FrameRate, GameSettings, Language, MicrophoneSource, Orientation, Presentation, Renderer, Screens, Settings, Stereo3d, TopShape,
 };
 
 /// a game's Mods as its Mod List shows them
@@ -2266,6 +2266,12 @@ fn display_tab(ui: &mut egui::Ui, settings: &mut Settings, frame_rate_display_hz
     filter(ui, &mut settings.filter);
     integer_scale(ui, &mut settings.integer_scale);
     top_shape(ui, &mut settings.top_shape);
+    heading(ui, "3D");
+    stereo_3d(ui, &mut settings.stereo);
+    ui.add_enabled_ui(settings.stereo != Stereo3d::Off, |ui| {
+        depth_3d(ui, &mut settings.depth_3d);
+        ui.checkbox(&mut settings.swap_eyes, "Swap eyes").on_hover_text("Each eye gets the other's picture, for cross-eyed viewing, glasses worn backwards or a display that counts its halves or rows the other way.");
+    });
     ui.label(RichText::new("F9 switches layouts while playing, F10 between the top and the bottom screen alone. The presenter changes the next time UprisingHack starts.").color(look::SOFT));
 }
 
@@ -2426,6 +2432,8 @@ impl Menus {
                 own(ui, &mut game.filter, &general.filter, filter);
                 own(ui, &mut game.integer_scale, &general.integer_scale, integer_scale);
                 own(ui, &mut game.top_shape, &general.top_shape, top_shape);
+                own(ui, &mut game.stereo, &general.stereo, stereo_3d);
+                own(ui, &mut game.depth_3d, &general.depth_3d, depth_3d);
                 ui.separator();
                 ui.heading("Emulation");
                 own(ui, &mut game.language, &general.language, |ui, value| language(ui, value, Some(program_id)));
@@ -2653,6 +2661,24 @@ fn top_shape(ui: &mut egui::Ui, value: &mut TopShape) {
         .on_hover_text("Shows the top screen wider than the console's. Games still draw it at the console's shape, so only turn this on with a widescreen code for the game, which draws a wider scene to match. Kid Icarus: Uprising draws a wider view by itself. Fit the window makes the top screen as wide as the window leaves it beside or over the bottom screen, up to 32:9.");
 }
 
+/// Stereo 3D's output (ADR 0020)
+fn stereo_3d(ui: &mut egui::Ui, value: &mut Stereo3d) {
+    egui::ComboBox::from_label("Stereo 3D")
+        .selected_text(value.name())
+        .show_ui(ui, |ui| {
+            for mode in Stereo3d::ALL {
+                ui.selectable_value(value, mode, mode.name());
+            }
+        })
+        .response
+        .on_hover_text("Shows the top screen in 3D, a picture for each eye, as the console's 3D screen does. Side by side and top and bottom are for 3D TVs and for VR headsets through an app that shows a 3D desktop or window. Only while it is on does the game draw the top screen twice. Menus stay flat for now.");
+}
+
+/// how deep the 3D is, the console's 3D slider
+fn depth_3d(ui: &mut egui::Ui, value: &mut u32) {
+    ui.add(egui::Slider::new(value, 0..=100).text("Depth"))
+        .on_hover_text("How far apart the eyes' pictures are, the console's 3D slider. 0 is flat.");
+}
 
 /// the console's language, offering only the languages the Kid Icarus dump
 /// of program_id has text for; one it lacks shows the language it plays in

@@ -384,9 +384,33 @@ pub enum Stereo3d {
     SideBySide,
     HalfSideBySide,
     Interlaced,
+    TopAndBottom,
+    HalfTopAndBottom,
 }
 
 impl Stereo3d {
+    pub const ALL: [Stereo3d; 7] = [
+        Stereo3d::Off,
+        Stereo3d::Anaglyph,
+        Stereo3d::SideBySide,
+        Stereo3d::HalfSideBySide,
+        Stereo3d::TopAndBottom,
+        Stereo3d::HalfTopAndBottom,
+        Stereo3d::Interlaced,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Stereo3d::Off => "Off",
+            Stereo3d::Anaglyph => "Red and cyan glasses",
+            Stereo3d::SideBySide => "Side by side",
+            Stereo3d::HalfSideBySide => "Side by side, half width",
+            Stereo3d::TopAndBottom => "Top and bottom",
+            Stereo3d::HalfTopAndBottom => "Top and bottom, half height",
+            Stereo3d::Interlaced => "Alternate rows",
+        }
+    }
+
     pub fn mode(self) -> zakuro_gpu::StereoMode {
         match self {
             Stereo3d::Off => zakuro_gpu::StereoMode::Off,
@@ -394,6 +418,8 @@ impl Stereo3d {
             Stereo3d::SideBySide => zakuro_gpu::StereoMode::SideBySide,
             Stereo3d::HalfSideBySide => zakuro_gpu::StereoMode::HalfSideBySide,
             Stereo3d::Interlaced => zakuro_gpu::StereoMode::Interlaced,
+            Stereo3d::TopAndBottom => zakuro_gpu::StereoMode::TopAndBottom,
+            Stereo3d::HalfTopAndBottom => zakuro_gpu::StereoMode::HalfTopAndBottom,
         }
     }
 }
@@ -813,15 +839,14 @@ pub struct Settings {
     /// how wide the top screen shows
     #[serde(deserialize_with = "or_default")]
     pub top_shape: TopShape,
-    /// how the 3D shows. hidden and always off: Kid Icarus's right eye is
-    /// no longer drawn, so a saved value is neither read nor written.
-    #[serde(skip)]
+    /// how the 3D shows, Stereo 3D (ADR 0020). off, Kid Icarus builds only
+    /// the left eye (Single View).
+    #[serde(deserialize_with = "or_default")]
     pub stereo: Stereo3d,
-    /// how deep games draw the 3D, the console's slider, 0 to 100.
-    #[serde(skip)]
+    /// how deep games draw the 3D, the console's slider, 0 to 100. 0 draws
+    /// flat, as off does.
     pub depth_3d: u32,
     /// each eye gets the other's picture.
-    #[serde(skip)]
     pub swap_eyes: bool,
     /// 0 to 1
     pub volume: f32,
@@ -1307,15 +1332,20 @@ mod tests {
         assert!(!text.contains("high_refresh_mode") && !text.contains("frame_interpolation"), "{text}");
     }
 
-    /// the 3D stays off whatever a settings file says, so the console's
-    /// slider stays down, and it is not written.
+    /// Stereo 3D is saved and read back, and the slider follows it: down
+    /// while it is off, at the Depth while it is on.
     #[test]
-    fn saved_3d_stays_off() {
-        let settings: Settings = toml::from_str("stereo = \"anaglyph\"\ndepth_3d = 80\nswap_eyes = true\n").unwrap();
-        assert_eq!(settings.stereo, Stereo3d::Off);
-        assert_eq!(settings.slider_3d(), 0.0);
-        let text = toml::to_string_pretty(&Settings::default()).unwrap();
-        assert!(!text.contains("stereo") && !text.contains("depth_3d") && !text.contains("swap_eyes"), "{text}");
+    fn saved_3d_is_read_back() {
+        let settings: Settings = toml::from_str("stereo = \"top_and_bottom\"\ndepth_3d = 80\nswap_eyes = true\n").unwrap();
+        assert_eq!(settings.stereo, Stereo3d::TopAndBottom);
+        assert_eq!(settings.slider_3d(), 0.8);
+        assert!(settings.swap_eyes);
+        let text = toml::to_string_pretty(&settings).unwrap();
+        let again: Settings = toml::from_str(&text).unwrap();
+        assert_eq!((again.stereo, again.depth_3d, again.swap_eyes), (Stereo3d::TopAndBottom, 80, true));
+        assert_eq!(Settings::default().slider_3d(), 0.0, "off by default");
+        let unknown: Settings = toml::from_str("stereo = \"hologram\"\n").unwrap();
+        assert_eq!(unknown.stereo, Stereo3d::Off);
     }
 
     /// the cap offers only rates at or above 60, and at 240 Hz it brings

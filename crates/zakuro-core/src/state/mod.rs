@@ -206,6 +206,10 @@ impl System {
         for (memory, store) in memories.iter().zip([&mut phys.fcram, &mut phys.vram, &mut phys.dsp_ram, &mut phys.axi_wram]) {
             store.copy_from_slice(memory);
         }
+        // the shared page is in AXI WRAM, so the state put back the 3D
+        // slider it was saved with; the console's stays where the player
+        // has it, or Stereo 3D turned on before the load shows flat
+        crate::memory::config::set_slider_3d(self.memory.phys.shared_page_mut(), self.config.slider_3d);
         self.memory.load_map(saved.map)?;
         let overclock = self.cpu.overclock;
         self.cpu = saved.cpu;
@@ -417,6 +421,26 @@ mod tests {
     }
 
     /// a state of another game, or not a state at all, gets turned down and nothing changes
+    /// the 3D slider stays where the player has it, not where it was when
+    /// the state was saved: the shared page the game reads it from is in
+    /// the memory a state puts back
+    #[test]
+    fn a_state_keeps_the_players_3d_slider() {
+        let (mut system, _) = system_with_thread();
+        let slider = |system: &mut crate::System| {
+            let page = system.memory.phys.shared_page_mut();
+            f32::from_le_bytes(page[0x80..0x84].try_into().unwrap())
+        };
+        let flat = system.save_state().unwrap();
+        system.set_slider_3d(0.5);
+        system.load_state(&flat).unwrap();
+        assert_eq!(slider(&mut system), 0.5, "Stereo 3D turned on before the load");
+        let deep = system.save_state().unwrap();
+        system.set_slider_3d(0.0);
+        system.load_state(&deep).unwrap();
+        assert_eq!(slider(&mut system), 0.0, "and off");
+    }
+
     #[test]
     fn a_state_of_another_game_is_turned_down() {
         let (mut system, _) = system_with_thread();
