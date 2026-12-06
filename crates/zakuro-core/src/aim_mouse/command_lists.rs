@@ -26,9 +26,11 @@ const LIST_BUFFER: u32 = 4;
 const LIST_SIZE: u32 = 8;
 /// the size the game gives each list.
 const NATIVE_SIZE: u32 = 0x4_B000;
-/// the size the lists get: room for every layer of the busiest Screen and
-/// more, two of them in the 32 MiB SYSTEM region the game never uses.
-const ROOMY_SIZE: u32 = 0x10_0000;
+/// the size the lists get: room for every layer of the busiest Screen,
+/// twice over for Stereo 3D's two eyes (ADR 0020), two of them in the
+/// 32 MiB SYSTEM region the game never uses. a save state keeps the size
+/// its lists were given.
+const ROOMY_SIZE: u32 = 0x20_0000;
 
 fn read_word(system: &mut System, at: u32) -> u32 {
     let mut word = [0; 4];

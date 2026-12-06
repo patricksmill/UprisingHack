@@ -1226,8 +1226,8 @@ impl System {
         }
 
         self.renderer.end_frame();
-        // Kid Icarus draws its right eye even with the 3D off, never shown
-        self.gpu.set_unseen_target(self.aim_mouse.as_ref().map(|_| aim_mouse::RIGHT_EYE));
+        // Kid Icarus draws its right eye even with the 3D off, never shown: a safety net for any Right Eye Pass Single View doesn't skip
+        self.gpu.set_unseen_target(aim_mouse::single_view::active(self).then_some(aim_mouse::RIGHT_EYE));
 
         // grab any buffer swap the game queued straight in GSP shared memory b4 the LCDs latch whatever's configured
         services::gsp::refresh(self);
@@ -1514,10 +1514,12 @@ impl System {
 
     /// does the title draw the top screen in 3D, a picture per eye
     /// its format asks for the screen's two buffers (the 2nd for the right eye),
-    /// the console's GSP only turns 3D on w/ bit 5 set and bit 6 clear
+    /// the console's GSP only turns 3D on w/ bit 5 set and bit 6 clear.
+    /// not while Kid Icarus builds only the left eye (Single View), whose
+    /// right buffer then holds nothing to show
     pub fn draws_in_3d(&self) -> bool {
         let config = self.gpu.framebuffers[0];
-        config.format & 0x60 == 0x20 && config.address_right() != 0
+        config.format & 0x60 == 0x20 && config.address_right() != 0 && !aim_mouse::single_view::active(self)
     }
 
     /// moves the 3D slider, titles read it every frame to decide if and how deep to draw 3D, 0 down and 1 all the way up

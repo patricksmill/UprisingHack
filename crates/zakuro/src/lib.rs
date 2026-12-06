@@ -2367,7 +2367,9 @@ impl App {
         }
         let Some(window) = &self.window else { return };
         let size = window.inner_size();
-        let (top, bottom) = layout(size.width, size.height, self.layout.screens(), self.orientation.screen_orientation(), self.top_width(), self.active.integer_scale);
+        // in side by side or top and bottom, the pointer over either eye's half
+        let (width, height, cursor) = self.eye_cursor(size);
+        let (top, bottom) = layout(width, height, self.layout.screens(), self.orientation.screen_orientation(), self.top_width(), self.active.integer_scale);
         if top.is_none() {
             if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
                 mouse.clear_menus_top_pointer();
@@ -2375,8 +2377,8 @@ impl App {
         }
         let orbit = self.settings.pc.aim.idol_view_sensitivity;
         let top_pointer = top.and_then(|top| {
-            let x = (self.cursor.0 - top.x) / top.width * 400.0;
-            let y = (self.cursor.1 - top.y) / top.height * 240.0;
+            let x = (cursor.0 - top.x) / top.width * 400.0;
+            let y = (cursor.1 - top.y) / top.height * 240.0;
             let game = self.game.as_mut()?;
             let frames = game.system.frames;
             let mouse = game.system.aim_mouse.as_mut()?;
@@ -2393,8 +2395,8 @@ impl App {
         let pointer = top_pointer.or_else(|| {
             if top_dragging { return None; }
             let bottom = bottom?;
-            let x = (self.cursor.0 - bottom.x) / bottom.width * 320.0;
-            let y = (self.cursor.1 - bottom.y) / bottom.height * 240.0;
+            let x = (cursor.0 - bottom.x) / bottom.width * 320.0;
+            let y = (cursor.1 - bottom.y) / bottom.height * 240.0;
             ((0.0..320.0).contains(&x) && (0.0..240.0).contains(&y)).then_some((x, y))
         });
         let pointer = pointer.filter(|_| !self.pointer_taken(false));
@@ -2411,6 +2413,14 @@ impl App {
         self.keyboard.touch(touch.map(|(x, y)| (x.clamp(0.0, 319.0) as u16, y.clamp(0.0, 239.0) as u16)));
     }
 
+    /// the window size each eye's screens are laid out in, and the cursor
+    /// in that layout: side by side and top and bottom lay each eye out in
+    /// its half, so either half takes the pointer.
+    fn eye_cursor(&self, size: winit::dpi::PhysicalSize<u32>) -> (u32, u32, (f32, f32)) {
+        let (width, height, x, y) = zakuro_gpu::eye_point(self.active.stereo.mode(), size.width, size.height, self.cursor.0, self.cursor.1);
+        (width, height, (x, y))
+    }
+
     /// tilts the console while the right button is held, toward where the
     /// pointer went and by how far, as Citra's motion emulation does,
     /// which titles were tried with. letting go stands it upright again.
@@ -2419,9 +2429,10 @@ impl App {
     fn idol_pan(&mut self, pressed: bool) -> bool {
         let Some(window) = &self.window else { return false };
         let size = window.inner_size();
-        let (Some(top), _) = layout(size.width, size.height, self.layout.screens(), self.orientation.screen_orientation(), self.top_width(), self.active.integer_scale) else { return false };
-        let x = (self.cursor.0 - top.x) / top.width * 400.0;
-        let y = (self.cursor.1 - top.y) / top.height * 240.0;
+        let (width, height, cursor) = self.eye_cursor(size);
+        let (Some(top), _) = layout(width, height, self.layout.screens(), self.orientation.screen_orientation(), self.top_width(), self.active.integer_scale) else { return false };
+        let x = (cursor.0 - top.x) / top.width * 400.0;
+        let y = (cursor.1 - top.y) / top.height * 240.0;
         let Some(game) = self.game.as_mut() else { return false };
         let frames = game.system.frames;
         game.system.aim_mouse.as_mut().is_some_and(|mouse| mouse.idol_view_pan(frames, x, y, pressed))
