@@ -1,7 +1,7 @@
 
 <div align="center">
 
-# Kid Icarus: Uprising — PC
+<img src="docs/images/logo.png" alt="UprisingHack" width="600"> 
 
 A PC port of Kid Icarus: Uprising with mouse aim and a single-screen layout. Work in progress.
 
