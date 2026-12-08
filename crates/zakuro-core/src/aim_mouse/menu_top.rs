@@ -1338,7 +1338,7 @@ const BOARD_TEXT: &[&str] = &[
 const CHAPTER_LAYERS: [(&str, bool, [f32; 4]); 8] = [
     ("Title", true, [110.0, 18.0, 233.15, 50.0]),
     ("Picture", true, [54.0, 68.0, 304.0, 98.0]),
-    ("Stats", true, [36.0, 168.0, 276.0, 64.0]),
+    ("Stats", true, [32.0, 168.0, 284.0, 64.0]),
     ("Back", false, [0.0, 190.0, 64.0, 50.0]),
     ("Hint strip", false, [200.0, 186.0, 90.0, 26.0]),
     ("Band", true, [40.0, 27.0, 320.0, 41.0]),
@@ -1361,11 +1361,19 @@ fn chapter_scenery(index: usize) -> bool {
 const CHAPTER_BAND_TO: [f32; 2] = [18.0, 50.0];
 /// The picture's art inside its source rectangle: left, top, width, height.
 const CHAPTER_ART: [f32; 4] = [58.0, 71.0, 298.0, 93.0];
-/// The records' lines run from here, a cleared chapter's third included, to
-/// the right edge of the Stats rectangle; their middle is level with the
-/// art's.
-const CHAPTER_RECORDS_LEFT: f32 = 42.0;
+/// The records' words, a cleared chapter's third line included, on the
+/// 3DS: left, top, right, bottom (measured from a clean 5:3 render). Their
+/// middle across the picture's is CHAPTER_RECORDS_MIDDLE.
+const CHAPTER_RECORDS_TEXT: [f32; 4] = [36.0, 174.0, 309.0, 227.0];
+const CHAPTER_RECORDS_LEFT: f32 = CHAPTER_RECORDS_TEXT[0];
 const CHAPTER_RECORDS_MIDDLE: f32 = 192.0;
+/// The records' size beside the picture's, so the longest line keeps
+/// clear of the card's edge.
+const CHAPTER_RECORDS_SCALE: f32 = 0.85;
+/// The flat grey of the Board's texture inside its source rectangle (left,
+/// top, right, bottom on the 3DS): the rest is its torn, shaded edge and
+/// the paper. The words must stay on this part.
+const CHAPTER_BOARD_GREY: [f32; 4] = [65.0, 84.0, 340.0, 172.0];
 /// Room around the picture and records, and between them.
 const CHAPTER_CONTENT_MARGIN: f32 = 10.0;
 const CHAPTER_GAP: f32 = 12.0;
@@ -1414,14 +1422,16 @@ fn chapter_top(width: f32) -> [(usize, Placement); 3] {
     let (picture, stats, board) = (at(CHAPTER_PICTURE), at(CHAPTER_STATS), at(CHAPTER_BOARD));
     let list_top = CHAPTER_ROW_BOTTOM - CHAPTER_ROW_SOURCE[1] * CHAPTER_ROW_SCALE;
     let band_bottom = CHAPTER_BAND_TO[0] + CHAPTER_BAND_TO[1];
-    let records = stats[0] + stats[2] - CHAPTER_RECORDS_LEFT;
+    let records = (stats[0] + stats[2] - CHAPTER_RECORDS_LEFT) * CHAPTER_RECORDS_SCALE;
     let content_width = CHAPTER_ART[2] + records;
     let art_middle = CHAPTER_ART[1] + CHAPTER_ART[3] * 0.5;
     let half_height = (art_middle - picture[1]).max(picture[1] + picture[3] - art_middle)
-        .max(CHAPTER_RECORDS_MIDDLE - stats[1]).max(stats[1] + stats[3] - CHAPTER_RECORDS_MIDDLE);
+        .max((CHAPTER_RECORDS_MIDDLE - stats[1]) * CHAPTER_RECORDS_SCALE)
+        .max((stats[1] + stats[3] - CHAPTER_RECORDS_MIDDLE) * CHAPTER_RECORDS_SCALE);
     let across = (width - 2.0 * CHAPTER_CONTENT_MARGIN - CHAPTER_GAP) / content_width;
     let down = (list_top - band_bottom - CHAPTER_CONTENT_MARGIN) / (2.0 * half_height);
     let scale = across.min(down).min(1.0);
+    let records_scale = scale * CHAPTER_RECORDS_SCALE;
     let left = (width - content_width * scale - CHAPTER_GAP) * 0.5;
     let right = width - left;
     let middle = (band_bottom + list_top) * 0.5;
@@ -1431,24 +1441,42 @@ fn chapter_top(width: f32) -> [(usize, Placement); 3] {
         picture[2] * scale, picture[3] * scale,
     ];
     let stats_to = [
-        right - stats[2] * scale,
-        middle + (stats[1] - CHAPTER_RECORDS_MIDDLE) * scale,
-        stats[2] * scale, stats[3] * scale,
+        right - stats[2] * records_scale,
+        middle + (stats[1] - CHAPTER_RECORDS_MIDDLE) * records_scale,
+        stats[2] * records_scale, stats[3] * records_scale,
     ];
-    // The 3DS board is painted in the paper stretched behind everything,
-    // so the centred card also covers the board's stretched place, under
-    // the List where it reaches it.
-    let stats_bottom = stats_to[1] + stats_to[3];
-    let card_top = (picture_to[1].min(stats_to[1]).min(board[1]) - CHAPTER_CARD_MARGIN).max(band_bottom);
-    let card_bottom = (picture_to[1] + picture_to[3]).max(stats_bottom).max(board[1] + board[3]) + CHAPTER_CARD_MARGIN;
-    let native_left = board[0] * width / 400.0;
-    let native_right = (board[0] + board[2]) * width / 400.0;
-    let card_left = (picture_to[0].min(native_left).min(width - native_right) - CHAPTER_CARD_MARGIN).max(0.0);
-    let board_to = [card_left, card_top, width - 2.0 * card_left, card_bottom - card_top];
+    // The card's flat grey covers the picture and the records' words, and
+    // the board painted in the paper stretched behind everything (under
+    // the List where it reaches it), centred across. Its box is that grey
+    // widened by the texture's torn edges.
+    let native = [CHAPTER_BOARD_GREY[0] * width / 400.0, CHAPTER_BOARD_GREY[1], CHAPTER_BOARD_GREY[2] * width / 400.0, CHAPTER_BOARD_GREY[3]];
+    let text_top = stats_to[1] + (CHAPTER_RECORDS_TEXT[1] - stats[1]) * records_scale;
+    let text_bottom = stats_to[1] + (CHAPTER_RECORDS_TEXT[3] - stats[1]) * records_scale;
+    let grey_left = (picture_to[0] - CHAPTER_CARD_MARGIN).min(native[0]).min(width - native[2]).max(0.0);
+    let grey_top = (picture_to[1].min(text_top) - CHAPTER_CARD_MARGIN).min(native[1]).max(band_bottom);
+    let grey_bottom = ((picture_to[1] + picture_to[3]).max(text_bottom) + CHAPTER_CARD_MARGIN).max(native[3]);
+    let grey = [grey_left, grey_top, width - 2.0 * grey_left, grey_bottom - grey_top];
+    let share = [
+        (CHAPTER_BOARD_GREY[0] - board[0]) / board[2], (CHAPTER_BOARD_GREY[1] - board[1]) / board[3],
+        (CHAPTER_BOARD_GREY[2] - CHAPTER_BOARD_GREY[0]) / board[2], (CHAPTER_BOARD_GREY[3] - CHAPTER_BOARD_GREY[1]) / board[3],
+    ];
+    let (card_width, card_height) = (grey[2] / share[2], grey[3] / share[3]);
+    let card = [grey[0] - share[0] * card_width, grey[1] - share[1] * card_height, card_width, card_height];
+    // Past the window there is only the torn edge: cut the source with
+    // the box, so what is shown keeps its place.
+    let (mut from, mut to) = (board, card);
+    for (axis, end) in [(0, width), (1, 240.0)] {
+        let per = from[axis + 2] / to[axis + 2];
+        let (start, stop) = (to[axis].max(0.0), (to[axis] + to[axis + 2]).min(end));
+        from[axis] += (start - to[axis]) * per;
+        from[axis + 2] = (stop - start) * per;
+        to[axis] = start;
+        to[axis + 2] = stop - start;
+    }
     [
         (CHAPTER_PICTURE, Placement { from: picture, to: picture_to }),
         (CHAPTER_STATS, Placement { from: stats, to: stats_to }),
-        (CHAPTER_BOARD, Placement { from: board, to: board_to }),
+        (CHAPTER_BOARD, Placement { from, to }),
     ]
 }
 
@@ -4978,7 +5006,7 @@ mod tests {
     #[test]
     fn chapter_top_centers_the_title_and_content() {
         // 4:3, 5:3, 16:9, 21:9 and a 3:1 window like a single-screen widescreen one
-        for width in [320.0, 400.0, 426.6667, 560.0, 700.0] {
+        for width in [320.0, 400.0, 426.6667, 480.0, 560.0, 700.0, 853.3333] {
             let places = chapter_top(width);
             // the band and the words by their rules
             let ruled = chapter_band_and_words();
@@ -5000,10 +5028,11 @@ mod tests {
             let art_right = art_left + CHAPTER_ART[2] * scale;
             let art_middle = picture.to[1] + (CHAPTER_ART[1] + CHAPTER_ART[3] * 0.5 - picture.from[1]) * scale;
             let stats = place(CHAPTER_STATS);
-            let records_left = stats.to[0] + (CHAPTER_RECORDS_LEFT - stats.from[0]) * scale;
+            let records_scale = stats.to[2] / stats.from[2];
+            let records_left = stats.to[0] + (CHAPTER_RECORDS_LEFT - stats.from[0]) * records_scale;
             let records_right = stats.to[0] + stats.to[2];
-            let records_middle = stats.to[1] + (CHAPTER_RECORDS_MIDDLE - stats.from[1]) * scale;
-            assert!(scale > 0.0 && scale <= 1.0 && near(scale, stats.to[2] / stats.from[2]));
+            let records_middle = stats.to[1] + (CHAPTER_RECORDS_MIDDLE - stats.from[1]) * records_scale;
+            assert!(scale > 0.0 && scale <= 1.0 && near(records_scale, scale * CHAPTER_RECORDS_SCALE), "{width}: the records are smaller than the picture");
             assert!(near(art_left, width - records_right), "{width}: content has equal side margins");
             assert!(near(records_left - art_right, CHAPTER_GAP), "{width}: the records stay clear of the picture");
             assert!(near(art_middle, records_middle) && near(art_middle, (band_bottom + list_top) * 0.5),
@@ -5024,14 +5053,26 @@ mod tests {
             }
             assert!(label.to[0] >= 0.0 && near(label.to[0], width - name.to[0] - name.to[2]), "{width}: the line is centred");
             assert!(label.to[1] >= band.to[1] && label.to[1] + label.to[3] <= band_bottom, "{width}: the line is inside the band");
-            // the card: centred, over the picture, the records and its 3DS place
+            // every glyph of the records is inside the Stats cut, the window
+            // and the card's flat grey, so none is cut off or on its torn edge
+            let text = CHAPTER_RECORDS_TEXT;
+            assert!(stats.from[0] < text[0] && stats.from[1] < text[1] && stats.from[0] + stats.from[2] > text[2] && stats.from[1] + stats.from[3] > text[3],
+                "the Stats cut holds every glyph of the records");
+            let words = [stats.to[0] + (text[0] - stats.from[0]) * records_scale, stats.to[1] + (text[1] - stats.from[1]) * records_scale,
+                stats.to[0] + (text[2] - stats.from[0]) * records_scale, stats.to[1] + (text[3] - stats.from[1]) * records_scale];
             let board = place(CHAPTER_BOARD);
-            let card = [board.to[0], board.to[1], board.to[0] + board.to[2], board.to[1] + board.to[3]];
-            assert!(card[0] < picture.to[0] && card[2] > records_right && near(card[0], width - card[2]));
-            assert!(card[1] >= band_bottom && card[1] < picture.to[1] && card[1] < stats.to[1]);
-            assert!(card[3] > (picture.to[1] + picture.to[3]).max(stats.to[1] + stats.to[3]));
-            assert!(card[0] <= board.from[0] * width / 400.0 && card[2] >= (board.from[0] + board.from[2]) * width / 400.0);
-            assert!(card[1] <= board.from[1] && card[3] >= board.from[1] + board.from[3]);
+            let at_board = |x: f32, y: f32| [board.to[0] + (x - board.from[0]) * board.to[2] / board.from[2], board.to[1] + (y - board.from[1]) * board.to[3] / board.from[3]];
+            let (grey_from, grey_to) = (at_board(CHAPTER_BOARD_GREY[0], CHAPTER_BOARD_GREY[1]), at_board(CHAPTER_BOARD_GREY[2], CHAPTER_BOARD_GREY[3]));
+            let grey = [grey_from[0], grey_from[1], grey_to[0], grey_to[1]];
+            assert!(words[0] >= grey[0] && words[1] >= grey[1] && words[2] <= grey[2] && words[3] <= grey[3],
+                "{width}: the records {words:?} are on the card's grey {grey:?}");
+            assert!(words[2] + CHAPTER_CARD_MARGIN <= grey[2] + 0.01, "{width}: room after the longest line");
+            assert!(grey[0] >= 0.0 && grey[2] <= width && near(grey[0], width - grey[2]), "{width}: the card's grey is centred in the window");
+            assert!(grey[0] < picture.to[0] && grey[1] >= band_bottom && grey[1] < picture.to[1] && grey[3] > picture.to[1] + picture.to[3],
+                "{width}: the grey is behind the picture");
+            // and over the board painted in the stretched paper
+            assert!(grey[0] <= CHAPTER_BOARD_GREY[0] * width / 400.0 + 0.01 && grey[2] >= CHAPTER_BOARD_GREY[2] * width / 400.0 - 0.01);
+            assert!(grey[1] <= CHAPTER_BOARD_GREY[1] + 0.01 && grey[3] >= CHAPTER_BOARD_GREY[3] - 0.01);
         }
     }
 

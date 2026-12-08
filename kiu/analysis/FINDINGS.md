@@ -3132,6 +3132,19 @@ x 4, and the records' box ends at the List's right edge. The records' words
 end where the score ends, left of that edge, since their values are
 left-aligned in the game.
 
+## Chapter Select's records off the card (8 December)
+
+Centred, the records ran past the grey card's flat part: "(Challenging)"
+sat on the Board texture's torn, shaded right edge, and at 21:9 its
+parentheses were clipped. Measured from a clean 5:3 render (Chapter 3,
+cleared): the records' words span x 36–309, y 174–227 on the 3DS, so the
+old Stats cut (x 36–312) started on the "H" of "Highest"; it is now x
+32–316. The Board's source [52, 70, 320, 112] is flat grey only over
+x 65–340, y 84–172 (`CHAPTER_BOARD_GREY`), measured by moving the Board
+to 1:1 with the other top layers hidden. `chapter_top` now sizes the card
+from that grey, and the records take 0.85 of the picture's scale.
+Headless shots at 5:3 and 21:9 show every line on the grey.
+
 ## Armory across the window (1 December)
 
 Issue #55, on the headless saves `armory-weapons.state` (Categories),
