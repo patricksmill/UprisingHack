@@ -1325,9 +1325,8 @@ const BOARD_TEXT: &[&str] = &[
 /// cut from the top screen (else the bottom), and the source rectangle.
 /// The scenery behind them is the backdrop pass. Each part replays its whole screen, so the rectangle is
 /// what keeps it from showing the others. The Title is the chapter's name
-/// and the Label its "Chapter N" with a cleared chapter's laurels, each the
-/// band's height and centred on its words' 3DS anchor, so that they can be
-/// stacked; the
+/// and the Label its "Chapter N" with a cleared chapter's laurels. They
+/// share one transform to keep the native title on one line. The
 /// Picture holds the art with its torn edges and shadow; the Stats hold the
 /// records' column, from the widest label ("Highest Intensity Cleared:") to
 /// the end of a cleared chapter's "(Challenging)"; Back reaches the
@@ -1367,15 +1366,9 @@ const CHAPTER_ART: [f32; 4] = [58.0, 71.0, 298.0, 93.0];
 /// art's.
 const CHAPTER_RECORDS_LEFT: f32 = 42.0;
 const CHAPTER_RECORDS_MIDDLE: f32 = 192.0;
-/// Room between the art and the records, and above the List.
-const CHAPTER_GAP: f32 = 8.0;
-/// The title words' centred anchors on the 3DS ("Chapter 1" at 0.65, the
-/// name at 0.9), and where they go: stacked in the band, both on the
-/// window's middle.
-const CHAPTER_LABEL_ANCHOR: [f32; 2] = [61.607, 43.115];
-const CHAPTER_NAME_ANCHOR: [f32; 2] = [226.574, 44.076];
-const CHAPTER_LABEL_Y: f32 = 31.0;
-const CHAPTER_NAME_Y: f32 = 55.0;
+/// Room around the picture and records, and between them.
+const CHAPTER_CONTENT_MARGIN: f32 = 10.0;
+const CHAPTER_GAP: f32 = 12.0;
 /// The title's words at most this size, so they stay in step with the
 /// picture and records shrunk beneath them.
 const CHAPTER_TITLE_SCALE: f32 = 0.8;
@@ -1384,59 +1377,74 @@ const CHAPTER_CARD_MARGIN: f32 = 4.0;
 
 /// The rules the port's layout gives Chapter Select's band and words (ADR
 /// 0019, step 5), by key: the band across the window, its top and height
-/// kept; the name and the "Chapter N" label shrunk with the window up to
-/// CHAPTER_TITLE_SCALE, centred on their words' anchors across, the label
-/// over the name, down at the share of the room that keeps each anchor at
-/// its height at 400 and lifts it as they shrink. `kiu/menu-layout.toml`
-/// holds them; `the_committed_layout_is_the_index_keyed_one_by_name`
-/// checks they are these.
+/// kept; the "Chapter N" label and the name on one line, as the 3DS draws
+/// them, sharing one transform that centres that line in the band, shrunk
+/// with the window up to CHAPTER_TITLE_SCALE. `kiu/menu-layout.toml` holds
+/// them; `the_committed_layout_is_the_index_keyed_one_by_name` checks they
+/// are these.
 pub fn chapter_band_and_words() -> [(&'static str, LayerRule); 3] {
-    let words = |from: [f32; 4], anchor: [f32; 2], y: f32| {
+    let at = |index: usize| CHAPTER_LAYERS[index].2;
+    let label = at(CHAPTER_LABEL);
+    let line = at(CHAPTER_TITLE)[0] + at(CHAPTER_TITLE)[2] - label[0];
+    // the band's middle as a share of the screen: Fit scales the offset
+    // and size alike, so the line's middle stays on the band's at any width
+    let share = (CHAPTER_BAND_TO[0] + CHAPTER_BAND_TO[1] * 0.5) / 240.0;
+    let words = |from: [f32; 4]| {
         let size = [from[2] * CHAPTER_TITLE_SCALE, from[3] * CHAPTER_TITLE_SCALE];
-        let share = y / 240.0;
-        let anchor_y = (anchor[1] - from[1]) * CHAPTER_TITLE_SCALE;
-        let offset = [CHAPTER_TITLE_SCALE * (from[0] - anchor[0]) + size[0] * 0.5, size[1] * share - anchor_y];
+        let offset = [
+            CHAPTER_TITLE_SCALE * (from[0] - label[0] + (from[2] - line) * 0.5),
+            CHAPTER_TITLE_SCALE * (from[1] - label[1] - label[3] * 0.5) + size[1] * share,
+        ];
         LayerRule::new(Role::Information, Anchor { h: Horizontal::Centre, v: Vertical::Share(share) }, offset, size, ScaleMode::Fit, true)
     };
-    let at = |index: usize| CHAPTER_LAYERS[index].2;
     [
-        ("title", words(at(CHAPTER_TITLE), CHAPTER_NAME_ANCHOR, CHAPTER_NAME_Y)),
+        ("title", words(at(CHAPTER_TITLE))),
         ("band", LayerRule::new(Role::Decoration, Anchor { h: Horizontal::Span, v: Vertical::Top }, [0.0, CHAPTER_BAND_TO[0]], [400.0, CHAPTER_BAND_TO[1]], ScaleMode::Fixed, true)),
-        ("label", words(at(CHAPTER_LABEL), CHAPTER_LABEL_ANCHOR, CHAPTER_LABEL_Y)),
+        ("label", words(label)),
     ]
 }
 
-/// Chapter Select's List Driver at `width`: the picture under the band from
-/// the List's left edge, and the records level with the picture's middle,
-/// ending at the List's right edge, sharing one scale, at most 1:1, that
-/// keeps them apart and the picture above the List; the grey card behind
-/// them. They follow how many Rows of the scrolling Row strip fit, which
-/// no rule can say. The band and the words have rules
+/// Chapter Select's Picture, Stats and Board at `width`: the picture and
+/// the records level with each other, sharing one scale, at most 1:1, and
+/// centred as a group across the window and between the band and the
+/// List; the grey card behind them. The band and the words have rules
 /// (`chapter_band_and_words`).
 fn chapter_top(width: f32) -> [(usize, Placement); 3] {
     let at = |index: usize| CHAPTER_LAYERS[index].2;
     let (picture, stats, board) = (at(CHAPTER_PICTURE), at(CHAPTER_STATS), at(CHAPTER_BOARD));
-    let size = CHAPTER_ROW_SOURCE.map(|value| value * CHAPTER_ROW_SCALE);
-    let fit = chapter_slots(width, 0, 0.0).1 as f32;
-    let (left, right) = (CHAPTER_ROW_GAP, fit * (size[0] + CHAPTER_ROW_GAP));
-    let list_top = CHAPTER_ROW_BOTTOM - size[1];
+    let list_top = CHAPTER_ROW_BOTTOM - CHAPTER_ROW_SOURCE[1] * CHAPTER_ROW_SCALE;
     let band_bottom = CHAPTER_BAND_TO[0] + CHAPTER_BAND_TO[1];
     let records = stats[0] + stats[2] - CHAPTER_RECORDS_LEFT;
-    let across = (right - left - CHAPTER_GAP) / (CHAPTER_ART[2] + records);
-    let down = (list_top - CHAPTER_GAP - band_bottom) / (picture[1] + picture[3] - CHAPTER_ART[1]);
+    let content_width = CHAPTER_ART[2] + records;
+    let art_middle = CHAPTER_ART[1] + CHAPTER_ART[3] * 0.5;
+    let half_height = (art_middle - picture[1]).max(picture[1] + picture[3] - art_middle)
+        .max(CHAPTER_RECORDS_MIDDLE - stats[1]).max(stats[1] + stats[3] - CHAPTER_RECORDS_MIDDLE);
+    let across = (width - 2.0 * CHAPTER_CONTENT_MARGIN - CHAPTER_GAP) / content_width;
+    let down = (list_top - band_bottom - CHAPTER_CONTENT_MARGIN) / (2.0 * half_height);
     let scale = across.min(down).min(1.0);
-    let picture_to = [left - (CHAPTER_ART[0] - picture[0]) * scale, band_bottom + (picture[1] - CHAPTER_ART[1]) * scale + 2.0, picture[2] * scale, picture[3] * scale];
-    let middle = picture_to[1] + (CHAPTER_ART[1] + CHAPTER_ART[3] * 0.5 - picture[1]) * scale;
-    let stats_to = [right - stats[2] * scale, middle - (CHAPTER_RECORDS_MIDDLE - stats[1]) * scale, stats[2] * scale, stats[3] * scale];
-    // The card runs from the window's left edge to just past the records,
-    // and from just above the picture to just below it and the records. The
-    // 3DS board is part of the paper stretched behind everything, so the
-    // card also covers that place, under the List where it reaches it.
+    let left = (width - content_width * scale - CHAPTER_GAP) * 0.5;
+    let right = width - left;
+    let middle = (band_bottom + list_top) * 0.5;
+    let picture_to = [
+        left + (picture[0] - CHAPTER_ART[0]) * scale,
+        middle + (picture[1] - art_middle) * scale,
+        picture[2] * scale, picture[3] * scale,
+    ];
+    let stats_to = [
+        right - stats[2] * scale,
+        middle + (stats[1] - CHAPTER_RECORDS_MIDDLE) * scale,
+        stats[2] * scale, stats[3] * scale,
+    ];
+    // The 3DS board is painted in the paper stretched behind everything,
+    // so the centred card also covers the board's stretched place, under
+    // the List where it reaches it.
     let stats_bottom = stats_to[1] + stats_to[3];
-    let card_top = picture_to[1] - CHAPTER_CARD_MARGIN;
+    let card_top = (picture_to[1].min(stats_to[1]).min(board[1]) - CHAPTER_CARD_MARGIN).max(band_bottom);
     let card_bottom = (picture_to[1] + picture_to[3]).max(stats_bottom).max(board[1] + board[3]) + CHAPTER_CARD_MARGIN;
-    let card_right = (right + CHAPTER_CARD_MARGIN).max((board[0] + board[2]) * width / 400.0 + CHAPTER_CARD_MARGIN).min(width);
-    let board_to = [0.0, card_top, card_right, card_bottom - card_top];
+    let native_left = board[0] * width / 400.0;
+    let native_right = (board[0] + board[2]) * width / 400.0;
+    let card_left = (picture_to[0].min(native_left).min(width - native_right) - CHAPTER_CARD_MARGIN).max(0.0);
+    let board_to = [card_left, card_top, width - 2.0 * card_left, card_bottom - card_top];
     [
         (CHAPTER_PICTURE, Placement { from: picture, to: picture_to }),
         (CHAPTER_STATS, Placement { from: stats, to: stats_to }),
@@ -4854,21 +4862,24 @@ mod tests {
         assert_eq!(mouse.menu_looked, Some(((80.0, 40.0), 10)));
     }
 
-    /// the band's and the words' rules place them where `chapter_top` did
-    /// before ADR 0019's step 5, at every width from 4:3 to 32:9.
+    /// the band's and the words' rules centre the native title line in the
+    /// band, the label and the name kept as the 3DS lines them up, at every
+    /// width from 4:3 to 32:9.
     #[test]
-    fn chapter_band_and_words_rules_place_them_as_before() {
+    fn chapter_band_and_words_rules_centre_the_title_line() {
         let ruled = chapter_band_and_words();
         let rule = |key: &str| ruled.iter().find(|&&(kept, _)| kept == key).unwrap().1;
+        let at = |index: usize| CHAPTER_LAYERS[index].2;
+        let (title, label) = (at(CHAPTER_TITLE), at(CHAPTER_LABEL));
         for width in (320..=853).map(|width| width as f32) {
-            // as chapter_top placed them
-            let fit_title = (width / 400.0).min(1.0) * CHAPTER_TITLE_SCALE;
-            let words = |from: [f32; 4], anchor: [f32; 2], y: f32| [
-                width * 0.5 - (anchor[0] - from[0]) * fit_title, y - (anchor[1] - from[1]) * fit_title, from[2] * fit_title, from[3] * fit_title];
-            let at = |index: usize| CHAPTER_LAYERS[index].2;
+            let scale = (width / 400.0).min(1.0) * CHAPTER_TITLE_SCALE;
+            let line = title[0] + title[2] - label[0];
+            let left = (width - line * scale) * 0.5;
+            let top = CHAPTER_BAND_TO[0] + (CHAPTER_BAND_TO[1] - label[3] * scale) * 0.5;
+            let words = |from: [f32; 4]| [left + (from[0] - label[0]) * scale, top + (from[1] - label[1]) * scale, from[2] * scale, from[3] * scale];
             for (key, want) in [
-                ("title", words(at(CHAPTER_TITLE), CHAPTER_NAME_ANCHOR, CHAPTER_NAME_Y)),
-                ("label", words(at(CHAPTER_LABEL), CHAPTER_LABEL_ANCHOR, CHAPTER_LABEL_Y)),
+                ("title", words(title)),
+                ("label", words(label)),
                 ("band", [0.0, CHAPTER_BAND_TO[0], width, CHAPTER_BAND_TO[1]]),
             ] {
                 let got = rule(key).resolve(width);
@@ -4965,9 +4976,9 @@ mod tests {
     }
 
     #[test]
-    fn chapter_top_lines_the_picture_and_records_up_with_the_list() {
-        // 5:3, 16:9, 21:9 and a 3:1 window like a single-screen widescreen one
-        for width in [400.0, 426.6667, 560.0, 700.0] {
+    fn chapter_top_centers_the_title_and_content() {
+        // 4:3, 5:3, 16:9, 21:9 and a 3:1 window like a single-screen widescreen one
+        for width in [320.0, 400.0, 426.6667, 560.0, 700.0] {
             let places = chapter_top(width);
             // the band and the words by their rules
             let ruled = chapter_band_and_words();
@@ -4978,57 +4989,49 @@ mod tests {
                 CHAPTER_BAND => Placement { from: CHAPTER_LAYERS[index].2, to: rule("band").resolve(width) },
                 _ => places.iter().find(|&&(at, _)| at == index).unwrap().1,
             };
-            let size = CHAPTER_ROW_SOURCE.map(|value| value * CHAPTER_ROW_SCALE);
-            let (slots, fit) = chapter_slots(width, 26, 0.0);
-            let list = [slots[0].1[0], slots[fit - 1].1[0] + size[0], CHAPTER_ROW_BOTTOM - size[1]];
+            let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+            let list_top = CHAPTER_ROW_BOTTOM - CHAPTER_ROW_SOURCE[1] * CHAPTER_ROW_SCALE;
+            let band = place(CHAPTER_BAND);
+            let band_bottom = band.to[1] + band.to[3];
+            assert_eq!([band.to[0], band.to[2]], [0.0, width], "the band reaches both window edges");
             let picture = place(CHAPTER_PICTURE);
             let scale = picture.to[2] / picture.from[2];
             let art_left = picture.to[0] + (CHAPTER_ART[0] - picture.from[0]) * scale;
             let art_right = art_left + CHAPTER_ART[2] * scale;
-            let art_bottom = picture.to[1] + (CHAPTER_ART[1] + CHAPTER_ART[3] - picture.from[1]) * scale;
             let art_middle = picture.to[1] + (CHAPTER_ART[1] + CHAPTER_ART[3] * 0.5 - picture.from[1]) * scale;
-            assert!((art_left - list[0]).abs() < 0.01, "{width}: the picture starts at the List's left edge");
-            assert!(picture.to[1] + picture.to[3] < list[2], "{width}: the picture is above the List");
-            assert!(art_bottom < list[2] && scale <= 1.0);
             let stats = place(CHAPTER_STATS);
-            assert!((stats.to[0] + stats.to[2] - list[1]).abs() < 0.01, "{width}: the records end at the List's right edge");
             let records_left = stats.to[0] + (CHAPTER_RECORDS_LEFT - stats.from[0]) * scale;
-            assert!(records_left > art_right, "{width}: the records stay clear of the picture");
-            let records_middle = stats.to[1] + (CHAPTER_RECORDS_MIDDLE - stats.from[1]) * scale;
-            assert!((records_middle - art_middle).abs() < 0.01, "{width}: the records are level with the picture's middle");
-            let band = place(CHAPTER_BAND);
-            assert_eq!([band.to[0], band.to[2]], [0.0, width], "the band reaches both window edges");
-            // every glyph of the records, a cleared chapter's suffix
-            // included, is inside the Stats and the Stats inside the window
             let records_right = stats.to[0] + stats.to[2];
+            let records_middle = stats.to[1] + (CHAPTER_RECORDS_MIDDLE - stats.from[1]) * scale;
+            assert!(scale > 0.0 && scale <= 1.0 && near(scale, stats.to[2] / stats.from[2]));
+            assert!(near(art_left, width - records_right), "{width}: content has equal side margins");
+            assert!(near(records_left - art_right, CHAPTER_GAP), "{width}: the records stay clear of the picture");
+            assert!(near(art_middle, records_middle) && near(art_middle, (band_bottom + list_top) * 0.5),
+                "{width}: the picture and records are level, between the band and the List");
+            // every glyph of the records, a cleared chapter's suffix included
             assert!(stats.from[0] < CHAPTER_RECORDS_LEFT && stats.from[0] + stats.from[2] >= 310.0, "the Stats hold \"Highest\" through \"(Challenging)\"");
-            assert!(stats.to[0] >= 0.0 && records_right <= width, "{width}: the records are inside the window");
-            assert!(stats.to[1] >= picture.to[1] && stats.to[1] + stats.to[3] < list[2], "{width}: the records are beside the picture, above the List");
-            // the words: shrunk below 1:1, the label over the name, both on
-            // the window's middle and inside the band
-            let (name, label) = (place(CHAPTER_TITLE), place(CHAPTER_LABEL));
-            let anchor = |words: Placement, at: [f32; 2]| {
-                let scale = words.to[2] / words.from[2];
-                [words.to[0] + (at[0] - words.from[0]) * scale, words.to[1] + (at[1] - words.from[1]) * scale, scale]
-            };
-            let (name_at, label_at) = (anchor(name, CHAPTER_NAME_ANCHOR), anchor(label, CHAPTER_LABEL_ANCHOR));
-            assert!(name_at[2] < 1.0 && (name_at[2] - label_at[2]).abs() < 0.001, "{width}: the words are shrunk alike");
-            assert!(name_at[2] <= scale.max(CHAPTER_TITLE_SCALE), "{width}: the words are no bigger than the rest");
-            for at in [name_at, label_at] {
-                assert!((at[0] - width * 0.5).abs() < 0.01, "{width}: the words are on the window's middle");
-                assert!(at[1] > band.to[1] && at[1] < band.to[1] + band.to[3], "{width}: the words are inside the band");
+            for part in [picture, stats] {
+                assert!(part.to[0] >= 0.0 && part.to[0] + part.to[2] <= width, "{width}: inside the window");
+                assert!(part.to[1] > band_bottom && part.to[1] + part.to[3] < list_top, "{width}: between the band and the List");
             }
-            assert!(label_at[1] < name_at[1], "{width}: the label is over the name");
-            assert!(label.to[0] + label.to[2] <= width && name.to[0] + name.to[2] <= width && label.to[0] >= 0.0 && name.to[0] >= 0.0);
-            // the card: from the window's left edge to past the records, from
-            // above the picture to below it and the records, over its 3DS place
+            // the words: one line, as the 3DS lines them up, centred in the band
+            let (name, label) = (place(CHAPTER_TITLE), place(CHAPTER_LABEL));
+            let title_scale = label.to[2] / label.from[2];
+            assert!(title_scale < 1.0 && near(title_scale, name.to[2] / name.from[2]), "{width}: the words are shrunk alike");
+            for axis in 0..2 {
+                assert!(near(name.to[axis] - label.to[axis], (name.from[axis] - label.from[axis]) * title_scale),
+                    "{width}: both title layers keep their native alignment");
+            }
+            assert!(label.to[0] >= 0.0 && near(label.to[0], width - name.to[0] - name.to[2]), "{width}: the line is centred");
+            assert!(label.to[1] >= band.to[1] && label.to[1] + label.to[3] <= band_bottom, "{width}: the line is inside the band");
+            // the card: centred, over the picture, the records and its 3DS place
             let board = place(CHAPTER_BOARD);
             let card = [board.to[0], board.to[1], board.to[0] + board.to[2], board.to[1] + board.to[3]];
-            let native = (board.from[0] + board.from[2]) * width / 400.0;
-            assert!(card[0] <= 0.0 && card[2] > records_right && card[2] >= native.min(width) && card[2] <= width, "{width}: the card runs past the records");
-            assert!(card[1] < picture.to[1] && card[1] > band.to[1] + band.to[3] - 8.0, "{width}: the card starts just above the picture");
-            assert!(card[3] > picture.to[1] + picture.to[3] && card[3] > stats.to[1] + stats.to[3] && card[3] >= board.from[1] + board.from[3], "{width}: the card covers the picture, the records and its 3DS place");
-            println!("{width}: picture and records at {scale:.3}, records {records_left:.1}..{:.1}, art right {art_right:.1}", list[1]);
+            assert!(card[0] < picture.to[0] && card[2] > records_right && near(card[0], width - card[2]));
+            assert!(card[1] >= band_bottom && card[1] < picture.to[1] && card[1] < stats.to[1]);
+            assert!(card[3] > (picture.to[1] + picture.to[3]).max(stats.to[1] + stats.to[3]));
+            assert!(card[0] <= board.from[0] * width / 400.0 && card[2] >= (board.from[0] + board.from[2]) * width / 400.0);
+            assert!(card[1] <= board.from[1] && card[3] >= board.from[1] + board.from[3]);
         }
     }
 

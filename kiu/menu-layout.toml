@@ -221,10 +221,10 @@ screen = "Chapter Select"
 [[screens.layers]]
 key = "title"
 role = "Information"
-anchor = "share:0.22916667-centre"
+anchor = "share:0.17916666-centre"
 offset = [
-    0.00079345703,
-    -11.694133,
+    38.72001,
+    -12.833334,
 ]
 size = [
     186.52,
@@ -249,10 +249,10 @@ scale = "Fixed"
 [[screens.layers]]
 key = "label"
 role = "Information"
-anchor = "share:0.12916666-centre"
+anchor = "share:0.17916666-centre"
 offset = [
-    -0.005596161,
-    -14.925335,
+    -93.259995,
+    -12.833334,
 ]
 size = [
     77.44,
