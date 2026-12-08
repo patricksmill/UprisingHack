@@ -597,6 +597,17 @@ The List's places map to the European and Japanese code at 16 or 17 of
 Japanese table needed one more block, around the font calls. Neither
 build has been run with the Rows.
 
+Submenus: `0x00B52608` gives each Row a kind, -1 for a button (Options'
+first page: no On/Off), 2 for On/Off, 3 for Subtitles' three values.
+`0x00A03DEC` turns a touch on a button into action 4 and returns it. The
+Display Visibility button is kind -1; its action opens the submenu in
+the same List: the native Rows stay in it but are skipped (the viewport
+starts past them and the Cursor never stops on one), and the added Rows
+become the submenu's. More Controls' Back, B as well as the button,
+reaches `0x00A02390` in the Options activation (`0x00A022C8`, its page
+switch at `+0x678`), which would open Options' first page; in a submenu
+the hook closes it instead and leaves through the epilogue `0x00A02A80`.
+
 ## Menu input (pause screen, Options, dialogs)
 
 Found on state 5 with call logging and disassembly (PLAN phase 4c).

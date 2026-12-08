@@ -263,10 +263,10 @@ Both `code.bin` are the decompressed ExeFS `.code` (the Japanese one SHA-256 `7b
 | 0x0048A7EC | 0x0048A6E4 | 17/17 | in | code |  | `crates/zakuro-core/src/aim_mouse/variable_step.rs:49` |
 | 0x0048C578 | 0x0048C470 | 17/17 | in | code | CLEAR_WORKS | `crates/zakuro-core/src/aim_mouse/script_fades.rs:18` (+1) |
 | 0x004C5E44 | 0x004C5D3C | 17/17 | in | doc |  | `crates/zakuro-core/src/aim_mouse/script_fades.rs:105` |
-| 0x005138EC | 0x005137E4 | 16/17, misses explained | by-shift | code | FONT | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:29` |
-| 0x00513940 | 0x00513838 | 17/17 | by-shift | code | FONT_TEXT | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:30` |
-| 0x00513988 | 0x00513880 | 17/17 | by-shift | code | FONT_LENGTH | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:31` |
-| 0x00513A78 | 0x00513970 | 17/17 | by-shift | code | FONT_QUEUE | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:32` |
+| 0x005138EC | 0x005137E4 | 16/17, misses explained | by-shift | code | FONT | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:34` |
+| 0x00513940 | 0x00513838 | 17/17 | by-shift | code | FONT_TEXT | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:35` |
+| 0x00513988 | 0x00513880 | 17/17 | by-shift | code | FONT_LENGTH | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:36` |
+| 0x00513A78 | 0x00513970 | 17/17 | by-shift | code | FONT_QUEUE | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:37` |
 | 0x00538B34 | 0x00538A2C | 17/17 | in | doc |  | `crates/zakuro-core/src/aim_mouse/script_fades.rs:42` |
 | 0x0057A98C | 0x0057A884 | 17/17 | in | code |  | `crates/zakuro-core/src/aim_mouse/variable_step.rs:53` |
 | 0x005CB24C | 0x005CB100 | 17/17 | in | code | FONT_DRAW | `crates/zakuro-core/src/aim_mouse/menu_top.rs:19` (+1) |
@@ -396,6 +396,8 @@ Both `code.bin` are the decompressed ExeFS `.code` (the Japanese one SHA-256 `7b
 | 0x00A01FC8 | 0x00A01D64 | 11/17, misses explained | in | code | PAUSE_OPTIONS_DIMMING | `crates/zakuro-core/src/aim_mouse.rs:1255` |
 | 0x00A02364 | 0x00A02100 | 17/17 | in | code | ROW_ACTIVATE | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:25` |
 | 0x00A0236C | 0x00A02108 | 17/17 | in | code | ACTIVATE_ALLOWED | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:26` |
+| 0x00A02390 | 0x00A0212C | 17/17 | in | code | MORE_CONTROLS_BACK | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:30` |
+| 0x00A02A80 | 0x00A0281C | 17/17 | in | code | ACTIVATED | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:32` |
 | 0x00A03078 | 0x00A02E14 | 17/17 | in | code | LIST_DRAW | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:18` |
 | 0x00A031A0 | 0x00A02F3C | 17/17 | in | code | ROW_DRAW | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:19` |
 | 0x00A031A4 | 0x00A02F40 | 17/17 | in | code | ROW_DRAWN | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:20` |
@@ -404,7 +406,7 @@ Both `code.bin` are the decompressed ExeFS `.code` (the Japanese one SHA-256 `7b
 | 0x00A04B34 | 0x00A048D4 | 17/17 | in | code | PAUSE_ROW | `crates/zakuro-core/src/aim_mouse.rs:1258` |
 | 0x00A04D14 | 0x00A04AA0 | 17/17 | in | code | PAUSE_ROW | `crates/zakuro-core/src/aim_mouse.rs:1258` |
 | 0x00A04F00 | 0x00A04C90 | 17/17 | in | code | PAUSE_ROW | `crates/zakuro-core/src/aim_mouse.rs:1258` |
-| 0x00A05798 | 0x00A05528 | 16/17, misses explained | in | code | ROW_HELP | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:28` |
+| 0x00A05798 | 0x00A05528 | 16/17, misses explained | in | code | ROW_HELP | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:33` |
 | 0x00A05C70 | 0x00A05A00 | 16/17, misses explained | in | code | PAUSE_BACK | `crates/zakuro-core/src/aim_mouse.rs:1259` |
 | 0x00A06188 | 0x00A05F18 | 17/17 | in | code | OPTIONS_TOUCHES | `crates/zakuro-core/src/aim_mouse.rs:1533` (+1) |
 | 0x00A0621C | 0x00A05FAC | 17/17 | in | code | LIST_TOUCH | `crates/zakuro-core/src/aim_mouse/pause_settings.rs:21` |
