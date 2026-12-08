@@ -4832,8 +4832,8 @@ mod tests {
                 }
             }
         }
-        // and Chapter Select's band and words, placed by chapter_top
-        // before step 5 of ADR 0019, have the rules that place them the same
+        // and Chapter Select's band and words have the rules
+        // chapter_band_and_words gives
         let chapter = zakuro_core::aim_mouse::scripted_screen_named("Chapter Select").expect("Chapter Select");
         let keys = zakuro_core::aim_mouse::scripted_layer_keys(chapter);
         let ruled = zakuro_core::aim_mouse::chapter_band_and_words();
