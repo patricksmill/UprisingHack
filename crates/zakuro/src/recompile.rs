@@ -243,7 +243,9 @@ fn recompile(
     let files = |path: &str| changes.as_ref()?.module(path);
     log::info!("recompiling {name} with {}", compiler.describe());
     let pace = Pace::Background { playing: Some(playing) };
-    let mut options = build::Options { cancel: Some(cancel), compiler: Some(compiler), pace, pinned: PINNED, ..build::Options::default() };
+    let hot = PinnedProfiles::load();
+    let profiles = hot.profiles();
+    let mut options = build::Options { cancel: Some(cancel), compiler: Some(compiler), pace, pinned: PINNED, profiles: &profiles, ..build::Options::default() };
     if let Some(changes) = &changes {
         log::info!(
             "recompiling {name} with its update or mods, which change {}. the library replaces one made without them, and should they go, the functions they changed run in the interpreter",
@@ -267,7 +269,12 @@ const PINNED_FILES: &[(&str, &str)] = &[
     ("string.c", include_str!("../../../kiu/overrides/string.c")),
 ];
 
-/// what a recompiled build was made w/: the 3dsrecomp and the C Overrides. a build stamped otherwise is outdated, though its generation is current
+/// hot executable functions for Kid Icarus: Uprising (USA), compiled optimized
+/// while the rest compile cold (-O0) for faster builds. EUR and JPN builds
+/// translate these addresses through `zakuro_core::aim_mouse::region::Build`.
+const HOT_FUNCTIONS: &str = include_str!("../../../kiu/hot_functions.txt");
+
+/// what a recompiled build was made w/: the 3dsrecomp, the C Overrides and the hot-function profile. a build stamped otherwise is outdated, though its generation is current
 /// a recompile for a new stamp costs little when the C comes out the same: 3dsrecomp keeps the installed lib then
 pub fn stamp() -> String {
     // FNV-1a, the same on every Rust
@@ -276,6 +283,9 @@ pub fn stamp() -> String {
         for byte in name.bytes().chain(text.bytes()) {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
         }
+    }
+    for byte in b"hot_functions.txt".iter().copied().chain(HOT_FUNCTIONS.bytes()) {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
     }
     format!("3dsrecomp {} overrides {hash:016x}", env!("RECOMP3DS_REV"))
 }
@@ -308,11 +318,61 @@ pub fn stamped(code: &Path) -> bool {
     }
 }
 
+const USA_CODE_HASH: u64 = 0xD6E0_28C6_175A_2B07;
+const EUR_CODE_HASH: u64 = 0xE637_090B_0A67_D52D;
+const JPN_CODE_HASH: u64 = 0xDD7A_4212_9D29_3681;
+
 /// the USA cartridge's code, and the Undub's, which is the same bytes.
 const PINNED: &[Pinned] = &[
-    Pinned { program_id: zakuro_core::aim_mouse::PROGRAM_ID, code_hash: 0xD6E0_28C6_175A_2B07, files: PINNED_FILES },
-    Pinned { program_id: zakuro_core::aim_mouse::UNDUB_PROGRAM_ID, code_hash: 0xD6E0_28C6_175A_2B07, files: PINNED_FILES },
+    Pinned { program_id: zakuro_core::aim_mouse::PROGRAM_ID, code_hash: USA_CODE_HASH, files: PINNED_FILES },
+    Pinned { program_id: zakuro_core::aim_mouse::UNDUB_PROGRAM_ID, code_hash: USA_CODE_HASH, files: PINNED_FILES },
 ];
+
+/// hot-function lists for each supported Kid Icarus: Uprising build, pinned to
+/// its program id and code hash so mods or updates fall back to full optimization.
+struct PinnedProfiles {
+    usa: Vec<u32>,
+    eur: Vec<u32>,
+    jpn: Vec<u32>,
+}
+
+impl PinnedProfiles {
+    fn load() -> Self {
+        use zakuro_core::aim_mouse::region::Build;
+        let usa: Vec<u32> = HOT_FUNCTIONS
+            .lines()
+            .filter_map(|line| {
+                let text = line.split('#').next()?.trim();
+                if text.is_empty() {
+                    return None;
+                }
+                let hex = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")).unwrap_or(text);
+                u32::from_str_radix(hex, 16).ok()
+            })
+            .collect();
+        let translate = |build: Build| -> Vec<u32> {
+            usa.iter()
+                .filter_map(|&addr| {
+                    let thumb = addr & 1;
+                    let mapped = build.game(addr & !1);
+                    (mapped != u32::MAX).then_some(mapped | thumb)
+                })
+                .collect()
+        };
+        let eur = translate(Build::Eur);
+        let jpn = translate(Build::Jpn);
+        Self { usa, eur, jpn }
+    }
+
+    fn profiles(&self) -> [build::Profile<'_>; 4] {
+        [
+            build::Profile { program_id: zakuro_core::aim_mouse::PROGRAM_ID, code_hash: USA_CODE_HASH, hot: &self.usa },
+            build::Profile { program_id: zakuro_core::aim_mouse::UNDUB_PROGRAM_ID, code_hash: USA_CODE_HASH, hot: &self.usa },
+            build::Profile { program_id: zakuro_core::aim_mouse::EUR_PROGRAM_ID, code_hash: EUR_CODE_HASH, hot: &self.eur },
+            build::Profile { program_id: zakuro_core::aim_mouse::JPN_PROGRAM_ID, code_hash: JPN_CODE_HASH, hot: &self.jpn },
+        ]
+    }
+}
 
 /// what a game's mods change in what gets recompiled.
 struct Changes {
@@ -424,6 +484,25 @@ mod tests {
         assert_eq!(addresses, expected);
         assert_eq!((set.program_id, set.code_hash), (0x0004_0000_0003_0100, 0xD6E0_28C6_175A_2B07));
         assert_eq!((undub.program_id, undub.code_hash, undub.files), (0x0004_0000_0085_4200, set.code_hash, set.files));
+    }
+
+    /// hot profiles cover USA, Undub, EUR and JPN, pinned to each cartridge's code hash
+    #[test]
+    fn the_hot_profiles_are_pinned_to_each_region() {
+        let loaded = PinnedProfiles::load();
+        let [usa, undub, eur, jpn] = loaded.profiles();
+        assert_eq!((usa.program_id, usa.code_hash), (0x0004_0000_0003_0100, USA_CODE_HASH));
+        assert_eq!((undub.program_id, undub.code_hash), (0x0004_0000_0085_4200, USA_CODE_HASH));
+        assert_eq!((eur.program_id, eur.code_hash), (0x0004_0000_0003_0200, EUR_CODE_HASH));
+        assert_eq!((jpn.program_id, jpn.code_hash), (0x0004_0000_0003_0000, JPN_CODE_HASH));
+        assert_eq!(usa.hot, undub.hot);
+        assert!(usa.hot.len() > 3000, "expected thousands of hot functions, got {}", usa.hot.len());
+        // most USA hot functions map into EUR and JPN via region tables, keeping Thumb bit 0 intact
+        assert!(eur.hot.len() * 100 / usa.hot.len() >= 80, "EUR mapped {}/{}", eur.hot.len(), usa.hot.len());
+        assert!(jpn.hot.len() * 100 / usa.hot.len() >= 80, "JPN mapped {}/{}", jpn.hot.len(), usa.hot.len());
+        assert!(usa.hot.iter().any(|&a| a & 1 == 1), "Thumb entries preserved in USA");
+        assert!(eur.hot.iter().any(|&a| a & 1 == 1), "Thumb entries preserved in EUR");
+        assert!(jpn.hot.iter().any(|&a| a & 1 == 1), "Thumb entries preserved in JPN");
     }
 
     /// they compile against the runtime's header, the way the build lays
