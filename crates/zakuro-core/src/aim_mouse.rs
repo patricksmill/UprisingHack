@@ -8,6 +8,7 @@
 use crate::System;
 
 mod dodge;
+pub mod debug_tool;
 mod idol_view;
 pub mod layer_rule;
 pub mod layout_check;
@@ -1723,6 +1724,8 @@ fn pixels_per_degree(half_width: f32) -> f32 {
 }
 
 pub struct AimMouse {
+    /// the Debug window's cheats and warp (Developer tools)
+    pub debug: debug_tool::DebugTool,
     /// reticle pixels moved since the game last took them.
     pub pending: [f32; 2],
     /// how fast Stick Aim and Gyro Aim turn the aim now, which the game
@@ -2028,6 +2031,7 @@ impl Default for AimMouse {
             repair_lenses_until: 0,
             half_width: (std::f32::consts::FRAC_PI_8).tan() * 5.0 / 3.0,
             navigation_links: Vec::new(),
+            debug: debug_tool::DebugTool::default(),
         }
     }
 }
