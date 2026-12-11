@@ -115,9 +115,26 @@ request. Codes (from the disassembly):
 So a warp to any table entry is: write the entry into `G+0x1EFC`, write
 `M+0xEC = 0` and `M+0xE8 = 1`. To keep the semantics native, write the
 entry before the one wanted and step 1. Both worked from the Pause menu
-and with no menu open. To test still: a warp from a Land Battle, a warp into an
-Air Battle (part 0) or a boss area, and warps to Chapter 9, 18, 21, 22
-and 25, whose tables differ.
+and with no menu open.
+
+More step-0 warps (12 December run, each loaded and checked by screenshot
+about 1200 frames later):
+
+| From | Entry | Loaded |
+| --- | --- | --- |
+| slot 2 (Ch9 Land) | (0x11,0,-1,0) | Chapter 18 "The Ring of Chaos" Air Battle, Viridi dialogue |
+| slot 2 (Ch9 Land) | (2,1,0,0) | Chapter 3 boss: "Hewdraw Reborn" card, then the fight |
+| slot 2 (Ch9 Land) | (8,1,4,0) | Chapter 9 Medusa palace interior |
+| slot 2 (Ch9 Land) | (0x18,0,-1,2) | Chapter 25 Hades fight (the Great Sacred Treasure breaking) |
+| slot 1 (Ch3 Air) | (0x14,1,-1,1) | Chapter 21 "The Chaos Vortex", the second Land segment |
+| slot 1 (Ch3 Air) | (0x15,0,-1,1) | Chapter 22 "Scorched Feathers", the second Air segment |
+| slot 1 (Ch3 Air) | (0x17,1,3,0) | Chapter 24 "Magnus & Gaol" boss card, then the fight |
+
+So area 0 of `(c,1,0,0)` is the boss, warps work from Land Battles
+as well as Air, into Air (part 0) as well as Land, and the special
+tables (9, 18, 21, 22, 24, 25) behave the same. After a warp from slot 2
+the hearts on the counter kept the live count (9958789), which differs
+from the two warps out of slot 1. I haven't looked into why.
 
 In both warps the hearts on the counter went back to the saved total. The live
 count (below) restarts, so hearts picked up before a warp are lost.
@@ -143,8 +160,31 @@ count (below) restarts, so hearts picked up before a warp are lost.
   pc 0x0033ACCC/0x0033AD08 (lr 0x00305BC8). START on the Cauldron is Move
   Out. The chapter started 900 frames later.
 
-Not done: starting a chapter straight from the hub without opening the
-Cauldron. The scene change is the menu transition (0x00302CB8 to
+**Verified: overriding the chapter at the Cauldron.** In pre-sync 3 (the
+Cauldron for Chapter 3, intensity 1.7) I poked `G+0x2B54C` = 0x0B (word
+0x0000000B at 0x00EE2DA4) and `G+0x2B5A4` = 11, then pressed START. That
+started Chapter 12 "Wrath of the Reset Bomb" (Air Battle, Viridi
+dialogue) with intensity 1.7 and the bet taken. So any Cauldron can start
+any chapter. From the hub, a tool can open Chapter Select, then the
+Cauldron for any open chapter, with Chapter Select's own functions
+(0x00343FF8(object, chapter, 1) to pick, 0x003675C0(object) for A), then
+override the chapter and press Move Out (0x00305A8C).
+
+Two direct hub starts failed (pre-sync 4, Solo hub). Both times the hub
+stayed up for 1000 frames:
+
+1. I poked the chapter fields and intensity, called 0x0033AC8C (this
+   set `G+0x3F04` = (3,0)), set the menu flow index from 3 to 5 (the
+   flow is `*(u32*)(0x00E5F2D8+0x2A0)`; +0x18 group, +0x1C index: hub 3,
+   Cauldron 5, pouring 6, Armory group 5) and called 0x002B5AA4(flow).
+   The flow index became 6 but nothing loaded.
+2. The same, then a code stub that enters 0x00302CB8 after its menu lookup
+   (0x00302CF4) to post the scene event (0x0036C438 on
+   `*(u32*)0x00D638BC`, id `n << 16 | 2`). It returned 1, but the scene
+   did not change. The event likely needs the menu object's own context
+   (0x002BF848 and the lookup in 0x002A6328), which the stub skipped.
+
+Not done: a direct hub start. The scene change is the menu transition (0x00302CB8 to
 0x0036C438, a scene event `id << 16 | 2`). Which scene it goes to comes
 from the menu's button links (`nextScene_`, `jumpScene_`; scene names
 are hashed and mapped to ids by 0x0097CAB4: STAGE_SELECT 0 .. EQUIP02
