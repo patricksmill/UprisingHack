@@ -25,9 +25,6 @@ const CURRENT_STAGE: u32 = 0x1EFC;
 const CAULDRON_CHAPTER: u32 = 0x2B54C;
 const CAULDRON_PART: u32 = 0x2B54D;
 const CAULDRON_CHAPTER_WORD: u32 = 0x2B5A4;
-/// GameData + this: the mode flags; a story chapter has STORY
-const MODE_FLAGS: u32 = 0x1F18;
-const STORY: u32 = 0x800;
 /// stage manager + this: the stage-end request (s8, -1 none) and its step (s32)
 const END_REQUEST: u32 = 0xE8;
 const END_STEP: u32 = 0xEC;
@@ -147,12 +144,13 @@ fn health(system: &mut System) -> Option<u32> {
     Some(read_word(system, player + HEALTH)).filter(|&component| component >= 0x0010_0000)
 }
 
-/// the stage being played, while a story chapter is
+/// the stage being played, while a story chapter is. The hub and the
+/// Armory keep chapter -1 there and the Practice Range 0x60, so a story
+/// chapter is told by the chapter alone: the mode flags at GameData + 0x1F18
+/// are 0 in a chapter freshly started from the Fiend's Cauldron and 0x800 in
+/// one resumed, so they can't tell it
 pub fn current_stage(system: &mut System) -> Option<Stage> {
     let data = pointer(system, GAME_DATA)?;
-    if read_word(system, data + MODE_FLAGS) & STORY == 0 {
-        return None;
-    }
     Some(read_stage(system, data + CURRENT_STAGE)).filter(|stage| stage.chapter < CHAPTERS && stage.part <= 1)
 }
 
