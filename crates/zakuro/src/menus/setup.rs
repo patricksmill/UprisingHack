@@ -179,7 +179,7 @@ impl Menus {
                         Step::Recompiling(job) => {
                             ui.label(RichText::new("Recompiling the game").strong().size(14.0));
                             ui.add_space(4.0);
-                            ui.label("UprisingHack turns the game's code into native code once, and again after each update. It takes about 10 minutes, and the game starts when it's done.");
+                            ui.label("UprisingHack turns the game's code into native code once, and again after each update. It takes a few minutes, and the game starts when it's done.");
                             ui.add_space(12.0);
                             look::progress(ui, job.stage().fraction(), &stage_text(job));
                             ui.add_space(10.0);
@@ -232,8 +232,8 @@ impl Menus {
                             if let Some(wanted) = &wanted {
                                 let (line, play, recompile) = match built {
                                     Built::Current => ("Recompiled and ready to play.", "Play", "Recompile again"),
-                                    Built::Outdated => ("Recompiled by an older UprisingHack. Recompiling it again, about 10 minutes, makes it run better.", "Recompile", "Play anyway"),
-                                    Built::No => ("Not recompiled yet. Recompiling takes about 10 minutes, and the game runs much slower without it.", "Recompile", "Play without recompiling (slower)"),
+                                    Built::Outdated => ("Recompiled by an older UprisingHack. Recompiling it again, a few minutes, makes it run better.", "Recompile", "Play anyway"),
+                                    Built::No => ("Not recompiled yet. Recompiling takes a few minutes, and the game runs much slower without it.", "Recompile", "Play without recompiling (slower)"),
                                 };
                                 ui.label(line);
                                 ui.add_space(10.0);

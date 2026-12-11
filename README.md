@@ -37,7 +37,7 @@ A PC port of Kid Icarus: Uprising with mouse aim and a single-screen layout. Wor
 ### Performance
 
 - High Refresh Mode: 60 FPS by default, and the display's own rate on 120 Hz, 144 Hz and VRR screens ([see below](#high-refresh-mode)).
-- Fast recompiles: Windows builds with LLVM-MinGW Clang (or your own GCC, Clang or Zig), at `-O1`. A full recompile went from about 15 minutes to under 6 on our Windows test PC.
+- Fast recompiles: Windows builds with LLVM-MinGW Clang (or your own GCC, Clang or Zig), optimizing hot functions at `-O1` and compiling the rest at `-O0`. A full recompile went from about 15 minutes to under 4 on our Windows test PC (even in low-power mode).
 - Copies of UprisingHack on the same PC share compiled files, so a second copy doesn't compile everything again.
 - After an update, the game starts on the code it has and recompiles in the background. **Automatically recompile on startup** can be turned off to recompile only when you choose.
 

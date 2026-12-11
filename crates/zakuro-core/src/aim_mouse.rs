@@ -73,9 +73,46 @@ pub fn kid_icarus(program_id: u64) -> bool {
 /// into the same VRAM at its own size, 240 by 320, which is kept.
 pub const RIGHT_EYE: zakuro_gpu::UnseenTarget = zakuro_gpu::UnseenTarget { address: 0x1800_0000, dimensions: 0x011F_F100 };
 
-/// The shared interpreter stops, plus the Pause settings stops.
+/// Extra hook addresses that share a function with an entry in `PLACES`
+/// (historically omitted from `PLACES` because `interpret_at` interpreted whole
+/// functions, but required explicitly for per-instruction native `HOOK()` sites).
+const SHARED_FUNCTION_HOOKS: [u32; 15] = [
+    PAUSE_MENU[0].place,
+    PAUSE_MENU[2].site,
+    PAUSE_MENU[3].site,
+    PAUSE_MENU[4].site,
+    PAUSE_MENU[5].site,
+    PAUSE_MENU[6].site,
+    PAUSE_MENU[7].site,
+    PAUSE_MENU[8].site,
+    DIALOG_TEXT,
+    PAUSE_TOUCH,
+    PAUSE_INPUT_DONE,
+    PAUSE_TOUCHES,
+    OPTIONS_TOUCHES,
+    DIALOG_CURSOR_SOUND,
+    CAMERA_CALL_COPIED,
+];
+
+/// The shared hook addresses, plus the Pause settings, shared-function, and 60 FPS patch hooks.
 pub fn hook_addresses(_build: region::Build) -> impl Iterator<Item = u32> {
-    PLACES.into_iter().chain(pause_settings::PLACES)
+    PLACES
+        .into_iter()
+        .chain(SHARED_FUNCTION_HOOKS)
+        .chain(pause_settings::PLACES)
+        .chain(variable_step::SIXTY_FPS_HOOKS)
+}
+
+/// Intra-function resume targets that hooks may jump to, so recompiled code
+/// includes them in `dispatch:` and `entries.c` without interpreter fallback.
+pub fn hook_targets(_build: region::Build) -> impl Iterator<Item = u32> {
+    [LEFT_EYE_AGAIN, BOTTOM_SCENE_RETURN]
+        .into_iter()
+        .chain(hud_display::TARGETS)
+        .chain(idol_award::TARGETS)
+        .chain(pause_settings::TARGETS)
+        .chain(menu_top::TARGETS)
+        .chain(single_view::RIGHT_EYE_PASSES.iter().map(|pass| pass.resume))
 }
 
 /// the places below, which the interpreter has to run for it to stop at

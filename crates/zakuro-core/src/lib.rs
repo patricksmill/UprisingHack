@@ -677,15 +677,18 @@ impl System {
             return StepOutcome::Ran;
         }
 
-        if self.aim_mouse.is_some() {
-            let start = self.host_timings.as_ref().map(|_| std::time::Instant::now());
-            aim_mouse::apply(self, pc);
-            if let (Some(timing), Some(start)) = (&mut self.host_timings, start) {
-                timing.hooks.record(start);
+        let native_hooked = self.recompiled.as_ref().is_some_and(|library| library.has_hook(pc));
+        if !native_hooked {
+            if self.aim_mouse.is_some() {
+                let start = self.host_timings.as_ref().map(|_| std::time::Instant::now());
+                aim_mouse::apply(self, pc);
+                if let (Some(timing), Some(start)) = (&mut self.host_timings, start) {
+                    timing.hooks.record(start);
+                }
+            } else if self.variable_step.is_some() {
+                // the variable step's hooks run for any tool that turned it on, a mouse or not
+                aim_mouse::variable_step::apply(self, pc);
             }
-        } else if self.variable_step.is_some() {
-            // the variable step's hooks run for any tool that turned it on, a mouse or not
-            aim_mouse::variable_step::apply(self, pc);
         }
 
         self.note(pc);
@@ -696,6 +699,19 @@ impl System {
                 exit
             }
             None => {
+                // if a native hook site fell back to the interpreter (e.g. zero budget left),
+                // run the hook before interpreting the instruction so it is never missed.
+                if native_hooked && self.cpu.regs[15] == pc {
+                    if self.aim_mouse.is_some() {
+                        let start = self.host_timings.as_ref().map(|_| std::time::Instant::now());
+                        aim_mouse::apply(self, pc);
+                        if let (Some(timing), Some(start)) = (&mut self.host_timings, start) {
+                            timing.hooks.record(start);
+                        }
+                    } else if self.variable_step.is_some() {
+                        aim_mouse::variable_step::apply(self, pc);
+                    }
+                }
                 // a thread polling in a loop that changes nothing waits for the next event, like on a console spinning freely
                 if let Some(until) = self.idle.due(self.cpu.cycles).then(|| self.idle_until(deadline)).flatten() {
                     self.cpu.cycles = until;

@@ -4399,18 +4399,30 @@ fn set_screen_mode(mouse: &mut zakuro_core::aim_mouse::AimMouse, dual: bool) -> 
     before != (mouse.narration_on_top, mouse.mirror_bottom, mouse.pause_on_top, mouse.cauldron_on_top, mouse.menus_on_top)
 }
 
-/// the mouse aims through stops the interpreter makes, which the recompiled
-/// code doesn't: has the interpreter run the functions they are in, the rest
-/// of the game staying recompiled. a lib missing one of them is dropped and
-/// all of the game interpreted; whether the recompiled code is kept.
+/// wires mouse-aiming and port hooks to the recompiled library.
+/// hooks natively compiled into the library (ABI >= 9) run in-place inside
+/// recompiled code without forcing their functions into the interpreter;
+/// older libraries or uncompiled hook addresses fall back to `interpret_at`.
+/// a lib missing a fallback hook's function is dropped and all of the game
+/// interpreted; returns whether the recompiled code is kept.
 fn interpret_aim_stops(system: &mut zakuro_core::System) -> bool {
     let build = system.build;
     let Some(library) = &mut system.recompiled else { return false };
-    let unplaced: Vec<String> = zakuro_core::aim_mouse::hook_addresses(build)
-        .filter(|&address| library.interpret_at(build.game(address)) == 0)
-        .map(|address| format!("USA {address:#010X} (game {:#010X})", build.game(address)))
-        .collect();
+    let mut native = 0usize;
+    let mut interpreted = 0usize;
+    let mut unplaced = Vec::new();
+    for address in zakuro_core::aim_mouse::hook_addresses(build) {
+        let game = build.game(address);
+        if library.has_hook(game) {
+            native += 1;
+        } else if library.interpret_at(game) == 0 {
+            unplaced.push(format!("USA {address:#010X} (game {game:#010X})"));
+        } else {
+            interpreted += 1;
+        }
+    }
     if unplaced.is_empty() {
+        log::info!("recompiled hooks: {native} native in-place, {interpreted} via interpreter fallback");
         return true;
     }
     log::warn!("the recompiled code lacks a function mouse aiming stops in, interpreting all of it: {}", unplaced.join(", "));

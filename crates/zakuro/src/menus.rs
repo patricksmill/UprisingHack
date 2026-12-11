@@ -616,7 +616,7 @@ impl Menus {
                     let outdated = idle(library.games.iter().filter(|game| game.outdated).map(Game::wanted), jobs, waiting);
                     if !outdated.is_empty() {
                         let recompile = ui.button(format!("Recompile outdated ({})", outdated.len())).on_hover_text(
-                            "These games were recompiled by an older version of UprisingHack. Recompiling them again gives them its improvements. They go one at a time, around 10 minutes each, and games can be played meanwhile.",
+                            "These games were recompiled by an older version of UprisingHack. Recompiling them again gives them its improvements. They go one at a time, a few minutes each, and games can be played meanwhile.",
                         );
                         if recompile.clicked() {
                             actions.push(Action::Recompile(outdated));

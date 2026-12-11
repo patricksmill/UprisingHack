@@ -245,7 +245,9 @@ fn recompile(
     let pace = Pace::Background { playing: Some(playing) };
     let hot = PinnedProfiles::load();
     let profiles = hot.profiles();
-    let mut options = build::Options { cancel: Some(cancel), compiler: Some(compiler), pace, pinned: PINNED, profiles: &profiles, ..build::Options::default() };
+    let pinned_hooks = PinnedHooks::load();
+    let hooks = pinned_hooks.hooks();
+    let mut options = build::Options { cancel: Some(cancel), compiler: Some(compiler), pace, pinned: PINNED, profiles: &profiles, hooks: &hooks, ..build::Options::default() };
     if let Some(changes) = &changes {
         log::info!(
             "recompiling {name} with its update or mods, which change {}. the library replaces one made without them, and should they go, the functions they changed run in the interpreter",
@@ -286,6 +288,16 @@ pub fn stamp() -> String {
     }
     for byte in b"hot_functions.txt".iter().copied().chain(HOT_FUNCTIONS.bytes()) {
         hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+    }
+    for byte in b"native_hooks_v1".iter().copied() {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+    }
+    for addr in zakuro_core::aim_mouse::hook_addresses(zakuro_core::aim_mouse::region::Build::Usa)
+        .chain(zakuro_core::aim_mouse::hook_targets(zakuro_core::aim_mouse::region::Build::Usa))
+    {
+        for byte in addr.to_le_bytes() {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
+        }
     }
     format!("3dsrecomp {} overrides {hash:016x}", env!("RECOMP3DS_REV"))
 }
@@ -370,6 +382,67 @@ impl PinnedProfiles {
             build::Profile { program_id: zakuro_core::aim_mouse::UNDUB_PROGRAM_ID, code_hash: USA_CODE_HASH, hot: &self.usa },
             build::Profile { program_id: zakuro_core::aim_mouse::EUR_PROGRAM_ID, code_hash: EUR_CODE_HASH, hot: &self.eur },
             build::Profile { program_id: zakuro_core::aim_mouse::JPN_PROGRAM_ID, code_hash: JPN_CODE_HASH, hot: &self.jpn },
+        ]
+    }
+}
+
+/// native host hook points and resume targets for each supported Kid Icarus: Uprising
+/// build, pinned to its program id and code hash so mods or updates fall back cleanly.
+struct PinnedHooks {
+    usa_addrs: Vec<u32>,
+    usa_targets: Vec<u32>,
+    eur_addrs: Vec<u32>,
+    eur_targets: Vec<u32>,
+    jpn_addrs: Vec<u32>,
+    jpn_targets: Vec<u32>,
+}
+
+impl PinnedHooks {
+    fn load() -> Self {
+        use zakuro_core::aim_mouse::{hook_addresses, hook_targets, region::Build};
+        let usa_addrs: Vec<u32> = hook_addresses(Build::Usa).collect();
+        let usa_targets: Vec<u32> = hook_targets(Build::Usa).collect();
+        let translate = |list: &[u32], build: Build| -> Vec<u32> {
+            list.iter()
+                .filter_map(|&addr| {
+                    let mapped = build.game(addr);
+                    (mapped != u32::MAX).then_some(mapped)
+                })
+                .collect()
+        };
+        let eur_addrs = translate(&usa_addrs, Build::Eur);
+        let eur_targets = translate(&usa_targets, Build::Eur);
+        let jpn_addrs = translate(&usa_addrs, Build::Jpn);
+        let jpn_targets = translate(&usa_targets, Build::Jpn);
+        Self { usa_addrs, usa_targets, eur_addrs, eur_targets, jpn_addrs, jpn_targets }
+    }
+
+    fn hooks(&self) -> [build::Hooks<'_>; 4] {
+        [
+            build::Hooks {
+                program_id: zakuro_core::aim_mouse::PROGRAM_ID,
+                code_hash: USA_CODE_HASH,
+                addresses: &self.usa_addrs,
+                targets: &self.usa_targets,
+            },
+            build::Hooks {
+                program_id: zakuro_core::aim_mouse::UNDUB_PROGRAM_ID,
+                code_hash: USA_CODE_HASH,
+                addresses: &self.usa_addrs,
+                targets: &self.usa_targets,
+            },
+            build::Hooks {
+                program_id: zakuro_core::aim_mouse::EUR_PROGRAM_ID,
+                code_hash: EUR_CODE_HASH,
+                addresses: &self.eur_addrs,
+                targets: &self.eur_targets,
+            },
+            build::Hooks {
+                program_id: zakuro_core::aim_mouse::JPN_PROGRAM_ID,
+                code_hash: JPN_CODE_HASH,
+                addresses: &self.jpn_addrs,
+                targets: &self.jpn_targets,
+            },
         ]
     }
 }
