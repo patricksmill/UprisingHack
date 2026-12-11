@@ -117,7 +117,7 @@ So a warp to any table entry is: write the entry into `G+0x1EFC`, write
 entry before the one wanted and step 1. Both worked from the Pause menu
 and with no menu open.
 
-More step-0 warps (12 December run, each loaded and checked by screenshot
+More step-0 warps (second run, 11 December; each loaded and checked by screenshot
 about 1200 frames later):
 
 | From | Entry | Loaded |
