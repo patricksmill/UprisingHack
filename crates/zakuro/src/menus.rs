@@ -957,12 +957,16 @@ impl Menus {
                     if let Some(gpu) = gpu {
                         ui.label(
                             RichText::new(format!(
-                                "Vk   {} allocs ({} blks)\nPool {:5.1} / {:5.1} MiB  Ded {:5.1} MiB\nPeak {:5.1} MiB  Surf {}  Tex {}",
+                                "Vk   {} allocs ({} blks)\nPool {:5.1} / {:5.1} MiB  Ded {:5.1} MiB\nRing {:4.1}M (pk {:4.1}M, {}f/{}hf)\nPeak {:5.1} MiB  Surf {}  Tex {}",
                                 gpu.vk_allocations,
                                 gpu.pool_blocks,
                                 mib(gpu.pool_used_bytes),
                                 mib(gpu.pool_bytes),
                                 mib(gpu.dedicated_bytes),
+                                mib(gpu.ring_bytes),
+                                mib(gpu.ring_peak_used),
+                                gpu.ring_flushes,
+                                gpu.heap_flushes,
                                 mib(gpu.peak_bytes),
                                 gpu.surfaces,
                                 gpu.textures,
