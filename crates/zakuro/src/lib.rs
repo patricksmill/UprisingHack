@@ -1996,6 +1996,13 @@ impl App {
                     self.toggle_frontend_menu();
                     return;
                 }
+                KeyCode::F7 if self.settings.developer_tools && self.game.as_ref().is_some_and(|game| game.system.aim_mouse.is_some()) => {
+                    self.released_for_pause = false;
+                    self.set_aim_captured(false);
+                    self.menus.debug_open = !self.menus.debug_open;
+                    self.keyboard.release();
+                    return;
+                }
                 KeyCode::F1 => {
                     self.paused = !self.paused;
                     log::info!("{}", if self.paused { "paused" } else { "resumed" });
@@ -2587,6 +2594,12 @@ impl App {
 
     /// saves the settings and puts to use what can change right away.
     fn apply_settings(&mut self) {
+        if !self.settings.developer_tools {
+            self.menus.debug_open = false;
+            if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
+                mouse.debug.disable();
+            }
+        }
         self.save_settings();
         let mode = self.present_mode();
         if let Some(backend) = &mut self.backend {
@@ -3367,6 +3380,33 @@ impl App {
                 }
                 self.save_cheats();
             }
+            Action::DebugInvincible(on) | Action::DebugFullHealth(on) => {
+                let invincible = matches!(action, Action::DebugInvincible(_));
+                if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
+                    if invincible {
+                        mouse.debug.invincible = on;
+                    } else {
+                        mouse.debug.full_health = on;
+                    }
+                    log::info!("debug {} {}", if invincible { "invincible" } else { "full health" }, if on { "on" } else { "off" });
+                }
+            }
+            Action::DebugHearts(hearts) => {
+                if let Some(game) = &mut self.game {
+                    zakuro_core::aim_mouse::debug_tool::set_total_hearts(&mut game.system, hearts);
+                    log::info!("debug hearts set to {hearts}");
+                }
+            }
+            Action::DebugCauldronChapter(chapter) => {
+                if let Some(game) = &mut self.game {
+                    zakuro_core::aim_mouse::debug_tool::set_cauldron_chapter(&mut game.system, chapter);
+                }
+            }
+            Action::DebugWarp(stage) => {
+                if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
+                    mouse.debug.warp(stage);
+                }
+            }
             Action::ReloadCheats => {
                 if let (Some(path), Some(game)) = (self.cheats_path(), &mut self.game) {
                     let enhancements: Vec<_> = game.system.cheats.drain(..).filter(|cheat| cheat.builtin).collect();
@@ -4084,6 +4124,20 @@ impl App {
         let cheats = self.game.as_ref().filter(|_| self.menus.cheats_open).map(|game| {
             game.system.cheats.iter().map(|cheat| (cheat.name.clone(), cheat.enabled, cheat.notes.join("\n"), cheat.builtin)).collect::<Vec<_>>()
         });
+        let debug = self.game.as_mut().filter(|_| self.menus.debug_open && self.settings.developer_tools).and_then(|game| {
+            use zakuro_core::aim_mouse::debug_tool;
+            let system = &mut game.system;
+            let (invincible, full_health, warping) = system.aim_mouse.as_ref().map(|mouse| (mouse.debug.invincible, mouse.debug.full_health, mouse.debug.warping()))?;
+            Some(menus::DebugView {
+                live: debug_tool::live(system),
+                invincible,
+                full_health,
+                parts: (0..debug_tool::CHAPTERS).map(|chapter| debug_tool::chapter_parts(system, chapter)).collect(),
+                cauldron: debug_tool::cauldron_chapter(system),
+                refused: debug_tool::warp_refused(system),
+                warping,
+            })
+        });
         let corner = self.overlay_corner.clone().filter(|_| game.is_some());
         let frame_rate_display_hz = self.game.as_ref().is_none_or(|game| game.system.variable_step())
             .then(|| 1.0 / self.display_step.as_secs_f64().max(1e-3));
@@ -4142,6 +4196,9 @@ impl App {
             }
             if let Some(cheats) = &cheats {
                 actions.extend(menus.cheats(ui.ctx(), cheats));
+            }
+            if let Some(debug) = debug.as_ref().filter(|_| settings.developer_tools) {
+                actions.extend(menus.debug(ui.ctx(), debug));
             }
             if let Some(request) = &keyboard {
                 actions.extend(menus.keyboard(ui.ctx(), request));

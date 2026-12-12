@@ -577,6 +577,7 @@ impl System {
         self.idle_interrupted(false);
         services::hid::update(self, input);
         cheats::run(self);
+        aim_mouse::debug_tool::run(self);
         // run up to the boundary step() would end the frame at and end it here once,
         // not again when the next frame's first step sees it passed
         let deadline = self.next_frame_boundary;

@@ -24,6 +24,20 @@ use crate::settings::{
     game_key, CameraSource, Filter, FrameRate, GameSettings, Language, MicrophoneSource, Orientation, Presentation, Renderer, Screens, Settings, Stereo3d, TopShape,
 };
 
+/// what the Debug window shows of the running game
+pub struct DebugView {
+    pub live: zakuro_core::aim_mouse::debug_tool::Live,
+    pub invincible: bool,
+    pub full_health: bool,
+    /// each story chapter's parts, Chapter 1's first
+    pub parts: Vec<Vec<zakuro_core::aim_mouse::debug_tool::Stage>>,
+    /// the chapter the Fiend's Cauldron will start, while it's up
+    pub cauldron: Option<u8>,
+    /// why Warp can't go now
+    pub refused: Option<&'static str>,
+    pub warping: bool,
+}
+
 /// a game's Mods as its Mod List shows them
 #[derive(Debug, Clone)]
 pub struct ModList {
@@ -133,6 +147,12 @@ pub enum Action {
     ReloadCheats,
     /// show the cheats folder (no judgment)
     CheatsFolder,
+    /// the Debug window's invincibility, full health, banked hearts and warp
+    DebugInvincible(bool),
+    DebugFullHealth(bool),
+    DebugHearts(u32),
+    DebugWarp(zakuro_core::aim_mouse::debug_tool::Stage),
+    DebugCauldronChapter(u8),
     /// a Scripted Menu layer moved by the editor.
     EditorLayer(usize, [f32; 4]),
     /// a Scripted Menu layer's rule from the inspector, a snap or undo;
@@ -350,6 +370,10 @@ pub struct Menus {
     editor_guides: Vec<guides::Guide>,
     /// the cheats window, and the cheat being written in it.
     pub cheats_open: bool,
+    /// the Debug window (Developer tools), and the chapter its Warp lists, Chapter 1 being 0.
+    pub debug_open: bool,
+    debug_chapter: u8,
+    debug_hearts: u32,
     cheat_name: String,
     cheat_code: String,
     /// the Settings window: the emulator's settings and Kid Icarus's PC Preferences.
@@ -564,6 +588,7 @@ impl Menus {
             || self.mod_list.take().is_some()
             || std::mem::take(&mut self.settings_open)
             || std::mem::take(&mut self.cheats_open)
+            || std::mem::take(&mut self.debug_open)
             || std::mem::take(&mut self.multiplayer_open)
             || std::mem::take(&mut self.menu_open)
     }
@@ -580,7 +605,7 @@ impl Menus {
     /// whether any Zakuro window is open over the game, the ones the game
     /// keeps running under included: the mouse is theirs, not the aim's.
     pub fn any_open(&self) -> bool {
-        self.over_game() || self.editor_open || self.cheats_open || self.multiplayer_open || self.message.is_some()
+        self.over_game() || self.editor_open || self.cheats_open || self.debug_open || self.multiplayer_open || self.message.is_some()
     }
 
     /// the library, filling the window, waiting are the games waiting for their turn to recompile
@@ -880,6 +905,10 @@ impl Menus {
                     }
                     if look::button(ui, "Cheats", wide, false).clicked() {
                         menus.cheats_open = true;
+                    }
+                    if settings.developer_tools && look::button(ui, "Debug", wide, false).on_hover_text("Warp, invincibility and hearts. F7 opens it while playing.").clicked() {
+                        menus.menu_open = false;
+                        menus.debug_open = true;
                     }
                     if look::button(ui, "Multiplayer", wide, false).clicked() {
                         menus.multiplayer_open = true;
@@ -1861,6 +1890,76 @@ impl Menus {
         actions
     }
 
+    /// the Debug window over a game, when open: what's on, the game as it is now, and the chapters' parts to warp to
+    pub fn debug(&mut self, ctx: &egui::Context, view: &DebugView) -> Vec<Action> {
+        use zakuro_core::aim_mouse::debug_tool::{CHAPTERS, MOST_HEARTS};
+        let mut actions = Vec::new();
+        let mut open = self.debug_open;
+        egui::Window::new("Debug").open(&mut open).default_width(340.0).show(ctx, |ui| {
+            let live = &view.live;
+            match live.stage {
+                Some(stage) => ui.label(format!("Chapter {}, {}", stage.chapter + 1, stage.label())),
+                None => ui.label(RichText::new("Not in a chapter").weak()),
+            };
+            if let Some((now, most)) = live.health {
+                ui.label(format!("Health {now:.1} / {most:.0}"));
+            }
+            match (live.total_hearts, live.chapter_hearts) {
+                (Some(total), Some(chapter)) => ui.label(format!("Hearts {total} banked, {chapter} this chapter")),
+                (Some(total), None) => ui.label(format!("Hearts {total}")),
+                _ => ui.label(""),
+            };
+            heading(ui, "Cheats");
+            let mut invincible = view.invincible;
+            if ui.checkbox(&mut invincible, "Invincible").on_hover_text("Pit takes no damage.").changed() {
+                actions.push(Action::DebugInvincible(invincible));
+            }
+            let mut full_health = view.full_health;
+            if ui.checkbox(&mut full_health, "Full health").on_hover_text("Pit's health is kept full. Hits still land.").changed() {
+                actions.push(Action::DebugFullHealth(full_health));
+            }
+            ui.horizontal(|ui| {
+                ui.add(egui::DragValue::new(&mut self.debug_hearts).range(0..=MOST_HEARTS).speed(100.0).prefix("Hearts "));
+                if ui.button("Set").on_hover_text("Sets the banked hearts.").clicked() {
+                    actions.push(Action::DebugHearts(self.debug_hearts));
+                }
+            });
+            heading(ui, "Warp");
+            egui::ComboBox::from_id_salt("debug chapter")
+                .selected_text(format!("Chapter {}", self.debug_chapter + 1))
+                .show_ui(ui, |ui| {
+                    for chapter in 0..CHAPTERS {
+                        ui.selectable_value(&mut self.debug_chapter, chapter, format!("Chapter {}", chapter + 1));
+                    }
+                });
+            if let Some(chapter) = view.cauldron {
+                ui.horizontal(|ui| {
+                    ui.label(format!("The Cauldron starts Chapter {}", chapter + 1));
+                    if chapter != self.debug_chapter && ui.button(format!("Make it Chapter {}", self.debug_chapter + 1)).on_hover_text("Then Move Out, with this intensity and bet.").clicked() {
+                        actions.push(Action::DebugCauldronChapter(self.debug_chapter));
+                    }
+                });
+            }
+            let parts = view.parts.get(usize::from(self.debug_chapter)).map_or(&[][..], Vec::as_slice);
+            ui.add_enabled_ui(view.refused.is_none() && !view.warping, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for stage in parts {
+                        if ui.button(stage.label()).clicked() {
+                            actions.push(Action::DebugWarp(*stage));
+                        }
+                    }
+                });
+            });
+            if let Some(why) = view.refused.filter(|_| view.cauldron.is_none()) {
+                ui.label(RichText::new(why).color(look::SOFT));
+            } else {
+                ui.label(RichText::new("Warping loads through the game's own loading screen. Hearts picked up so far this chapter are lost.").weak().small());
+            }
+        });
+        self.debug_open = open;
+        actions
+    }
+
     /// the multiplayer window, when open, the room the player's in, or joining one and opening one
     pub fn multiplayer(&mut self, ctx: &egui::Context, settings: &mut Settings, room: Option<&RoomView>) -> Vec<Action> {
         let mut actions = Vec::new();
@@ -2421,6 +2520,8 @@ fn sound_interface_tab(ui: &mut egui::Ui, settings: &mut Settings) {
     ui.checkbox(&mut settings.mute, "Mute");
     heading(ui, "Interface");
     ui.checkbox(&mut settings.show_fps, "Show the frame rate");
+    ui.checkbox(&mut settings.developer_tools, "Developer tools")
+        .on_hover_text("The Debug window, on F7 while playing: warp to any part of a chapter, invincibility and hearts. The game saves what it changes.");
     if cfg!(windows) {
         ui.checkbox(&mut settings.show_log, "Show the log window").on_hover_text("The console window beside the game. The log is still written to its file.");
     }

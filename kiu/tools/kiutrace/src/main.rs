@@ -1034,6 +1034,26 @@ fn main() {
                     return;
                 }
             }
+            // the Debug window's game side (crates/zakuro-core/src/aim_mouse/debug_tool.rs)
+            "debuglive" => {
+                use zakuro_core::aim_mouse::debug_tool;
+                println!("  {:?}", debug_tool::live(&mut system));
+                println!("  warp refused: {:?}, cauldron chapter: {:?}", debug_tool::warp_refused(&mut system), debug_tool::cauldron_chapter(&mut system));
+            }
+            "debugparts" => {
+                for (index, stage) in zakuro_core::aim_mouse::debug_tool::chapter_parts(&mut system, num(1) as u8).iter().enumerate() {
+                    println!("  {index}: {stage:?} {}", stage.label());
+                }
+            }
+            // debugwarp <chapter index> <part index in its table>
+            "debugwarp" => match zakuro_core::aim_mouse::debug_tool::chapter_parts(&mut system, num(1) as u8).get(num(2) as usize) {
+                Some(&stage) => system.aim_mouse.get_or_insert_with(Default::default).debug.warp(stage),
+                None => println!("  no such part"),
+            },
+            "invincible" => system.aim_mouse.get_or_insert_with(Default::default).debug.invincible = words.len() == 1 || num(1) != 0,
+            "fullhealth" => system.aim_mouse.get_or_insert_with(Default::default).debug.full_health = words.len() == 1 || num(1) != 0,
+            "debughearts" => zakuro_core::aim_mouse::debug_tool::set_total_hearts(&mut system, num(1)),
+            "cauldronchapter" => println!("  {}", zakuro_core::aim_mouse::debug_tool::set_cauldron_chapter(&mut system, num(1) as u8)),
             other => eprintln!("line {}: unknown command {other}", number + 1),
         }
     }

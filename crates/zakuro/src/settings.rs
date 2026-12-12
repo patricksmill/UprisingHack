@@ -852,6 +852,8 @@ pub struct Settings {
     pub volume: f32,
     pub mute: bool,
     pub show_fps: bool,
+    /// the Debug window on F7 (warp, invincibility, hearts), for testing
+    pub developer_tools: bool,
     /// the console window beside the game, where the log scrolls (Windows)
     #[serde(default = "yes")]
     pub show_log: bool,
@@ -915,6 +917,7 @@ impl Default for Settings {
             volume: 1.0,
             mute: false,
             show_fps: false,
+            developer_tools: false,
             show_log: true,
             background: None,
             background_opacity: 0.35,
