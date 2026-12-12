@@ -16,9 +16,15 @@ pub fn download_name() -> &'static str {
 }
 
 /// the computer's own compiler (or CC's), at -O1 like the downloaded one, so every build is the same
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn system() -> Result<Compiler, String> {
     recomp3ds::compile::check(None).map(|compiler| compiler.optimizing(Optimization::O1))
+}
+
+#[cfg(target_os = "macos")]
+fn system() -> Result<Compiler, String> {
+    let compiler = recomp3ds::compile::check(None)?;
+    probe(compiler).ok_or_else(|| "The C compiler could not build a native macOS dylib".to_owned())
 }
 
 #[cfg(windows)]
@@ -36,7 +42,7 @@ fn system() -> Result<Compiler, String> {
     candidates.filter_map(probe).next().ok_or_else(|| "No installed C compiler could build a Windows DLL".to_owned())
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn probe(compiler: Compiler) -> Option<Compiler> {
     use recomp3ds::compile::{Pace, compile};
 
@@ -53,18 +59,50 @@ fn probe(compiler: Compiler) -> Option<Compiler> {
     }
     let source = "probe.c";
     let arch = if cfg!(target_arch = "aarch64") { "__aarch64__" } else { "__x86_64__" };
+    #[cfg(windows)]
+    let (platform, export) = ("_WIN32", "__declspec(dllexport)");
+    #[cfg(target_os = "macos")]
+    let (platform, export) = ("__APPLE__", r#"__attribute__((visibility("default")))"#);
+    let library = dir.join("probe").with_extension(std::env::consts::DLL_EXTENSION);
     let result = std::fs::write(
         dir.join(source),
-        format!("#if !defined(_WIN32) || !defined({arch})\n#error Wrong compiler target\n#endif\n#include <stdint.h>\n__declspec(dllexport) uint32_t probe(void) {{ return 0; }}\n"),
+        format!("#if !defined({platform}) || !defined({arch})\n#error Wrong compiler target\n#endif\n#include <stdint.h>\n{export} uint32_t probe(void) {{ return 0; }}\n"),
     )
     .map_err(|error| error.to_string())
-    .and_then(|()| compile(&compiler, &dir, &[source.to_owned()], &dir.join("probe.dll"), &|_, _| true, Pace::Full));
+    .and_then(|()| compile(&compiler, &dir, &[source.to_owned()], &library, &|_, _| true, Pace::Full));
+    #[cfg(target_os = "macos")]
+    let result = result.and_then(|_| check_dylib(&library));
     let _ = std::fs::remove_dir_all(&dir);
     if let Err(error) = result {
         log::debug!("Compiler probe failed for {}: {error}", compiler.describe());
         return None;
     }
     Some(compiler)
+}
+
+#[cfg(target_os = "macos")]
+fn check_dylib(path: &Path) -> Result<(), String> {
+    let path = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).map_err(|e| e.to_string())?;
+    // The probe is our own freshly compiled C file. Keep the handle alive through symbol lookup.
+    unsafe {
+        let handle = libc::dlopen(path.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+        if handle.is_null() {
+            return Err("macOS could not load the compiler probe".to_owned());
+        }
+        let symbol = libc::dlsym(handle, c"probe".as_ptr());
+        libc::dlclose(handle);
+        if symbol.is_null() {
+            return Err("Missing probe export".to_owned());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+#[ignore = "requires a native C toolchain"]
+fn macos_compiler_loads_native_dylib() {
+    system().unwrap();
 }
 
 /// the compiler to recompile w/, no questions asked: on Windows the LLVM-MinGW UprisingHack downloaded, else the
