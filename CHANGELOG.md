@@ -17,6 +17,7 @@ Write the line for a player, not a developer, and end it with the pull request n
 
 ### Changed
 
+- **Faster recompiles**: Kid Icarus: Uprising now optimizes its hot functions at `-O1` and compiles the rest at `-O0` with parallel codegen, cutting a fresh recompile from about 6 minutes to under 4 on Windows (even in low-power mode).
 - **Expanded game memory headroom**: Kid Icarus: Uprising now boots with 112 MiB of application memory (+48 MiB over retail), giving Options screens, chapter transitions, and high-resolution GPU command lists plenty of room without hitting out-of-memory limits. (#140)
 - **Pooled Vulkan GPU memory**: the Vulkan renderer now pools GPU memory blocks and evicts idle render surfaces automatically, preventing VRAM growth during long play sessions and allowing many more HD texture-pack replacements. (#140)
 - Save states now record the expanded memory layout while continuing to load older save states cleanly. (#140)

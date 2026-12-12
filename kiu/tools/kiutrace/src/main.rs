@@ -162,8 +162,17 @@ fn main() {
     });
     // A comparison with the unhooked library must use a script with no hooks.
     if let Some(library) = system.recompiled.as_mut().filter(|_| std::env::var_os("KIUTRACE_NO_HOOKS").is_none()) {
+        let mut native = 0usize;
         for address in zakuro_core::aim_mouse::hook_addresses(system.build) {
-            println!("interpreting at 0x{address:08X}: {} functions", library.interpret_at(system.build.game(address)));
+            let game = system.build.game(address);
+            if library.has_hook(game) {
+                native += 1;
+            } else {
+                println!("interpreting at 0x{address:08X}: {} functions", library.interpret_at(game));
+            }
+        }
+        if native > 0 {
+            println!("native hooks in recompiled code: {native}");
         }
     }
     let mut input = InputState::default();
@@ -215,7 +224,8 @@ fn main() {
                     }
                 }
                 if words[0] == "profile" {
-                    for (thread, pc, hits) in system.hot_spots(30) {
+                    let count = words.get(2).and_then(|w| w.parse().ok()).unwrap_or(30);
+                    for (thread, pc, hits) in system.hot_spots(count) {
                         println!("  {pc:08X} {hits:8} {thread}");
                     }
                     system.profile = None;
@@ -729,6 +739,13 @@ fn main() {
                         mib(gpu.pool_used_bytes),
                         mib(gpu.dedicated_bytes),
                         mib(gpu.peak_bytes),
+                    );
+                    println!(
+                        "  rings      : {:.2} MiB total (peak {:.2} MiB/batch, {} ring flushes, {} heap flushes)",
+                        mib(gpu.ring_bytes),
+                        mib(gpu.ring_peak_used),
+                        gpu.ring_flushes,
+                        gpu.heap_flushes,
                     );
                     println!(
                         "  resources  : {} surfaces, {} textures, {} copies, {} replaced ({:.2} MiB)",

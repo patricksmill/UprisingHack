@@ -35,6 +35,8 @@ pub(super) const PLACES: [u32; 5] = [
     ATTACH_GUARD,
 ];
 
+pub(super) const TARGETS: [u32; 2] = [AWARD_RETURN, ATTACH_EXIT];
+
 fn retry(system: &mut System) {
     let r4 = system.cpu.regs[4];
     let zero = 0u32.to_le_bytes();

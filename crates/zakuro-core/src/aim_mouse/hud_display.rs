@@ -61,6 +61,9 @@ pub(super) const PLACES: [u32; 11] = [
     HEALTH, TOGETHER_HEALTH, SCORE, VIEW_PROMPT, BATTERY, WIFI, AUTOSAVE, DRAW_PORTRAITS, SPECIAL_ORB, POWERS, HEARTS,
 ];
 
+/// intra-function resume targets that hidden elements jump to
+pub(super) const TARGETS: [u32; 4] = [BATTERY_END, WIFI_END, AUTOSAVE_SKIPPED, HEARTS_END];
+
 /// what a hidden element's place does instead: return from the draw, or
 /// go on at the address given
 #[derive(Debug, PartialEq, Eq)]

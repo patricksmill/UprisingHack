@@ -66,6 +66,18 @@ pub(crate) const ITEM_DESTROY: u32 = 0x007F_F96C;
 const MAIN_AIR_IDLE: u32 = 0x00C9_B900;
 const MAIN_IDLE: u32 = 0x00C9_B914;
 
+/// The 5 executable instruction addresses of the 60 FPS patch (the 6th word,
+/// `STEP_FRAMES` at 0x00828E30, is a float literal read by `vldr`). Hooking
+/// these lets High Refresh Mode run natively in recompiled code without
+/// calling `library.interpret_at(...)`.
+pub(crate) const SIXTY_FPS_HOOKS: [u32; 5] = [
+    0x0048_A7E4,
+    0x0048_A7EC,
+    0x0091_041C,
+    0x0082_8E8C,
+    0x0057_A98C,
+];
+
 /// All hook sites owned by variable_step, for `aim_mouse::PLACES`.
 pub(crate) const PLACES: [u32; 12] = [
     UPDATES,
@@ -162,19 +174,24 @@ pub(crate) fn engage(system: &mut System) -> Option<bool> {
     Some(wrote)
 }
 
-/// writes the patch's words into the game's own and has the interpreter run
-/// the functions they are in, whose recompiled code is the game's. true if
-/// it wrote them; a game already patched, or not the build they are for, is
-/// left as it is.
+/// writes the patch's words into the game's own. When the recompiled library
+/// natively hooks the 5 code sites (ABI >= 9), no function is forced into the
+/// interpreter; older libraries fall back to `library.interpret_at(at)`.
+/// true if it wrote them; a game already patched, or not the build they are
+/// for, is left as it is.
 pub(crate) fn write_sixty_fps(system: &mut System) -> bool {
     if sixty(system) != Sixty::Original {
         return false;
     }
     for &(at, _, patched) in &SIXTY_FPS {
-        let at = region::game(system, at);
-        system.memory.write32_privileged(at, patched);
-        if let Some(library) = system.recompiled.as_mut() {
-            library.interpret_at(at);
+        let game_at = region::game(system, at);
+        system.memory.write32_privileged(game_at, patched);
+        if at != STEP_FRAMES {
+            if let Some(library) = system.recompiled.as_mut() {
+                if !library.has_hook(game_at) {
+                    library.interpret_at(game_at);
+                }
+            }
         }
     }
     true
@@ -265,6 +282,7 @@ pub(crate) fn apply(system: &mut System, pc: u32) {
 /// dispatches a USA hook address for variable_step.
 pub(crate) fn apply_usa(system: &mut System, pc: u32) {
     match pc {
+        0x0048_A7E4 | 0x0048_A7EC | 0x0091_041C | 0x0082_8E8C | 0x0057_A98C => apply_sixty_fps(system, pc),
         UPDATES => count_updates(system),
         STEP => set_step(system),
         SECONDS => set_seconds(system),
@@ -279,6 +297,33 @@ pub(crate) fn apply_usa(system: &mut System, pc: u32) {
         ITEM_DESTROY => item_destroy(system),
         _ => {}
     }
+}
+
+/// runs the 5 patched instructions of the 60 FPS patch natively inside recompiled code
+/// when `variable_step` wrote the patch (so those functions stay recompiled).
+fn apply_sixty_fps(system: &mut System, pc: u32) {
+    if !system.variable_step.as_ref().is_some_and(|state| state.wrote_sixty_fps) {
+        return;
+    }
+    match pc {
+        // mov r0, #60
+        0x0048_A7E4 => system.cpu.regs[0] = 60,
+        // mov r0, #1
+        0x0048_A7EC => system.cpu.regs[0] = 1,
+        // mov r2, #0
+        0x0091_041C => system.cpu.regs[2] = 0,
+        // add r6, r1, r0
+        0x0082_8E8C => system.cpu.regs[6] = system.cpu.regs[1].wrapping_add(system.cpu.regs[0]),
+        // movs r0, r8
+        0x0057_A98C => {
+            let v = system.cpu.regs[8];
+            system.cpu.regs[0] = v;
+            system.cpu.cpsr.n = (v >> 31) != 0;
+            system.cpu.cpsr.z = v == 0;
+        }
+        _ => return,
+    }
+    system.cpu.regs[15] = system.cpu.regs[15].wrapping_add(4);
 }
 
 fn active_step(system: &mut System) -> Option<f32> {

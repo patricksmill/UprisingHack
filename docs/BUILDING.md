@@ -73,7 +73,7 @@ rustflags = ["-C", "link-arg=-fuse-ld=lld"]
 
 On the setup screen, drop `kiu/dumps/kiu.cci` on the window or press
 **Choose your dump…**. UprisingHack remembers it and recompiles it, which
-takes around 10 minutes and needs a C compiler. Zakuro uses gcc or clang
+takes a few minutes (under 4 minutes on Windows, even in low-power mode) and needs a C compiler. Zakuro uses gcc or clang
 when it finds one, and otherwise offers to download Zig into its own folder.
 When 3dsrecomp or the C Overrides change, the next launch recompiles again
 by default. You can turn this off in the Settings Window under **Game**.

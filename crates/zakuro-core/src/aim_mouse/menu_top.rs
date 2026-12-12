@@ -61,6 +61,7 @@ pub(super) struct MenuTop {
     /// whether the edited Screen has a saved order.
     ordered: bool,
     draw_order: Vec<usize>,
+    batch_next: usize,
     native: Vec<(u32, Vec<u8>)>,
     clip: Option<(Placement, bool)>,
     scissor_back: Option<(u32, [u8; 16])>,
@@ -2336,6 +2337,7 @@ impl AimMouse {
 const CATEGORY_STEP: u32 = 0x001C66CC;
 const CATEGORY_TAKE: u32 = 0x001C670C;
 const CATEGORY_NONE: u32 = 0x001C66E4;
+pub(super) const TARGETS: [u32; 4] = [CATEGORY_TAKE, CATEGORY_NONE, 0x002BC66C, 0x002BC6E8];
 const CATEGORY: u32 = 0xDC;
 const CATEGORY_BEFORE: u32 = 0xE0;
 const CATEGORY_BACK: usize = 10;
@@ -3494,6 +3496,7 @@ pub(super) fn begin(system: &mut System) -> bool {
     menu_top.ordered = saved_order.is_some();
     menu_top.layer_order = layer_order;
     menu_top.draw_order = order;
+    menu_top.batch_next = 0;
     menu_top.tile_places = tile_places;
     let idols_list = !bottom_layers(index).is_empty() && {
         let found = std::cell::Cell::new(false);
@@ -3504,7 +3507,7 @@ pub(super) fn begin(system: &mut System) -> bool {
     let mut moved = Vec::new();
     place_scene(system, top, top, native, true, false, &mut moved);
     if system.aim_mouse.as_ref().unwrap().menu_top.file_select() {
-        file_models(system, top, None, &mut moved);
+        file_models(system, top, None, &[], &mut moved);
     }
     if index == 12 { filter_models(system, top, true, false, &mut moved, |name| name != "MenCmnUpHeart0000"); }
     let trace_models = std::env::var_os("KIUTRACE_MENU_MODELS").is_some();
@@ -3552,9 +3555,10 @@ fn place_scene(system: &mut System, top: u32, drawing: u32, place: Placement, to
     crop_camera(system, camera, if isolated { place.from } else { [0.0, 0.0, size[0], size[1]] }, size, top_camera, moved);
 }
 
-fn filter_models(system: &mut System, drawing: u32, top: bool, foreground: bool, moved: &mut Vec<(u32, Vec<u8>)>, keep: impl Fn(&str) -> bool) {
+fn filter_models(system: &mut System, drawing: u32, top: bool, foreground: bool, moved: &mut Vec<(u32, Vec<u8>)>, keep: impl Fn(&str) -> bool) -> usize {
     let scene = read_word(system, drawing + 0x40);
     let layers = read_word(system, scene + SCENE_LAYERS);
+    let mut total = 0;
     for layer in if top { 0..16 } else { BOTTOM_LAYERS } {
         let list = read_word(system, layers + layer * LAYER_SIZE + 4);
         if list == 0 { continue; }
@@ -3562,6 +3566,7 @@ fn filter_models(system: &mut System, drawing: u32, top: bool, foreground: bool,
         if end < start || end - start > 0x1000 { continue; }
         let models: Vec<u32> = (start..end).step_by(4).map(|at| read_word(system, at)).collect();
         let kept: Vec<u32> = models.iter().copied().filter(|&model| keep(&model_name(system, model))).collect();
+        total += kept.len();
         if foreground { for &model in &kept { foreground_materials(system, model, moved); } }
         if kept.len() != models.len() {
             let bytes: Vec<u8> = kept.iter().flat_map(|model| model.to_le_bytes()).collect();
@@ -3569,41 +3574,68 @@ fn filter_models(system: &mut System, drawing: u32, top: bool, foreground: bool,
             change(system, moved, list + 0x1C, &(start + bytes.len() as u32).to_le_bytes());
         }
     }
+    total
+}
+
+fn same_placement(a: Placement, b: Placement) -> bool {
+    a.from.iter().zip(b.from).all(|(x, y)| (x - y).abs() < 0.01)
+        && a.to.iter().zip(b.to).all(|(x, y)| (x - y).abs() < 0.01)
+}
+
+fn file_top_node(model: Option<&str>, node: &str) -> bool {
+    match model {
+        None => !node.starts_with("NN_U") && node != "fade" && !node.starts_with("RotObj"),
+        Some("NN_U0000") => matches!(node, "NN_U0000" | "NN_U0001" | "NN_U0002" | "fade"),
+        Some("NN_U0004") => matches!(node, "NN_U0004" | "NN_U0010"),
+        Some(model) => node == model,
+    }
 }
 
 // File Select's books are 3D meshes: keep their native depth and material
 // ordering. The 2D foreground override flattens their covers behind other faces.
 // Book meshes use the full shown viewport and a placed projection. Font
 // ownership is checked in native coordinates, not projected coordinates.
-fn file_models(system: &mut System, drawing: u32, part: Option<&Part>, moved: &mut Vec<(u32, Vec<u8>)>) {
+fn file_models(system: &mut System, drawing: u32, part: Option<&Part>, top_batch: &[&str], moved: &mut Vec<(u32, Vec<u8>)>) -> bool {
     let scene = read_word(system, drawing + 0x40);
     let layers = read_word(system, scene + SCENE_LAYERS);
-    for layer in 0..0x13 {
+    let mut kept_any = false;
+    let range = if part.is_none_or(|p| p.top) { 0..16 } else { BOTTOM_LAYERS };
+    for layer in range {
         let list = read_word(system, layers + layer * LAYER_SIZE + 4);
         if list == 0 { continue; }
         let (start, end) = (read_word(system, list + 0x18), read_word(system, list + 0x1C));
         if end < start || end - start > 0x1000 { continue; }
-        for at in (start..end).step_by(4) {
-            let model = read_word(system, at);
+        let models: Vec<u32> = (start..end).step_by(4).map(|at| read_word(system, at)).collect();
+        let kept: Vec<u32> = models.iter().copied().filter(|&model| {
             let name = model_name(system, model);
-            let selected = part.is_some_and(|part| if part.dialog {
+            part.is_some_and(|part| if part.dialog {
                 name == part.model.unwrap_or("MenCmnWindowBt0000")
             } else if part.top {
                 name == "MenSelFileUp0001"
-            } else { name == part.model.unwrap_or("MenDemoBt0000") });
-            // The upper model also contains the backdrop and corner artwork.
-            show_nodes(system, moved, model, |node| selected && part.is_some_and(|part| if part.dialog {
-                part.model != Some("MenSelfileBt0100") || node == "BBG2"
-            } else if part.top {
-                match part.model {
-                    None => !node.starts_with("NN_U") && node != "fade" && !node.starts_with("RotObj"),
-                    Some("NN_U0000") => matches!(node, "NN_U0000" | "NN_U0001" | "NN_U0002" | "fade"),
-                    Some("NN_U0004") => matches!(node, "NN_U0004" | "NN_U0010"),
-                    Some(model) => node == model,
-                }
-            } else { !node.starts_with("RotObj") }));
+            } else { name == part.model.unwrap_or("MenDemoBt0000") })
+        }).collect();
+        if kept.len() != models.len() {
+            let bytes: Vec<u8> = kept.iter().flat_map(|model| model.to_le_bytes()).collect();
+            change(system, moved, start, &bytes);
+            change(system, moved, list + 0x1C, &(start + bytes.len() as u32).to_le_bytes());
+        }
+        if let Some(part) = part {
+            for &model in &kept {
+                kept_any = true;
+                // The upper model also contains the backdrop and corner artwork.
+                show_nodes(system, moved, model, |node| if part.dialog {
+                    part.model != Some("MenSelfileBt0100") || node == "BBG2"
+                } else if part.top {
+                    if !top_batch.is_empty() {
+                        top_batch.iter().any(|&m| file_top_node(Some(m), node))
+                    } else {
+                        file_top_node(part.model, node)
+                    }
+                } else { !node.starts_with("RotObj") });
+            }
         }
     }
+    kept_any
 }
 
 /// What one Chapter Select Row draws: its chapter, the thumbnail's center
@@ -4134,7 +4166,8 @@ pub(super) fn bottom_translucent(system: &mut System) {
 pub(super) fn bottom_text(system: &mut System) {
     if system.aim_mouse.as_ref().is_some_and(|mouse| mouse.menu_top.file_select()) {
         if let Some(Drawing::MenuTop(step)) = drawing(system) {
-            if system.aim_mouse.as_ref().unwrap().menu_top.part(step / 8).is_some_and(|part| !part.top && part.model.is_none()) {
+            if system.aim_mouse.as_ref().unwrap().menu_top.part(step / 8).is_some_and(|part|
+                !part.top && !part.dialog && part.file_book().is_none() && part.model != Some("MenDemoBt0000")) {
                 system.cpu.regs[15] = region::game(system, BOTTOM_TEXT + 4);
             }
         }
@@ -4213,7 +4246,8 @@ pub(super) fn draw(system: &mut System) -> bool {
             }
         }
         put_back(system, &back.moved);
-        step / 8 + 1
+        let batch = system.aim_mouse.as_mut().map_or(0, |mouse| std::mem::take(&mut mouse.menu_top.batch_next));
+        batch.max(step / 8 + 1)
     } else {
         if system.aim_mouse.as_ref().is_none_or(|mouse| mouse.menu_top.active.is_none()) { return false; }
         let moved = system.aim_mouse.as_mut().map(|mouse| std::mem::take(&mut mouse.menu_top.native)).unwrap_or_default();
@@ -4308,8 +4342,32 @@ fn draw_part(system: &mut System, top: u32, next: usize) -> bool {
         // guard band also enlarges models whose camera setup resets the lens.
         place_scene(system, top, drawing, part.place, part.top, false, &mut moved);
     }
+    let mut batch_end = next + 1;
     if system.aim_mouse.as_ref().unwrap().menu_top.file_select() {
-        file_models(system, drawing, Some(&part), &mut moved);
+        let mut top_batch = Vec::new();
+        if part.top && part.model.is_some() && !part.dialog {
+            let menu_top = &system.aim_mouse.as_ref().unwrap().menu_top;
+            if let Some(first) = part.model {
+                top_batch.push(first);
+                while let Some(other) = menu_top.part(batch_end) {
+                    let other_place = menu_top.tile_places.get(batch_end).copied().flatten()
+                        .map_or(other.place, |to| Placement { from: other.place.from, to });
+                    if other.top && !other.dialog && same_placement(part.place, other_place) {
+                        if let Some(model) = other.model {
+                            top_batch.push(model);
+                            batch_end += 1;
+                            continue;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+        let kept = file_models(system, drawing, Some(&part), &top_batch, &mut moved);
+        if !kept && !(part.top && part.model.is_none()) {
+            put_back(system, &moved);
+            return draw_part(system, top, batch_end);
+        }
     } else if part.chapter {
         // the Band is the scenery's rainbow: its nodes are the backdrop's
         let scenery = system.aim_mouse.as_ref().unwrap().menu_top.chapter_top_layer(next).is_some_and(chapter_scenery);
@@ -4375,7 +4433,17 @@ fn draw_part(system: &mut System, top: u32, next: usize) -> bool {
         let owned = |name: &str| owner.is_some_and(|owner| owner.strip_suffix('*').map_or(owner == name, |prefix| name.starts_with(prefix)));
         let dialog = system.aim_mouse.as_ref().unwrap().menu_top.dialog;
         let whole = dialog.filter(|dialog| dialog.nodes.is_none()).map(|dialog| dialog.model);
-        filter_models(system, drawing, false, true, &mut moved, |name| owned(name) && whole != Some(name));
+        let kept = filter_models(system, drawing, false, true, &mut moved, |name| owned(name) && whole != Some(name));
+        if kept == 0 && !part.dialog {
+            let has_text = {
+                let menu_top = &system.aim_mouse.as_ref().unwrap().menu_top;
+                armory_board(index) && board_text_now(index, part.model, menu_top.idols_list, menu_top.fuse_phase)
+            };
+            if !has_text {
+                put_back(system, &moved);
+                return draw_part(system, top, batch_end);
+            }
+        }
         let layers = read_word(system, scene + SCENE_LAYERS);
         for layer in BOTTOM_LAYERS {
             let list = read_word(system, layers + layer * LAYER_SIZE + 4);
@@ -4395,9 +4463,19 @@ fn draw_part(system: &mut System, top: u32, next: usize) -> bool {
         // while a Dialog is up only its layer draws the choice box
         let dialog = system.aim_mouse.as_ref().unwrap().menu_top.dialog;
         let boxed = dialog.filter(|dialog| !part.dialog && dialog.nodes.is_none()).map(|dialog| dialog.model);
-        filter_models(system, drawing, part.top, !part.top, &mut moved, |name| boxed != Some(name) && (
+        let kept = filter_models(system, drawing, part.top, !part.top, &mut moved, |name| boxed != Some(name) && (
             part.model.is_none_or(|model| name == model || board_companions(model).contains(&name))
                 || (slider && matches!(name, "MenOptionSoundBt0001" | "MenOptionSoundBt0006"))));
+        if kept == 0 && !part.top && !part.dialog && part.model.is_some() {
+            let has_text = {
+                let menu_top = &system.aim_mouse.as_ref().unwrap().menu_top;
+                armory_board(index) && board_text_now(index, part.model, menu_top.idols_list, menu_top.fuse_phase)
+            };
+            if !has_text {
+                put_back(system, &moved);
+                return draw_part(system, top, batch_end);
+            }
+        }
         // a Dialog drawing only some nodes of its model: those in its layer,
         // the rest in the Screen's
         if let Some(dialog) = dialog.filter(|dialog| dialog.nodes.is_some() && !part.top) {
@@ -4417,7 +4495,9 @@ fn draw_part(system: &mut System, top: u32, next: usize) -> bool {
         }
     }
     if !part.top { change(system, &mut moved, bottom + 0x60, &[0; 4]); }
-    system.aim_mouse.as_mut().unwrap().menu_top.clip = Some((part.place, part.top));
+    let menu_top = &mut system.aim_mouse.as_mut().unwrap().menu_top;
+    menu_top.batch_next = batch_end;
+    menu_top.clip = Some((part.place, part.top));
     set_clip(system, Drawing::MenuTop(next * 8), moved);
     true
 }
@@ -4649,6 +4729,34 @@ mod tests {
             assert_eq!(text(&mut system, TOP_TEXT), !board, "part {part}");
             assert_eq!(system.cpu.regs[15], if board { TOP_TEXT } else { TOP_TEXT_DRAWN }, "part {part}");
         }
+    }
+
+    #[test]
+    fn file_select_glyphless_bottom_parts_skip_bottom_text() {
+        let mut system = System::new(crate::Config::default());
+        // 0..=2 are the save books (keep bottom text), 3 is Back, 4 is How to Play, 7 is bottom background (skip)
+        for (part, should_skip) in [(0, false), (1, false), (2, false), (3, true), (4, true), (7, true)] {
+            let mut mouse = shown(0);
+            mouse.menu_top.active = Some((0, 0, 0, false));
+            mouse.menu_top.draw_order = vec![part];
+            mouse.saved = Some(Saved { regs: [0; 16], cpsr: system.cpu.cpsr, vfp: [0; 32], drawing: Drawing::MenuTop(0), moved: Vec::new() });
+            system.aim_mouse = Some(mouse);
+            system.cpu.regs[15] = BOTTOM_TEXT;
+            bottom_text(&mut system);
+            assert_eq!(system.cpu.regs[15], if should_skip { BOTTOM_TEXT + 4 } else { BOTTOM_TEXT }, "part {part}");
+        }
+    }
+
+    #[test]
+    fn same_placement_matches_identical_layers_and_rejects_shifted_ones() {
+        let a = Placement { from: [0.0, 0.0, 400.0, 240.0], to: [0.0, 0.12, 399.99, 241.52] };
+        let b = Placement { from: [0.0, 0.0, 400.0, 240.0], to: [0.001, 0.12, 399.99, 241.52] };
+        let c = Placement { from: [0.0, 0.0, 400.0, 240.0], to: [0.0, 1.12, 399.99, 241.52] };
+        assert!(same_placement(a, b));
+        assert!(!same_placement(a, c));
+        assert!(file_top_node(Some("NN_U0004"), "NN_U0010"));
+        assert!(file_top_node(Some("NN_U0005"), "NN_U0005"));
+        assert!(!file_top_node(Some("NN_U0005"), "NN_U0003"));
     }
 
     #[test]

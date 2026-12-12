@@ -69,6 +69,8 @@ pub(super) const PLACES: [u32; 14] = [
     FONT_QUEUE,
 ];
 
+pub(super) const TARGETS: [u32; 3] = [LIST_MISS, ROW_TOUCHED, ACTIVATE_ALLOWED];
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Page {
     #[default]

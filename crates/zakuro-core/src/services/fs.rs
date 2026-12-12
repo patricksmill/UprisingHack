@@ -991,13 +991,15 @@ fn open_file(
                 MEDIA_NAND => open_system_archive(system, archive_path),
                 MEDIA_GAMECARD => {
                     let kind = system.memory.read32(path_ptr + 8);
-                    open_ncch_kind(system, kind)
+                    let exefs_name = read_exefs_name(system, path_ptr + 12, path_size.saturating_sub(12));
+                    open_ncch_kind(system, kind, exefs_name.as_deref())
                 }
                 MEDIA_SDMC => {
                     let content_index = system.memory.read32(path_ptr + 4) as u16;
                     let kind = system.memory.read32(path_ptr + 8);
+                    let exefs_name = read_exefs_name(system, path_ptr + 12, path_size.saturating_sub(12));
                     let title_id = (archive_path.high_program_id as u64) << 32 | archive_path.low_program_id as u64;
-                    open_sd_title(system, title_id, content_index, kind)
+                    open_sd_title(system, title_id, content_index, kind, exefs_name.as_deref())
                 }
                 other => {
                     log::warn!(
@@ -1022,15 +1024,31 @@ fn open_self_ncch(
     path_size: u32,
     path_ptr: u32,
 ) -> Option<u32> {
-    // a binary path picks which part of the NCCH, an empty path means RomFS
-    let kind = if path_type == PATH_BINARY && path_size >= 4 {
+    // a binary path picks which part of the NCCH (u32 kind, followed by an 8-byte ExeFS entry name for kind 2),
+    // an empty path means RomFS
+    let (kind, exefs_name) = if path_type == PATH_BINARY && path_size >= 4 {
         use zakuro_cpu::Bus;
-        system.memory.read32(path_ptr)
+        let kind = system.memory.read32(path_ptr);
+        let name = read_exefs_name(system, path_ptr + 4, path_size.saturating_sub(4));
+        (kind, name)
     } else {
-        SELF_NCCH_ROMFS
+        (SELF_NCCH_ROMFS, None)
     };
 
-    open_ncch_kind(system, kind)
+    open_ncch_kind(system, kind, exefs_name.as_deref())
+}
+
+/// reads an 8-byte null-padded ExeFS entry name from a binary NCCH file path
+fn read_exefs_name(system: &mut System, ptr: u32, avail: u32) -> Option<String> {
+    if avail == 0 {
+        return None;
+    }
+    let mut raw = [0u8; 8];
+    let len = (avail as usize).min(raw.len());
+    system.memory.read_bytes(ptr, &mut raw[..len]);
+    let end = raw[..len].iter().position(|&b| b == 0).unwrap_or(len);
+    let name = std::str::from_utf8(&raw[..end]).ok()?;
+    if name.is_empty() { None } else { Some(name.to_string()) }
 }
 
 /// opens one of the system's shared data archives on NAND
@@ -1063,7 +1081,7 @@ fn system_archive_data(path: NcchArchivePath, data_dir: Option<&std::path::Path>
     }
 }
 
-fn open_ncch_kind(system: &mut System, kind: u32) -> Option<u32> {
+fn open_ncch_kind(system: &mut System, kind: u32, exefs_name: Option<&str>) -> Option<u32> {
     let title = system.title.as_ref()?;
     match kind {
         // the update's RomFS, a game opens it besides its own, its own when there's no update
@@ -1077,9 +1095,19 @@ fn open_ncch_kind(system: &mut System, kind: u32) -> Option<u32> {
             Some(system.services.fs.add_file(OpenFile { path: path.into(), backing }))
         }
         SELF_NCCH_CODE | SELF_NCCH_EXEFS => {
-            let data = title.exefs_file(".code")?.to_vec();
+            let name = if kind == SELF_NCCH_EXEFS {
+                exefs_name.unwrap_or(".code")
+            } else {
+                ".code"
+            };
+            let Some(data) = title.exefs_file(name) else {
+                log::warn!("fs: ExeFS entry {name:?} not found");
+                return None;
+            };
+            let data = data.to_vec();
+            log::debug!("fs: opened exefs:/{name} ({} bytes)", data.len());
             Some(system.services.fs.add_file(OpenFile {
-                path: "exefs:/.code".into(),
+                path: format!("exefs:/{name}"),
                 backing: FileBacking::Memory(data),
             }))
         }
@@ -1103,13 +1131,13 @@ fn romfs_backing(title: &zakuro_fs::Title) -> Option<FileBacking> {
 
 /// opens a title on the SD card thru the NCCH archive, the game itself installed from a CIA, its update,
 /// or the content of an index of its DLC
-fn open_sd_title(system: &mut System, title_id: u64, content_index: u16, kind: u32) -> Option<u32> {
+fn open_sd_title(system: &mut System, title_id: u64, content_index: u16, kind: u32, exefs_name: Option<&str>) -> Option<u32> {
     let title = system.title.as_ref()?;
     if title_id == title.program_id() {
-        return open_ncch_kind(system, kind);
+        return open_ncch_kind(system, kind, exefs_name);
     }
     if title.update().is_some_and(|update| update.title_id == title_id) {
-        return open_ncch_kind(system, if kind == SELF_NCCH_ROMFS { SELF_NCCH_UPDATE_ROMFS } else { kind });
+        return open_ncch_kind(system, if kind == SELF_NCCH_ROMFS { SELF_NCCH_UPDATE_ROMFS } else { kind }, exefs_name);
     }
     let Some(dlc) = system.dlc.iter().find(|dlc| dlc.title_id == title_id) else {
         log::warn!("fs: {title_id:016X} is not on the SD card");
@@ -1212,3 +1240,28 @@ fn decode_path(system: &mut System, path_type: u32, path_size: u32, path_ptr: u3
 
 /// kept so the descriptor helper stays in scope for the mapped buffer replies above, they build their descriptors by hand
 pub const _MAPPED_BUFFER_RW: u32 = Descriptor::static_buffer(0, 0);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::tests::system_with_thread;
+
+    #[test]
+    fn reads_exefs_entry_name_from_binary_path() {
+        let (mut system, buffer) = system_with_thread();
+        let addr = buffer.address() + 0x100;
+
+        // null-padded 8-byte name, as in ARCHIVE_SELF_NCCH [kind=2, "icon\0\0\0\0"]
+        system.memory.write_bytes(addr, b"icon\0\0\0\0");
+        assert_eq!(read_exefs_name(&mut system, addr, 8).as_deref(), Some("icon"));
+
+        // full 8-byte name with no trailing null
+        system.memory.write_bytes(addr, b"12345678");
+        assert_eq!(read_exefs_name(&mut system, addr, 8).as_deref(), Some("12345678"));
+
+        // empty or absent name falls back to None
+        system.memory.write_bytes(addr, b"\0\0\0\0\0\0\0\0");
+        assert_eq!(read_exefs_name(&mut system, addr, 8), None);
+        assert_eq!(read_exefs_name(&mut system, addr, 0), None);
+    }
+}

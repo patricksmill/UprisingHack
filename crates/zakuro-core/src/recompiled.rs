@@ -413,7 +413,30 @@ unsafe extern "C" fn svc(ctx: *mut Context, number: u32) {
     }
 }
 
-static HOST: Host = Host { read8, read16, read32, write8, write16, write32, interpret, lookup, svc };
+/// runs a host hook right before the instruction at address, natively inside recompiled code
+unsafe extern "C" fn hook(ctx: *mut Context, address: u32) {
+    unsafe {
+        let machine = machine(ctx);
+        let ctx = &mut *ctx;
+        machine.caught_up(ctx);
+        machine.take_back(ctx);
+        let system = &mut *machine.system;
+        load(ctx, &mut system.cpu);
+        system.cpu.regs[15] = address;
+        if system.aim_mouse.is_some() {
+            let start = system.host_timings.as_ref().map(|_| std::time::Instant::now());
+            crate::aim_mouse::apply(system, address);
+            if let (Some(timing), Some(start)) = (&mut system.host_timings, start) {
+                timing.hooks.record(start);
+            }
+        } else if system.variable_step.is_some() {
+            crate::aim_mouse::variable_step::apply(system, address);
+        }
+        store(&system.cpu, ctx);
+    }
+}
+
+static HOST: Host = Host { read8, read16, read32, write8, write16, write32, interpret, lookup, svc, hook };
 
 fn load(ctx: &Context, cpu: &mut Cpu) {
     cpu.regs = ctx.r;
@@ -514,6 +537,16 @@ impl Library {
 
     pub fn has_code(&self, address: u32) -> bool {
         self.lookup(address).is_some()
+    }
+
+    /// whether the executable's recompiled code natively emits a HOOK() at address (ABI >= 9)
+    pub fn has_hook(&self, address: u32) -> bool {
+        self.code.has_hook(address)
+    }
+
+    /// how many native hook sites are compiled into this library
+    pub fn hook_count(&self) -> usize {
+        self.code.hook_count()
     }
 
     /// marks the exe's funcs whose code in memory isn't what they were recompiled from (a mod or another game version does that)
@@ -1064,6 +1097,13 @@ unsafe extern "C" fn side_svc(ctx: *mut Context, number: u32) {
     }
 }
 
+unsafe extern "C" fn side_hook(ctx: *mut Context, _: u32) {
+    unsafe {
+        run(ctx).failed = true;
+        (*ctx).exit = EXIT_UNWIND;
+    }
+}
+
 static SIDE: Host = Host {
     read8: side_read8,
     read16: side_read16,
@@ -1074,6 +1114,7 @@ static SIDE: Host = Host {
     interpret: side_interpret,
     lookup: side_lookup,
     svc: side_svc,
+    hook: side_hook,
 };
 
 impl Library {

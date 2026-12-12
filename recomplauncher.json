@@ -14,7 +14,7 @@
   "prepare": {
     "program": ["UprisingHack.exe", "UprisingHack"],
     "args": ["--recompile", "{input:game}"],
-    "label": "Recompiling Kid Icarus: Uprising, about 5 to 10 minutes"
+    "label": "Recompiling Kid Icarus: Uprising, about 2 to 4 minutes"
   },
   "start": {
     "program": ["UprisingHack.exe", "UprisingHack"],
