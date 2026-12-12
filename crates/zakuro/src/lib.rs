@@ -2594,6 +2594,12 @@ impl App {
 
     /// saves the settings and puts to use what can change right away.
     fn apply_settings(&mut self) {
+        if !self.settings.developer_tools {
+            self.menus.debug_open = false;
+            if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
+                mouse.debug.disable();
+            }
+        }
         self.save_settings();
         let mode = self.present_mode();
         if let Some(backend) = &mut self.backend {
@@ -4191,7 +4197,7 @@ impl App {
             if let Some(cheats) = &cheats {
                 actions.extend(menus.cheats(ui.ctx(), cheats));
             }
-            if let Some(debug) = &debug {
+            if let Some(debug) = debug.as_ref().filter(|_| settings.developer_tools) {
                 actions.extend(menus.debug(ui.ctx(), debug));
             }
             if let Some(request) = &keyboard {

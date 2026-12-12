@@ -243,6 +243,13 @@ pub fn fill_health(system: &mut System) {
 }
 
 impl DebugTool {
+    /// Keep the saved multiplier until the next frame can restore it safely.
+    pub fn disable(&mut self) {
+        self.invincible = false;
+        self.full_health = false;
+        self.warp = None;
+    }
+
     /// warp to stage on the next frame, through the game's own Midstage Loading
     pub fn warp(&mut self, stage: Stage) {
         self.warp = Some(stage);
@@ -312,7 +319,57 @@ fn start_warp(system: &mut System, stage: Stage) {
 
 #[cfg(test)]
 mod tests {
-    use super::Stage;
+    use super::*;
+    use crate::memory::{MemoryState, Permission};
+
+    #[test]
+    fn rejected_warp_and_disabling_tools_leave_the_stage_alone() {
+        let mut system = System::new(crate::Config::default());
+        system.aim_mouse = Some(Default::default());
+        let data = 0x1400_0000;
+        let manager = data + 0x4000;
+        let player = data + 0x10000;
+        let component = player + 0x1000;
+        for (at, physical, size) in [
+            (GAME_DATA & !0xfff, 0x2000_0000, 0x1000),
+            (HANDLES & !0xfff, 0x2000_1000, 0x1000),
+            (data, 0x2000_2000, 0x12000),
+        ] {
+            system.memory.map(at, physical, size, Permission::RW, MemoryState::Private);
+        }
+        write_word(&mut system, GAME_DATA, data);
+        write_word(&mut system, STAGE_MANAGER, manager);
+        let target = Stage { chapter: 2, part: 1, area: 0, sub: 0 };
+        system.aim_mouse.as_mut().unwrap().debug.warp(target);
+        run(&mut system);
+        assert_eq!(read_word(&mut system, data + CURRENT_STAGE), 0);
+        assert_eq!(read_word(&mut system, manager + END_REQUEST), 0);
+        assert!(!system.aim_mouse.as_ref().unwrap().debug.warping());
+
+        write_word(&mut system, manager + PLAYER_HANDLE, 1 << 9);
+        write_word(&mut system, HANDLES, player);
+        write_word(&mut system, HANDLES + 4, 1);
+        write_word(&mut system, player + HEALTH, component);
+        let original = 1.5f32.to_bits();
+        write_word(&mut system, component + DAMAGE_TAKEN, original);
+        write_word(&mut system, component + MAX_HEALTH, 10f32.to_bits());
+        let debug = &mut system.aim_mouse.as_mut().unwrap().debug;
+        debug.invincible = true;
+        debug.full_health = true;
+        run(&mut system);
+        assert_eq!(read_word(&mut system, component + DAMAGE_TAKEN), 0);
+        assert_eq!(read_word(&mut system, component + CURRENT_HEALTH), 10f32.to_bits());
+
+        write_word(&mut system, component + CURRENT_HEALTH, 5f32.to_bits());
+        let debug = &mut system.aim_mouse.as_mut().unwrap().debug;
+        debug.warp(target);
+        debug.disable();
+        run(&mut system);
+        assert_eq!(read_word(&mut system, component + DAMAGE_TAKEN), original);
+        assert_eq!(read_word(&mut system, component + CURRENT_HEALTH), 5f32.to_bits());
+        assert_eq!(read_word(&mut system, manager + END_REQUEST), 0);
+        assert_eq!(read_word(&mut system, data + CURRENT_STAGE), 0);
+    }
 
     #[test]
     fn stages_are_labelled_by_part_and_area() {
