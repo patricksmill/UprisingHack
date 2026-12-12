@@ -168,12 +168,16 @@ pub fn text(name: &str, system: &System) -> String {
         field(
             "Vulkan memory",
             &format!(
-                "{} allocs ({} blocks, {:.1}/{:.1} MiB pooled, {:.1} MiB dedicated, peak {:.1} MiB; {} surfaces, {} textures)",
+                "{} allocs ({} blocks, {:.1}/{:.1} MiB pooled, {:.1} MiB dedicated, rings {:.1} MiB [peak {:.2} MiB, {}r/{}h flushes], peak {:.1} MiB; {} surfaces, {} textures)",
                 vram.vk_allocations,
                 vram.pool_blocks,
                 mib(vram.pool_used_bytes),
                 mib(vram.pool_bytes),
                 mib(vram.dedicated_bytes),
+                mib(vram.ring_bytes),
+                mib(vram.ring_peak_used),
+                vram.ring_flushes,
+                vram.heap_flushes,
                 mib(vram.peak_bytes),
                 vram.surfaces,
                 vram.textures,

@@ -56,12 +56,24 @@ const DEPTH_FORMAT: vk::Format = vk::Format::D24_UNORM_S8_UINT;
 /// its floats standing for the console's 24 bits, see float_depth
 const FLOAT_DEPTH_FORMAT: vk::Format = vk::Format::D32_SFLOAT_S8_UINT;
 
-/// where a batch keeps its vertices, uniforms and uploads
-const RING_SIZE: u64 = 64 << 20;
+/// initial and maximum size of each per-batch staging ring (vertices, uniforms, uploads);
+/// rings start small to save ~224 MiB of pinned VRAM and lazily double up to `RING_MAX` if a batch needs more room
+const RING_INITIAL: u64 = 8 << 20;
+const RING_MAX: u64 = 64 << 20;
+/// minimum headroom reserved past the ring flush point so one draw (up to ~4 MiB raw inputs + uniforms/tables) always fits
+const RING_MIN_HEADROOM: u64 = 5 << 20;
 /// batches the GPU may be running while the next one's recorded, so emulation goes on meanwhile
 const IN_FLIGHT: usize = 3;
-/// a batch past this much runs b4 the next draw, so a draw always finds room
-const RING_FLUSH: u64 = RING_SIZE / 2;
+/// idle batches after which transient auxiliary surface buffers (`capture`, `screen`, `upright`) are reclaimed
+const AUX_IDLE_BATCHES: u64 = 120;
+
+fn ring_usage() -> vk::BufferUsageFlags {
+    vk::BufferUsageFlags::VERTEX_BUFFER
+        | vk::BufferUsageFlags::INDEX_BUFFER
+        | vk::BufferUsageFlags::UNIFORM_BUFFER
+        | vk::BufferUsageFlags::STORAGE_BUFFER
+        | vk::BufferUsageFlags::TRANSFER_SRC
+}
 /// where vertex arrays that stay the same go once and stay, instead of into each batch's ring again, see Hardware::kept
 const HEAP_SIZE: u64 = 32 << 20;
 /// the heap starts over b4 a draw once this much is in it, each draw finding room for the 4 MiB of arrays raw_inputs hands over at most
@@ -1703,6 +1715,10 @@ pub struct Hardware {
     max_bias: f32,
     ring: Buffer,
     used: u64,
+    ring_target_size: u64,
+    ring_peak_used: u64,
+    ring_flushes: u64,
+    heap_flushes: u64,
     /// vertex arrays kept across batches, how much of it they take, and the arrays draws read, by addr and length, see kept
     heap: Buffer,
     heap_used: u64,
@@ -1968,6 +1984,10 @@ impl Hardware {
                 samplers: QuickMap::default(),
                 max_bias: properties.limits.max_sampler_lod_bias,
                 used: 0,
+                ring_target_size: RING_INITIAL,
+                ring_peak_used: 0,
+                ring_flushes: 0,
+                heap_flushes: 0,
                 heap: unmade(),
                 heap_used: 0,
                 arrays: QuickMap::default(),
@@ -2038,14 +2058,10 @@ impl Hardware {
                 pipeline_cache,
                 kept_pipelines,
             };
-            let ring_usage = vk::BufferUsageFlags::VERTEX_BUFFER
-                | vk::BufferUsageFlags::INDEX_BUFFER
-                | vk::BufferUsageFlags::UNIFORM_BUFFER
-                | vk::BufferUsageFlags::STORAGE_BUFFER
-                | vk::BufferUsageFlags::TRANSFER_SRC;
-            hardware.ring = hardware.buffer(RING_SIZE, ring_usage, false)?;
+            let usage = ring_usage();
+            hardware.ring = hardware.buffer(RING_INITIAL, usage, false)?;
             for i in 0..hardware.free.len() {
-                hardware.free[i].ring = hardware.buffer(RING_SIZE, ring_usage, false)?;
+                hardware.free[i].ring = hardware.buffer(RING_INITIAL, usage, false)?;
             }
             hardware.heap = hardware.buffer(HEAP_SIZE, vk::BufferUsageFlags::STORAGE_BUFFER, false)?;
             hardware.begin()?;
@@ -2093,6 +2109,9 @@ impl Hardware {
 
     pub(crate) fn memory_stats(&self) -> crate::GpuMemoryStats {
         let stats = self.allocator.lock().unwrap_or_else(PoisonError::into_inner).stats();
+        let ring_bytes = self.ring.size
+            + self.free.iter().map(|f| f.ring.size).sum::<u64>()
+            + self.in_flight.iter().map(|f| f.ring.size).sum::<u64>();
         crate::GpuMemoryStats {
             vk_allocations: stats.vk_allocations,
             pool_blocks: stats.pool_blocks,
@@ -2100,6 +2119,10 @@ impl Hardware {
             pool_used_bytes: stats.pool_used_bytes,
             dedicated_bytes: stats.dedicated_bytes,
             peak_bytes: stats.peak_bytes,
+            ring_bytes,
+            ring_peak_used: self.ring_peak_used,
+            ring_flushes: self.ring_flushes,
+            heap_flushes: self.heap_flushes,
             surfaces: self.surfaces.len(),
             textures: self.textures.len(),
             copies: self.copies.len() + self.twin_copies.len(),
@@ -2441,6 +2464,14 @@ impl Hardware {
                 log::info!(target: "zakuro_gpu::times", "surface overlap {transition}: {} calls ({} GPU copies), {:.1} ms host, {:.2} MiB new downloads",
                     overlap.calls, overlap.copied, overlap.ms, overlap.downloaded as f64 / 1048576.0);
             }
+            log::info!(
+                target: "zakuro_gpu::times",
+                "ring peak {:.2} MiB (target {:.1} MiB, {} ring flushes, {} heap flushes)",
+                self.ring_peak_used as f64 / 1048576.0,
+                self.ring_target_size as f64 / 1048576.0,
+                self.ring_flushes,
+                self.heap_flushes,
+            );
             timing.waited = [(0.0, 0); 2];
             timing.totals = [0.0; WORK_NAMES.len()];
             timing.batches = 0;
@@ -2521,13 +2552,27 @@ impl Hardware {
         self.twin_draws.clear();
     }
 
+    /// flush threshold for the current ring, keeping at least `RING_MIN_HEADROOM` free for one draw
+    fn ring_flush(&self) -> u64 {
+        (self.ring.size / 2).min(self.ring.size.saturating_sub(RING_MIN_HEADROOM))
+    }
+
     /// room for size bytes in the ring, where it starts
     fn stage(&mut self, size: u64, align: u64) -> Result<u64, String> {
         let offset = self.used.next_multiple_of(align);
         if offset + size > self.ring.size {
-            return Err(format!("a draw needs {size} more bytes than a batch has"));
+            if self.used == 0 && offset + size <= RING_MAX {
+                let needed = (offset + size).next_power_of_two().clamp(RING_INITIAL, RING_MAX);
+                let grown = self.buffer(needed, ring_usage(), false)?;
+                let old = std::mem::replace(&mut self.ring, grown);
+                self.destroy_buffer(&old);
+                self.ring_target_size = self.ring_target_size.max(needed);
+            } else {
+                return Err(format!("a draw needs {size} more bytes than a batch has"));
+            }
         }
         self.used = offset + size;
+        self.ring_peak_used = self.ring_peak_used.max(self.used);
         Ok(offset)
     }
 
@@ -2579,6 +2624,7 @@ impl Hardware {
         if self.surfaces[index].twinned {
             self.clear_rows_of(index, self.surface_view(index, true), rows, pixel);
         }
+        self.surfaces[index].used = self.batch;
         self.uploads = true;
         Ok(())
     }
@@ -2921,7 +2967,9 @@ impl Hardware {
             self.device.cmd_copy_image(self.commands, s.image.image, vk::ImageLayout::GENERAL, twin.image, vk::ImageLayout::GENERAL, &region);
         }
         self.uploads = true;
+        let batch = self.batch;
         let s = &mut self.surfaces[index];
+        s.used = batch;
         s.twinned = true;
         s.twin_changed();
         Ok(())
@@ -2995,7 +3043,7 @@ impl Hardware {
                     stencil = scale_up(&stencil, width, height, n);
                 }
                 let texels = values.len() as u64;
-                let in_ring = n == 1 || (texels * 5 <= RING_PICTURE && self.used + texels * 5 + 16 <= RING_FLUSH);
+                let in_ring = n == 1 || (texels * 5 <= RING_PICTURE && self.used + texels * 5 + 16 <= self.ring_flush());
                 let (buffer, depths, staging) = if in_ring {
                     (self.ring.buffer, self.stage(texels * 5, 16)?, None)
                 } else {
@@ -3202,7 +3250,7 @@ impl Hardware {
         self.mark(Work::Upload, false);
         self.end_rendering();
         let size = picture.texels.len() as u64;
-        let (source, start, staging) = if size <= RING_PICTURE && self.used + size <= RING_FLUSH {
+        let (source, start, staging) = if size <= RING_PICTURE && self.used + size <= self.ring_flush() {
             let offset = self.stage(size, 16)?;
             self.ring(offset, size).copy_from_slice(&picture.texels);
             (self.ring.buffer, offset, None)
@@ -3553,7 +3601,9 @@ impl Hardware {
                 }
             }
             self.uploads = true;
+            let batch = self.batch;
             let surface = &mut self.surfaces[index];
+            surface.used = batch;
             // the pixel stands in for the bytes instead of a copy of them, and is all of it in between too
             surface.untwin();
             surface.keep_pixel(&pixel);
@@ -4056,7 +4106,11 @@ impl Hardware {
         }
         // blocks used again add nothing to the ring, so a batch can run on past where it used to get handed over,
         // which moves when that happens but not what's drawn
-        if self.used > RING_FLUSH {
+        if self.used > self.ring_flush() {
+            self.ring_flushes += 1;
+            if self.ring_target_size < RING_MAX {
+                self.ring_target_size = (self.ring_target_size * 2).min(RING_MAX);
+            }
             self.submit()?;
             self.evict_idle_surfaces();
         }
@@ -4065,6 +4119,7 @@ impl Hardware {
         }
         // the batches reading the heap finish b4 it starts over, which takes way more frames than are in flight
         if self.heap_used > HEAP_FLUSH || self.arrays.len() > MOST_ARRAYS / 2 {
+            self.heap_flushes += 1;
             self.submit()?;
             self.wait()?;
             self.heap_used = 0;
@@ -5193,6 +5248,7 @@ impl Hardware {
         }
         let batch = self.batch;
         let surface = &mut self.surfaces[index];
+        surface.used = batch;
         let source = surface.native.as_ref().unwrap_or(&surface.image).image;
         let Some(capture) = surface.capture.as_mut() else { unreachable!("made above") };
         let region = [vk::BufferImageCopy::default()
@@ -5232,6 +5288,7 @@ impl Hardware {
         self.barrier();
         let batch = self.batch;
         let surface = &mut self.surfaces[index];
+        surface.used = batch;
         let Some(screen) = surface.screen.as_mut() else { unreachable!("made above") };
         let source = [vk::DescriptorImageInfo::default().image_view(surface.image.view).image_layout(vk::ImageLayout::GENERAL)];
         let pixels = [vk::DescriptorBufferInfo::default().buffer(screen.buffer.buffer).offset(0).range(size)];
@@ -5293,6 +5350,7 @@ impl Hardware {
         let batch = self.batch;
         let from = self.surface_view(index, twin);
         let surface = &mut self.surfaces[index];
+        surface.used = batch;
         let upright = match twin {
             true => surface.twin_upright.as_mut(),
             false => surface.upright.as_mut(),
@@ -5679,6 +5737,12 @@ impl Hardware {
             surface.checked = false;
         }
         self.used = 0;
+        if self.ring.size < self.ring_target_size {
+            if let Ok(grown) = self.buffer(self.ring_target_size, ring_usage(), false) {
+                let old = std::mem::replace(&mut self.ring, grown);
+                self.destroy_buffer(&old);
+            }
+        }
         self.tables = None;
         self.copied_tables.clear();
         self.programs.clear();
@@ -5707,8 +5771,9 @@ impl Hardware {
         Ok(())
     }
 
-    /// Evicts render surfaces idle for 600+ batches with no pending writeback, watched capture, or in-flight use.
-    /// Only called at top-level boundaries where no `usize` surface indices are live on the call stack.
+    /// Evicts render surfaces idle for 600+ batches with no pending writeback, watched capture, direct-mode
+    /// presenter views, or in-flight use. Only called at top-level boundaries where no `usize` surface indices
+    /// are live on the call stack.
     fn evict_idle_surfaces(&mut self) {
         if self.rendering.is_some() || !self.twin_draws.is_empty() {
             return;
@@ -5718,15 +5783,68 @@ impl Hardware {
         for index in (0..self.surfaces.len()).rev() {
             let s = &self.surfaces[index];
             let not_in_flight = oldest_in_flight.is_none_or(|oldest| s.used < oldest);
+            // Direct-mode `upright` / `twin_upright` hand raw VkImageViews to `VulkanPresenter`, whose
+            // swapchain fences are independent of `Hardware::in_flight`, so keep those display surfaces alive
+            // (mirroring `screen.watched` in non-direct mode).
             let idle = batch.saturating_sub(s.used) > 600
                 && not_in_flight
                 && s.dirty.is_none()
                 && s.capture.as_ref().is_none_or(|c| !c.watched)
-                && s.screen.as_ref().is_none_or(|c| !c.watched);
+                && s.screen.as_ref().is_none_or(|c| !c.watched)
+                && s.upright.is_none()
+                && s.twin_upright.is_none();
             if idle {
                 let surface = self.surfaces.swap_remove(index);
                 self.destroy_surface(&surface);
             }
+        }
+        self.reclaim_idle_aux(batch, oldest_in_flight);
+    }
+
+    /// Reclaims idle transient auxiliary buffers (`capture`, `screen`) and unused renderer-only interpolation
+    /// twins from live surfaces once the GPU is done with them. Direct-mode `upright` / `twin_upright` images
+    /// are never reclaimed here because `VulkanPresenter` samples their raw `VkImageView` under its own fences.
+    fn reclaim_idle_aux(&mut self, batch: u64, oldest_in_flight: Option<u64>) {
+        let mut buffers = Vec::new();
+        let mut images = Vec::new();
+        let twins_off = !self.twins;
+        for s in &mut self.surfaces {
+            if s.capture.as_ref().is_some_and(|c| {
+                !c.watched
+                    && !c.current
+                    && batch.saturating_sub(c.batch) > AUX_IDLE_BATCHES
+                    && oldest_in_flight.is_none_or(|oldest| c.batch < oldest)
+            }) {
+                if let Some(c) = s.capture.take() {
+                    buffers.push(c.buffer);
+                }
+            }
+            if s.screen.as_ref().is_some_and(|c| {
+                !c.watched
+                    && !c.current
+                    && c.pictures.is_empty()
+                    && batch.saturating_sub(c.batch) > AUX_IDLE_BATCHES
+                    && oldest_in_flight.is_none_or(|oldest| c.batch < oldest)
+            }) {
+                if let Some(c) = s.screen.take() {
+                    buffers.push(c.buffer);
+                }
+            }
+            if twins_off
+                && !s.twinned
+                && batch.saturating_sub(s.used) > AUX_IDLE_BATCHES
+                && oldest_in_flight.is_none_or(|oldest| s.used < oldest)
+            {
+                if let Some(twin) = s.twin.take() {
+                    images.push(twin);
+                }
+            }
+        }
+        for buffer in buffers {
+            self.destroy_buffer(&buffer);
+        }
+        for image in images {
+            self.destroy_image(&image);
         }
     }
 
@@ -7002,5 +7120,107 @@ mod tests {
         let after_evict = gpu.memory_stats();
         assert_eq!(after_evict.surfaces, 0);
         assert_eq!(after_evict.pool_used_bytes, before.pool_used_bytes);
+    }
+
+    #[test]
+    fn ring_starts_small_and_grows_lazily_on_demand() {
+        let Ok(mut gpu) = Hardware::new() else { return };
+        let initial = gpu.memory_stats();
+        assert_eq!(initial.ring_bytes, RING_INITIAL * (IN_FLIGHT as u64 + 1));
+        assert_eq!(initial.ring_peak_used, 0);
+
+        // Staging within the initial ring records the peak without growing.
+        let off = gpu.stage(4096, 16).unwrap();
+        assert_eq!(off, 0);
+        assert_eq!(gpu.memory_stats().ring_peak_used, 4096);
+        assert_eq!(gpu.ring.size, RING_INITIAL);
+
+        // On a fresh batch (used == 0), a staging request larger than RING_INITIAL lazily doubles the ring.
+        gpu.used = 0;
+        let big = RING_INITIAL + 4096;
+        let off = gpu.stage(big, 16).unwrap();
+        assert_eq!(off, 0);
+        assert_eq!(gpu.ring.size, RING_INITIAL * 2);
+        assert_eq!(gpu.ring_target_size, RING_INITIAL * 2);
+        assert_eq!(gpu.memory_stats().ring_peak_used, big);
+    }
+
+    #[test]
+    fn reclaim_idle_aux_frees_stale_capture_buffer() {
+        let Ok(mut gpu) = Hardware::new() else { return };
+        let mut memory = AliasMemory { bytes: vec![0; 64 * 1024], stores: 0, guards: 0 };
+        gpu.begin().unwrap();
+        let idx = gpu.surface(&mut memory, 0, (64, 64), Kind::Color(ColorFormat::Rgba8), true).unwrap();
+        gpu.capture(idx).unwrap();
+        assert!(gpu.surfaces[idx].capture.is_some());
+        gpu.flush(&mut memory).unwrap();
+
+        // Mark capture as no longer current (as happens once the surface is modified), keep surface itself recent,
+        // and advance past AUX_IDLE_BATCHES (< 600 so the surface stays alive while its capture buffer is freed).
+        gpu.surfaces[idx].capture.as_mut().unwrap().current = false;
+        gpu.batch += AUX_IDLE_BATCHES + 1;
+        gpu.surfaces[idx].used = gpu.batch;
+        gpu.evict_idle_surfaces();
+        assert_eq!(gpu.surfaces.len(), 1);
+        assert!(gpu.surfaces[0].capture.is_none());
+    }
+
+    #[test]
+    fn direct_mode_upright_views_are_not_destroyed_while_presenter_may_sample_them() {
+        let Ok(mut gpu) = Hardware::new() else { return };
+        gpu.direct = true;
+        gpu.set_twins(true);
+        let mut memory = AliasMemory { bytes: vec![0; 256 * 1024], stores: 0, guards: 0 };
+        gpu.begin().unwrap();
+        let idx = gpu.surface(&mut memory, 0, (64, 64), Kind::Color(ColorFormat::Rgba8), false).unwrap();
+        gpu.make_twin(idx).unwrap();
+        gpu.upright_image(idx, false).unwrap();
+        gpu.upright_image(idx, true).unwrap();
+        gpu.surfaces[idx].dirty = None;
+        let screen = ScreenRef { addr: 0, size: (64, 64), format: ColorFormat::Rgba8, batch: gpu.batch, rows: (0, 64), columns: 64 };
+        // Presenter receives raw VkImageViews for both main and interpolated frames.
+        assert!(gpu.screen_image(screen).unwrap().is_some());
+        assert!(gpu.between_image(screen).unwrap().is_some());
+        // Hardware's own batch finishes and retires from in_flight, while the presenter's swapchain frame
+        // (on its own independent fence) may still be sampling the returned VkImageViews.
+        gpu.wait().unwrap();
+
+        // Toggling interpolation off and running eviction (as happens on a cutscene/door transition)
+        // must not immediately destroy twin_upright or upright views still held by the presenter.
+        gpu.set_twins(false);
+        gpu.surfaces[idx].changed();
+        gpu.batch += 2;
+        gpu.evict_idle_surfaces();
+        assert!(gpu.surfaces[0].twin_upright.is_some(), "twin_upright destroyed while presenter may still sample it");
+        assert!(gpu.surfaces[0].upright.is_some(), "upright destroyed while presenter may still sample it");
+
+        // Even after 600+ idle batches, a direct-mode display surface with upright views must not be evicted
+        // without presenter synchronization (mirrors `screen.watched` protection in non-direct mode).
+        gpu.batch += 700;
+        gpu.evict_idle_surfaces();
+        assert_eq!(gpu.surfaces.len(), 1, "direct-mode display surface evicted while presenter may still sample it");
+        assert!(gpu.surfaces[0].upright.is_some(), "upright reclaimed while presenter may still sample it");
+        assert!(gpu.surfaces[0].twin_upright.is_some(), "twin_upright reclaimed while presenter may still sample it");
+    }
+
+    #[test]
+    fn fill_marks_surface_used_so_eviction_cannot_destroy_it_in_flight() {
+        let Ok(mut gpu) = Hardware::new() else { return };
+        let mut memory = AliasMemory { bytes: vec![0; 64 * 1024], stores: 0, guards: 0 };
+        gpu.begin().unwrap();
+        let idx = gpu.surface(&mut memory, 0, (64, 64), Kind::Color(ColorFormat::Rgba8), false).unwrap();
+        gpu.surfaces[idx].dirty = None;
+        gpu.submit().unwrap();
+        gpu.wait().unwrap();
+
+        // Surface sits idle past the 600-batch eviction threshold, then a memory fill clears it on the GPU.
+        gpu.batch += 650;
+        let zeros = vec![0u8; 64 * 64 * 4];
+        gpu.filled(0, &zeros).unwrap();
+        // Submitting puts cmd_clear_color_image in flight; evicting immediately after must NOT destroy it.
+        gpu.submit().unwrap();
+        gpu.evict_idle_surfaces();
+        assert_eq!(gpu.surfaces.len(), 1, "surface destroyed while its fill clear command is still in flight");
+        gpu.wait().unwrap();
     }
 }

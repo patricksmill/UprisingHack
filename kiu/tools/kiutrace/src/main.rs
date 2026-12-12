@@ -731,6 +731,13 @@ fn main() {
                         mib(gpu.peak_bytes),
                     );
                     println!(
+                        "  rings      : {:.2} MiB total (peak {:.2} MiB/batch, {} ring flushes, {} heap flushes)",
+                        mib(gpu.ring_bytes),
+                        mib(gpu.ring_peak_used),
+                        gpu.ring_flushes,
+                        gpu.heap_flushes,
+                    );
+                    println!(
                         "  resources  : {} surfaces, {} textures, {} copies, {} replaced ({:.2} MiB)",
                         gpu.surfaces,
                         gpu.textures,
