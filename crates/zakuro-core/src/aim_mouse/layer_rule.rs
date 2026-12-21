@@ -253,6 +253,9 @@ impl Room {
 /// One Layer's rules: where it goes and how it follows the width.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LayerRule {
+    /// Extra replay space in native pixels, left, top, right, bottom.
+    /// Does not participate in seating or input.
+    pub clip_padding: [f32; 4],
     pub role: Role,
     pub anchor: Anchor,
     /// from the anchored position at the design width, in pixels; on a
@@ -345,10 +348,26 @@ fn nearest(at: f32, size: f32, extent: f32) -> Align {
 }
 
 impl LayerRule {
+    /// Map the top text clip separately from the Layer's Placement.
+    pub fn text_clip(&self, to: [f32; 4], source: [f32; 2], bounds: [f32; 4]) -> [f32; 4] {
+        let mut rect = to;
+        for axis in 0..2 {
+            let size = axis + 2;
+            if source[axis] <= 0.0 { continue; }
+            let scale = to[size] / source[axis];
+            let extra = |i: usize| self.clip_padding[i].max(0.0).min(400.0) * scale;
+            let limit = bounds[axis] + bounds[size];
+            rect[axis] = (to[axis] - extra(axis)).clamp(bounds[axis], limit);
+            let end = (to[axis] + to[size] + extra(size)).min(limit);
+            rect[size] = (end - rect[axis]).max(0.0);
+        }
+        rect
+    }
+
     /// a rule, with a Scale Mode only Backgrounds take made Fit elsewhere.
     pub fn new(role: Role, anchor: Anchor, offset: [f32; 2], size: [f32; 2], scale: ScaleMode, visible: bool) -> LayerRule {
         let scale = if scale.background_only() && role != Role::Background { ScaleMode::Fit } else { scale };
-        LayerRule { role, anchor, offset, size, scale, visible, room: None }
+        LayerRule { role, anchor, offset, size, scale, visible, room: None, clip_padding: [0.0; 4] }
     }
 
     /// the same rule placed in `room`.

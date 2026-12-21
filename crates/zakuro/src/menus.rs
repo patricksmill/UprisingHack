@@ -1460,7 +1460,7 @@ impl Menus {
                 egui::ComboBox::from_id_salt("inspector role").selected_text(next.role.name()).show_ui(ui, |ui| {
                     for role in Role::ALL {
                         if ui.selectable_label(next.role == role, role.name()).clicked() {
-                            next = LayerRule { room: next.room, ..LayerRule::new(role, next.anchor, next.offset, next.size, next.scale, next.visible) };
+                            next = LayerRule { room: next.room, clip_padding: next.clip_padding, ..LayerRule::new(role, next.anchor, next.offset, next.size, next.scale, next.visible) };
                             began = true;
                         }
                     }

@@ -31,6 +31,9 @@ Chapter Select once again shows the chapter artwork beside your records, above t
 
 ### Fixed
 
+- Menu hover and clicks keep working in 16:9 fullscreen and at other window sizes affected by rounding.
+- Chapter Select shows the full difficulty name for chapters cleared at 9.0 intensity.
+
 - Restored the Chapter Select artwork and records layout and hid the extra band and board.
 - Hades appears after Continue in Chapter 25 at high refresh rates. (#148)
 - A stationary mouse no longer steals the highlight from keyboard or controller navigation in Options. Dual Screen Mode shows the new Controls lists on the lower screen. (#147)

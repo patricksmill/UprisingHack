@@ -83,6 +83,8 @@ pub struct SavedLayerEntry {
     pub size: Option<[f32; 2]>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scale: Option<ScaleMode>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clip_padding: Option<[f32; 4]>,
     /// the part of the window it is placed in (ADR 0019); none, all of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<Room>,
@@ -97,24 +99,26 @@ pub struct SavedLayerEntry {
 }
 
 /// the rule fields of an entry, all or none.
-type Geometry = (Option<Role>, Anchor, [f32; 2], [f32; 2], Option<ScaleMode>, Option<Room>);
+type Geometry = (Option<Role>, Anchor, [f32; 2], [f32; 2], Option<ScaleMode>, Option<Room>, Option<[f32; 4]>);
 
 impl SavedLayerEntry {
     fn geometry(&self) -> Option<Geometry> {
-        Some((self.role, self.anchor?, self.offset?, self.size?, self.scale, self.room))
+        Some((self.role, self.anchor?, self.offset?, self.size?, self.scale, self.room, self.clip_padding))
     }
 
     fn set_geometry(&mut self, geometry: Option<Geometry>) {
-        let (role, anchor, offset, size, scale, room) = match geometry {
-            Some((role, anchor, offset, size, scale, room)) => (role, Some(anchor), Some(offset), Some(size), scale, room),
-            None => (None, None, None, None, None, None),
+        let (role, anchor, offset, size, scale, room, padding) = match geometry {
+            Some((role, anchor, offset, size, scale, room, padding)) => (role, Some(anchor), Some(offset), Some(size), scale, room, padding),
+            None => (None, None, None, None, None, None, None),
         };
+        self.clip_padding = padding;
         (self.role, self.anchor, self.offset, self.size, self.scale, self.room) = (role, anchor, offset, size, scale, room);
     }
 
     /// a rule's fields, all of them.
     pub(crate) fn set_rule(&mut self, rule: LayerRule) {
-        self.set_geometry(Some((Some(rule.role), rule.anchor, rule.offset, rule.size, Some(rule.scale), rule.room)));
+        let padding = (rule.clip_padding != [0.0; 4]).then_some(rule.clip_padding);
+        self.set_geometry(Some((Some(rule.role), rule.anchor, rule.offset, rule.size, Some(rule.scale), rule.room, padding)));
     }
 
     fn is_empty(&self) -> bool {
@@ -123,9 +127,9 @@ impl SavedLayerEntry {
 
     /// its rule, with the Role the port gives the layer when it names none.
     fn rule(&self, role: Role) -> Option<LayerRule> {
-        let (saved_role, anchor, offset, size, scale, room) = self.geometry()?;
+        let (saved_role, anchor, offset, size, scale, room, padding) = self.geometry()?;
         let rule = LayerRule::new(saved_role.unwrap_or(role), anchor, offset, size, scale.unwrap_or(ScaleMode::Fit), self.visible.unwrap_or(true));
-        Some(LayerRule { room, ..rule })
+        Some(LayerRule { room, clip_padding: padding.unwrap_or_default(), ..rule })
     }
 }
 
@@ -546,6 +550,19 @@ mod tests {
         let (merged, _) = to_runtime(&overlay(&later, &edits));
         assert!(merged.overrides.iter().any(|&(at, part, _)| (at, part) == (screen, 2)), "the port's new move is kept");
         assert!(merged.overrides.iter().any(|&(at, part, rule)| (at, part) == (screen, 0) && rule.offset == edited.overrides[0].2.offset));
+    }
+
+    #[test]
+    fn text_padding_survives_a_layout_edit_and_reset() {
+        let mut scripted = sample();
+        let base = from_runtime(&scripted, &[]);
+        assert!(!toml::to_string(&Wrapper { screens: base.clone() }).unwrap().contains("clip_padding"));
+        scripted.overrides[0].2.clip_padding = [1.0, 2.0, 48.0, 0.0];
+        let padded = from_runtime(&scripted, &[]);
+        let text = toml::to_string(&Wrapper { screens: diff(&padded, &base) }).unwrap();
+        let edits: Wrapper = toml::from_str(&text).unwrap();
+        assert_eq!(to_runtime(&overlay(&base, &edits.screens)).0, scripted);
+        assert_eq!(overlay(&padded, &diff(&base, &padded)), base);
     }
 
     /// a rule in a Room, with Fit both or Grow, is written and read back

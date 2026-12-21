@@ -2447,11 +2447,14 @@ impl AimMouse {
     }
 
     pub fn set_top_size(&mut self, size: zakuro_gpu::TopSize) {
-        if size != self.top_size() {
+        // Compare in stored units. At 16:9, converting widen back to pixels
+        // rounds the width down and would cancel menu input every frame.
+        let widen = size.width / 400.0;
+        if widen != self.widen || size.height != self.top_size().height {
             self.invalidate_scripted_placement();
             self.cancel_menu_touch();
         }
-        self.widen = size.width / 400.0;
+        self.widen = widen;
         self.transform.set_top_height(size.height);
     }
 
@@ -6792,6 +6795,21 @@ mod tests {
         assert_eq!(aim_mouse.pause_menu_touch(11, 120.0, 83.0), None);
         aim_mouse.widen = 1.0;
         assert!(near(aim_mouse.pause_menu_touch(11, 120.0, 83.0), 120.0));
+    }
+
+    #[test]
+    fn repeated_fullscreen_size_preserves_menu_hover_and_press() {
+        let mut mouse = AimMouse::new(1.0, false, 0.0, false, false, true);
+        let size = zakuro_gpu::TopSize::from(240.0 * (1920.0_f32 / 1080.0));
+        mouse.set_top_size(size);
+        mouse.hover(Some((120.0, 80.0)));
+        mouse.menu_button_down = true;
+        mouse.set_top_size(size);
+        assert_eq!(mouse.pointer, Some((120.0, 80.0)));
+        assert!(mouse.menu_button_down);
+        mouse.set_top_size(zakuro_gpu::TopSize::NATIVE);
+        assert_eq!(mouse.pointer, None);
+        assert!(!mouse.menu_button_down);
     }
 
     /// the mouse moving, onto a menu or off it, gives menus the mouse back

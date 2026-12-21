@@ -248,6 +248,7 @@ scale = "Fit"
 
 [[screens.layers]]
 key = "stats"
+clip_padding = [0.0, 0.0, 48.0, 0.0]
 role = "Information"
 anchor = "share:0.49708474-centre"
 offset = [

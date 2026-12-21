@@ -163,6 +163,14 @@ struct Part {
 }
 
 impl Part {
+    // Only split top text replays. Mesh-only parts, scrolling Rows and
+    // the native backdrop have their own clipping contracts.
+    fn text_source(&self, index: usize) -> Option<[f32; 2]> {
+        (self.top && !self.backdrop && self.model.is_none() && self.idol.is_none()
+            && !self.dialog && !(self.chapter && chapter_scenery(index)))
+            .then_some([self.place.from[2], self.place.from[3]])
+    }
+
     fn file_book(&self) -> Option<usize> {
         match self.model {
             Some("MenSelfileBt0000") => Some(0),
@@ -201,6 +209,14 @@ impl MenuTop {
     fn chapter_top_layer(&self, sequence: usize) -> Option<usize> {
         let index = self.part_index(sequence)?;
         self.parts.get(index).filter(|part| part.chapter && part.top).map(|_| index)
+    }
+
+    fn padded_text(&self, step: usize) -> Option<(&LayerRule, [f32; 2])> {
+        let screen = self.active?.0;
+        let index = self.part_index(step / 8)?;
+        let source = self.parts.get(index)?.text_source(index)?;
+        let (_, _, rule) = self.overrides.iter().find(|&&(s, i, _)| (s, i) == (screen, index))?;
+        (rule.clip_padding != [0.0; 4]).then_some((rule, source))
     }
 
     fn part_index(&self, sequence: usize) -> Option<usize> {
@@ -1475,7 +1491,8 @@ pub fn chapter_rules() -> [(&'static str, LayerRule); 6] {
     [
         ("title", edited("title")),
         ("picture", edited("picture")),
-        ("stats", edited("stats")),
+        // The 9.0 difficulty name extends past the original records box.
+        ("stats", LayerRule { clip_padding: [0.0, 0.0, 48.0, 0.0], ..edited("stats") }),
         ("band", span(at(CHAPTER_BAND))),
         ("board", span(at(CHAPTER_BOARD))),
         ("label", edited("label")),
@@ -4025,7 +4042,18 @@ pub(super) fn scissor(system: &mut System) {
                 || mouse.menu_top.active.is_some_and(|(index, ..)| uncut_layer(index, part))),
         _ => false,
     } };
-    let mut rect = if isolated { mouse.top_size().bounds() } else { place.to };
+    // A padded replay installs its own text scissor without opting into
+    // the heart counter's font scaling or changing the mesh transform.
+    let menu = &mouse.menu_top;
+    let padded = match (drawing(system), menu.text_parent.as_ref().map(|parent| parent.drawing)) {
+        (Some(Drawing::Viewport(TOP_TEXT)), Some(Drawing::MenuTop(step))) => menu.padded_text(step),
+        _ => None,
+    };
+    let mut rect = match padded {
+        Some((rule, source)) => rule.text_clip(place.to, source, mouse.top_size().bounds()),
+        None if isolated => mouse.top_size().bounds(),
+        None => place.to,
+    };
     if let Some(Drawing::MenuTop(step)) = drawing(system) {
         if let Some(part) = mouse.menu_top.part(step / 8).filter(|part| part.file_book().is_some()) {
             // The model also contains its open, upper-screen representation
@@ -4053,9 +4081,26 @@ pub(super) fn scissor(system: &mut System) {
         rect[2] = (place.to[0] + place.to[2]).min(end[0]) - rect[0];
         rect[3] = (place.to[1] + place.to[3]).min(end[1]) - rect[1];
     }
-    let [x, y, width, height] = mouse.top_size().guest_rect(rect);
-    let clip = [240.0 - y - height, 400.0 - x - width, height.max(0.0), width.max(0.0)];
-    let bytes: Vec<u8> = clip.into_iter().flat_map(|value| (value.round() as i32).to_le_bytes()).collect();
+    let rotated = |rect| {
+        let [x, y, width, height] = mouse.top_size().guest_rect(rect);
+        [240.0 - y - height, 400.0 - x - width, height.max(0.0), width.max(0.0)].map(|v| v.round() as i32)
+    };
+    let mut clip = rotated(rect);
+    if let Some((rule, _)) = padded {
+        // The guest counts from bottom right. Rounding origin and size
+        // independently can trim the leftmost glyph when only the right
+        // edge moves. Preserve each unedited edge of the original clip.
+        let original = rotated(place.to);
+        for (axis, limit) in [240, 400].into_iter().enumerate() {
+            let end = original[axis] + original[axis + 2];
+            let expanded = clip[axis] + clip[axis + 2];
+            let start = if rule.clip_padding[3 - axis] > 0.0 { clip[axis].min(original[axis]) } else { original[axis] };
+            let stop = if rule.clip_padding[1 - axis] > 0.0 { expanded.max(end) } else { end };
+            clip[axis] = start.clamp(0, limit);
+            clip[axis + 2] = stop.clamp(clip[axis], limit) - clip[axis];
+        }
+    }
+    let bytes: Vec<u8> = clip.into_iter().flat_map(i32::to_le_bytes).collect();
     log::debug!("menu scissor {:?}, own {own}, rect {rect:?}, rotated {clip:?}", drawing(system));
     system.memory.write_bytes(at, &bytes);
     system.cpu.regs[1] = 1;
@@ -4132,7 +4177,10 @@ pub(super) fn text(system: &mut System, place: u32) -> bool {
     }
     if let Some(Drawing::MenuTop(step)) = drawing(system) {
         let mouse = system.aim_mouse.as_mut().unwrap();
-        if mouse.menu_top.part(step / 8).is_some_and(|part| part.top && (part.model.is_some() || part.backdrop)) {
+        // Split replays normally inherit the mesh scissor. Only a padded
+        // text pass needs to install its own clip before drawing glyphs.
+        let padded = place == TOP_TEXT && mouse.menu_top.padded_text(step).is_some();
+        if padded || mouse.menu_top.part(step / 8).is_some_and(|part| part.top && (part.model.is_some() || part.backdrop)) {
             // File Select's backdrop groups are meshes too: the Board owns its words.
             if place == TOP_TEXT && (mouse.menu_top.file_select() || mouse.menu_top.active.is_some_and(|(index, ..)|
                 mouse.menu_top.part(step / 8).is_some_and(|part|
@@ -4143,7 +4191,7 @@ pub(super) fn text(system: &mut System, place: u32) -> bool {
                 system.cpu.regs[15] = region::game(system, TOP_TEXT_DRAWN);
                 return true;
             }
-            mouse.menu_top.drawing_text = place == TOP_TEXT;
+            mouse.menu_top.drawing_text = place == TOP_TEXT && !padded;
             // The leftover top replay keeps its words off the hint band, as
             // the native pass does: the hint part draws those words.
             if place == TOP_TEXT {
@@ -5790,6 +5838,57 @@ mod tests {
             font(&mut system);
             assert_eq!(system.cpu.regs[15], if shown { 0x00A36FA4 } else { 0x00A36FA8 });
         }
+    }
+
+    #[test]
+    fn chapter_text_padding_follows_replay_order_without_moving_the_layer() {
+        let mut system = System::new(crate::Config::default());
+        let at = 0x14000000;
+        system.memory.map(at, 0x20000000, 0x1000, crate::memory::Permission::RW, crate::memory::MemoryState::Private);
+        system.cpu.regs[2] = at;
+        let mut mouse = shown(1);
+        mouse.widen = 1.0;
+        let menu = &mut mouse.menu_top;
+        menu.active = Some((1, 0, 0, false));
+        menu.draw_order = vec![CHAPTER_STATS, CHAPTER_TITLE];
+        let mut place = menu.parts[CHAPTER_STATS].place;
+        place.to = [100.0, 60.0, 138.0, 32.0];
+        menu.parts[CHAPTER_STATS].place = place;
+        menu.clip = Some((place, true));
+        let mut rule = LayerRule::seated(Role::Information, place.to, 400.0);
+        rule.clip_padding = [4.0, 6.0, 48.0, 8.0];
+        menu.overrides.push((1, CHAPTER_STATS, rule));
+        system.aim_mouse = Some(mouse);
+        system.cpu.regs[13] = at + 0x20;
+        for step in [8, 0] {
+            let mouse = system.aim_mouse.as_mut().unwrap();
+            mouse.saved = Some(Saved { regs: [0; 16], cpsr: system.cpu.cpsr,
+                vfp: [0; 32], drawing: Drawing::MenuTop(step), moved: Vec::new() });
+            scissor(&mut system);
+            assert_eq!(std::array::from_fn::<_, 4, _>(|i| read_word(&mut system, at + i as u32 * 4)), [148, 162, 32, 138]);
+            scissor_done(&mut system);
+            assert_eq!(text(&mut system, TOP_TEXT), step == 0);
+        }
+        assert_eq!(std::array::from_fn::<_, 4, _>(|i| read_word(&mut system, at + i as u32 * 4)), [144, 138, 39, 164]);
+        assert!(!system.aim_mouse.as_ref().unwrap().menu_top.drawing_text, "no heart counter font scaling");
+        scissor_done(&mut system);
+        assert_eq!(read_word(&mut system, at), 0);
+        assert!(text(&mut system, TOP_TEXT));
+        assert_eq!(drawing(&system), Some(Drawing::MenuTop(0)));
+        assert_eq!(system.aim_mouse.as_ref().unwrap().menu_top.parts[CHAPTER_STATS].place.to, place.to);
+        // At 16:9 the real Stats box has fractional guest coordinates.
+        // Right padding must not cost a column of the H on the left.
+        let mouse = system.aim_mouse.as_mut().unwrap();
+        mouse.widen = 16.0 / 15.0;
+        let stats = layout(1, 400.0 * mouse.widen).1[CHAPTER_STATS].place;
+        mouse.menu_top.clip = Some((stats, true));
+        mouse.menu_top.overrides[0].2.clip_padding = [0.0, 0.0, 48.0, 0.0];
+        scissor(&mut system);
+        let left = |s: &mut System| read_word(s, at + 4) + read_word(s, at + 12);
+        let before = left(&mut system);
+        scissor_done(&mut system);
+        assert!(text(&mut system, TOP_TEXT));
+        assert_eq!(left(&mut system), before);
     }
 
     #[test]

@@ -38,7 +38,7 @@ touch screen beside the large top screen at the lower right. Launch with
 | Screen | Layerized | Controller | Mouse | Rearranged | Stereo | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
 | File Select | ✅ | ✅ | ✅ | ✅ | ☐ | Board and backdrop are separate layers. Delete Data Dialog (`MenCmnWindowBt0000`) and controller chord overlay (`MenSelfileBt0100`) render cleanly on top; keyboard `Delete` on an outlined populated book opens `"Delete this file?"` directly. |
-| Chapter Select | ✅ | ✅ | ✅ | ✅ | ☐ | The picture sits beside the records above the horizontal List. The band and board are hidden. The Gear Hint strip opens Armory — Gear. The List scrolls by wheel and follows the controller Outline. |
+| Chapter Select | ✅ | ✅ | ✅ | ✅ | ☐ | The picture sits beside the records above the horizontal List. The Stats text clip includes the full 9.0 difficulty name. The band and board are hidden. The Gear Hint strip opens Armory — Gear. The List scrolls by wheel and follows the controller Outline. |
 | Main Menu | ✅ | ✅ | ✅ | ? | ☐ | Page title and Silhouette follow the Cursor across the main Controls. StreetPass, Together and AR destinations are out of scope. |
 | Options | ✅ | ✅ | ✅ | ? | ☐ | |
 | Other | ✅ | ✅ | ✅ | ? | ☐ | Labels are baked textures. Hidden Options has its own Control and hit target when the game shows it. |
