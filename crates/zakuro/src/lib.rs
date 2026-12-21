@@ -96,19 +96,6 @@ struct SavedLayout {
     screens: Vec<layout_file::SavedScreen>,
 }
 
-// Chapter Select used to keep six cuts of the upper screen as editable
-// Layers. Back, the Hint strip, and the scrolling Rows retain their edits.
-fn legacy_layer_index(screen: usize, part: usize) -> Option<usize> {
-    if screen != 1 {
-        return Some(part);
-    }
-    match part {
-        3 | 4 => Some(part - 3),
-        8.. => Some(part - 3),
-        _ => None,
-    }
-}
-
 impl SavedLayout {
     /// whether it keeps Scripted Menu edits by index, as before ADR 0019.
     fn legacy(&self) -> bool {
@@ -119,24 +106,12 @@ impl SavedLayout {
     /// its index-keyed edits, made rules.
     fn legacy_runtime(&self) -> layout_file::Scripted {
         layout_file::Scripted {
-            overrides: self.layers.iter().filter_map(|layer| {
-                let part = legacy_layer_index(layer.screen, layer.part)?;
-                Some((layer.screen, part, layout_file::legacy_rule(layer.screen, part, layer.to)))
-            }).collect(),
-            hidden: self.hidden.iter().filter_map(|&(screen, part)| Some((screen, legacy_layer_index(screen, part)?))).collect(),
-            orders: self.orders.iter().map(|order| {
-                (order.screen, order.parts.iter().filter_map(|&part| legacy_layer_index(order.screen, part)).collect())
-            }).collect(),
-            navigation: self.navigation.iter().filter_map(|link| {
-                Some(NavigationLink { from: legacy_layer_index(link.screen, link.from)?, to: legacy_layer_index(link.screen, link.to)?, ..*link })
-            }).collect(),
-            folders: self.folders.iter().cloned().map(|mut folder| {
-                folder.parts = folder.parts.into_iter().filter_map(|part| legacy_layer_index(folder.screen, part)).collect();
-                folder
-            }).collect(),
-            names: self.names.iter().filter_map(|name| {
-                Some(menus::EditorName { part: legacy_layer_index(name.screen, name.part)?, ..name.clone() })
-            }).collect(),
+            overrides: self.layers.iter().map(|layer| (layer.screen, layer.part, layout_file::legacy_rule(layer.screen, layer.part, layer.to))).collect(),
+            hidden: self.hidden.clone(),
+            orders: self.orders.iter().map(|order| (order.screen, order.parts.clone())).collect(),
+            navigation: self.navigation.clone(),
+            folders: self.folders.clone(),
+            names: self.names.clone(),
             margins: Vec::new(),
             parents: Vec::new(),
         }
@@ -5081,7 +5056,7 @@ mod tests {
         let shift = |screen, part| match (screen, part) {
             (4, p) if p >= 4 => Some(p + 1),
             (5, p) if p >= 9 => Some(p + 13),
-            _ => legacy_layer_index(screen, part),
+            _ => Some(part),
         };
         for layer in &old.layers {
             let Some(part) = shift(layer.screen, layer.part) else { continue };
@@ -5099,6 +5074,16 @@ mod tests {
                 }
             }
         }
+        // and Chapter Select's top-screen Layers have the rules chapter_rules
+        // gives (Patrick's editor layout)
+        let chapter = zakuro_core::aim_mouse::scripted_screen_named("Chapter Select").expect("Chapter Select");
+        let keys = zakuro_core::aim_mouse::scripted_layer_keys(chapter);
+        let ruled = zakuro_core::aim_mouse::chapter_rules();
+        for (key, rule) in ruled {
+            let part = keys.iter().position(|kept| kept == key).expect("Chapter Select's Layer");
+            assert!(scripted.overrides.contains(&(chapter, part, rule)), "Chapter Select's {key} has the rule chapter_rules gives");
+        }
+        // and the Armory's, placed by armory_rules, too
         let mut armory = 0;
         for name in ["Armory — Convert to Hearts", "Armory — Fuse Weapons", "Armory — Powers", "Armory — Weapons", "Armory — Categories"] {
             let screen = zakuro_core::aim_mouse::scripted_screen_named(name).expect("an Armory Screen");
@@ -5119,9 +5104,12 @@ mod tests {
             let part = zakuro_core::aim_mouse::scripted_layer_keys(5).iter().position(|kept| *kept == key).expect("a Controls button");
             assert!(scripted.overrides.iter().any(|&(screen, kept, _)| (screen, kept) == (5, part)), "{key} is placed");
         });
-        assert_eq!(scripted.overrides.len(), old.layers.iter().filter(|layer| shift(layer.screen, layer.part).is_some()).count() + armory + 1 + added.len());
+        assert_eq!(scripted.overrides.len(), old.layers.len() + ruled.len() + armory + 1 + added.len());
         let sorted = |mut list: Vec<(usize, usize)>| { list.sort_unstable(); list };
-        assert_eq!(sorted(scripted.hidden.clone()), sorted(old.hidden.iter().filter_map(|&(screen, part)| Some((screen, shift(screen, part)?))).collect()));
+        let chapter_hidden = ruled.iter().filter(|(_, rule)| !rule.visible)
+            .map(|&(key, _)| (chapter, keys.iter().position(|kept| kept == key).expect("Chapter Select layer")));
+        let hidden = old.hidden.iter().filter_map(|&(screen, part)| Some((screen, shift(screen, part)?)));
+        assert_eq!(sorted(scripted.hidden.clone()), sorted(hidden.chain(chapter_hidden).collect()));
         let mut orders = scripted.orders.clone();
         let mut old_orders: Vec<_> = old.orders.iter()
             .map(|order| {

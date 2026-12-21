@@ -10,49 +10,36 @@ Write the line for a player, not a developer, and end it with the pull request n
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-21
+
+Chapter Select once again shows the chapter artwork beside your records, above the scrolling list. You can adjust more controls and HUD settings without leaving a chapter. Fresh recompiles also finish faster, and long sessions use GPU memory more efficiently.
+
 ### Added
 
-- The 4:3 top screen extends the view above and below the original picture. Chapter Select keeps the artwork and records together above the scrolling list.
-
-- The experimental Android ARM64 app can import and check decrypted USA, European, Japanese and homuhomu Undub game files. Gameplay is still in development.
-- Private Android builds can run recompiled code for the exact dump used to build them.
-- Android previews play stereo game audio and remember the Game sound setting.
-- Android adds gamepad support, touch controls, optional phone gyro aiming and saved button and stick settings.
-- Android follows phone rotation during play and shows both panels side by side in landscape when both are enabled.
-- Android skips hidden panel transfers, avoids repeated Vulkan surface rebuilds after rotation and adds a performance overlay and 1× to 3× rendering options.
-- Vulkan 3D now supports GPUs without hardware depth clamping. Android shows why it switched to software 3D.
-- A separate Android ARM64 test build can load Mesa Turnip for Adreno devices without changing the system driver.
-- Android adds widescreen choices, the PC single-screen menu layout, variable frame rates up to 120 FPS and a vertical gyro inversion switch that defaults on.
-- Android automatically sends the top screen to a connected presentation display. On one display, choose the single-screen layout or stack both screens.
-- Android draws the game's system text in the bundled M PLUS 1p font, closer to the console's, with the phone's own font for rarer kanji.
-- Android can display both screens directly through Vulkan. Vulkan 1.3 devices without push descriptors can also use the 3D renderer. Sound and controls are still pending.
-
-- **Debug window** for testing, on F7 once **Developer tools** is on in Settings → Sound & interface: warp to any part of any chapter (Air, Land, boss), invincibility, full health and setting hearts. It also lets the Fiend's Cauldron start any chapter. (#142)
-- More settings in Solo **Pause → Options**: Controls splits into **Behavior** (Motion Control, Flick to Dash, Walk by Default) and **Camera** (Reticle/Camera and mouse, stick and gyro inversion); HUD has Wi-Fi Icon, Autosave Icon and Show FPS; a new **System** page has Dual Screen, Integer Scale and Mute. Behavior and Camera slide in and out like Controls. (#146)
-- **Memory diagnostics** overlay under Menu → More showing live game memory and GPU memory usage; bug reports copied with **Copy info for a report** now include memory and VRAM summaries. (#140)
-
-- In **Options → Controls**, Up and Down now include Back and skip hidden settings.
-- **HUD and System in Options → Controls**: two new buttons beside More Controls, each opening its own list. HUD has the battle displays, Wi-Fi Icon, Autosave Display and Show FPS; System has Dual Screen, Integer Scale and Mute. More Controls now also has Flick to Dash, Walk by Default and inversion for the mouse, stick and gyro. The buttons and the new rows need a USA or European game in English; other languages keep one More Controls list.
+- The 4:3 top screen shows more of the scene above and below the original picture. (#148)
+- **Solo Pause → Options** now splits Controls into Behavior and Camera. Adjust Motion Control, Flick to Dash, Walk by Default and camera inversion, or use HUD and System to change icons, Show FPS, Dual Screen, Integer Scale and Mute. (#146)
+- **Options → Controls** adds HUD and System beside More Controls, plus mouse, stick and gyro inversion. The new buttons and rows require a USA or European game in English. Other languages keep one More Controls list. (#147)
+- **Ask to recompile at launch** lets you choose whether to see the prompt at startup. (#148)
+- Enable **Developer tools** in Settings → Sound & interface and press F7 to open the Debug window. Warp to Air, Land or a boss, restore health, toggle invincibility, set hearts or choose a chapter for the Fiend's Cauldron. (#142)
+- **Menu → More → Memory diagnostics** shows game and GPU memory use. Copied bug reports now include both figures. (#140)
 
 ### Changed
 
-- Clicking **Controls** in Options with the mouse opens its first page, as a controller does, instead of going straight to More Controls.
-- **Faster recompiles**: Kid Icarus: Uprising now optimizes its hot functions at `-O1` and compiles the rest at `-O0` with parallel codegen, cutting a fresh recompile from about 6 minutes to under 4 on Windows (even in low-power mode).
-- **Expanded game memory headroom**: Kid Icarus: Uprising now boots with 112 MiB of application memory (+48 MiB over retail), giving Options screens, chapter transitions, and high-resolution GPU command lists plenty of room without hitting out-of-memory limits. (#140)
-- **Pooled Vulkan GPU memory**: the Vulkan renderer now pools GPU memory blocks and evicts idle render surfaces automatically, preventing VRAM growth during long play sessions and allowing many more HD texture-pack replacements. (#140)
-- Save states now record the expanded memory layout while continuing to load older save states cleanly. (#140)
+- A fresh recompile took under four minutes on our Windows test PC, down from about six. (#143)
+- Game memory increases from 64 to 112 MiB. Older save states still load. Vulkan now reuses memory blocks, grows upload buffers as needed and releases idle render surfaces. (#140, #144)
+- Clicking Controls opens the first page. Up and Down now reach Back and skip hidden settings. (#147)
 
 ### Fixed
 
-- Hidden Options now has its own button placement and mouse target in Options > Other.
+- Restored the Chapter Select artwork and records layout and hid the extra band and board.
+- Hades appears after Continue in Chapter 25 at high refresh rates. (#148)
+- A stationary mouse no longer steals the highlight from keyboard or controller navigation in Options. Dual Screen Mode shows the new Controls lists on the lower screen. (#147)
+- Hidden Options has its own mouse target in Options → Other. (#148)
+- Fixed garbled labels when first opening HUD settings during Solo play, along with memory mapping errors and leaks that could cause crashes. (#140)
 
-- Hades now appears after Continue in Chapter 25 at high refresh rates.
-- A stationary mouse no longer pulls the highlight away from keyboard or controller navigation in Options.
+### Android development preview
 
-- Dual Screen Mode now shows the new **Options → Controls** buttons and scrolling settings lists on the lower screen.
-
-- Fixed garbled row labels in Solo Pause → Options / HUD on the first visit when opening a sub-page overwrote custom title boxes in the native font atlas. (#140)
-- Fixed emulator memory-mapping edge cases and shared-memory leaks that could cause crashes or gradual memory exhaustion over long sessions. (#140)
+Experimental ARM64 support is in development. The Windows and Linux downloads for this release do not include an Android APK. (#148)
 
 ## [0.5.0] - 2026-12-09
 
@@ -111,7 +98,8 @@ See the [release notes](https://github.com/patricksmill/UprisingHack/releases/ta
 
 The first release. See the [release notes](https://github.com/patricksmill/UprisingHack/releases/tag/v0.1.0).
 
-[Unreleased]: https://github.com/patricksmill/UprisingHack/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/patricksmill/UprisingHack/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/patricksmill/UprisingHack/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/patricksmill/UprisingHack/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/patricksmill/UprisingHack/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/patricksmill/UprisingHack/compare/v0.3.0...v0.3.1

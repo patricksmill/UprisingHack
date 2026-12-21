@@ -197,6 +197,12 @@ impl MenuTop {
         self.parts.get(self.part_index(sequence)?).filter(|part| self.enabled(part) && (!part.backdrop || !self.draw_order.is_empty()))
     }
 
+    /// Chapter Select's top layer a replay draws, by its `CHAPTER_LAYERS` index.
+    fn chapter_top_layer(&self, sequence: usize) -> Option<usize> {
+        let index = self.part_index(sequence)?;
+        self.parts.get(index).filter(|part| part.chapter && part.top).map(|_| index)
+    }
+
     fn part_index(&self, sequence: usize) -> Option<usize> {
         if self.draw_order.is_empty() && self.active.is_none() { Some(sequence) } else { self.draw_order.get(sequence).copied() }
     }
@@ -515,6 +521,8 @@ fn full_order(system: &mut System, bottom: u32, parts: &[Part], details_front: b
         // counter over all of them (the Solo Hub's hall).
         if part.top {
             if part.model.is_none() && details_front { return (usize::MAX, 0); }
+            // Chapter Select's scenery is under its words and picture
+            if part.chapter && chapter_scenery(index) { return (0, 1); }
             return (0, match part.model {
                 None if part.backdrop => 1,
                 None => 2,
@@ -1397,45 +1405,90 @@ const BOARD_TEXT: &[&str] = &[
     "MenStockroomBt0001",
 ];
 
-/// The bottom Controls and the outer paper strips, followed by the Rows.
-const CHAPTER_LAYERS: [(&str, [f32; 4]); 5] = [
-    ("Back", [0.0, 190.0, 64.0, 50.0]),
-    ("Hint strip", [200.0, 186.0, 90.0, 26.0]),
-    ("Left paper", [0.0, 0.0, 48.0, 240.0]),
-    ("Right paper", [368.0, 0.0, 32.0, 240.0]),
-    ("Lower paper", [0.0, 184.0, 400.0, 56.0]),
+/// Chapter Select's layers before its Rows, in editor order: name, whether
+/// cut from the top screen (else the bottom), and the source rectangle.
+/// The scenery behind them is the backdrop pass. Each part replays its whole screen, so the rectangle is
+/// what keeps it from showing the others. The Title is the chapter's name
+/// and the Label its "Chapter N" with a cleared chapter's laurels, each the
+/// band's height and centred on its words' 3DS anchor, so that they can be
+/// stacked; the
+/// Picture holds the art with its torn edges and shadow; the Stats hold the
+/// records' column, from the widest label ("Highest Intensity Cleared:") to
+/// the end of a cleared chapter's "(Challenging)"; Back reaches the
+/// screen's left edge, where its arrow starts. The Band is the rainbow and
+/// its dark rule between the corner decorations, stretched across the
+/// window behind the Title. The Board is the grey board the 3DS hides
+/// behind its picture, widened into a card behind the picture and records
+/// so that it covers its own 3DS place.
+const CHAPTER_LAYERS: [(&str, bool, [f32; 4]); 8] = [
+    ("Title", true, [110.0, 18.0, 233.15, 50.0]),
+    ("Picture", true, [54.0, 68.0, 304.0, 98.0]),
+    ("Stats", true, [36.0, 168.0, 276.0, 64.0]),
+    ("Back", false, [0.0, 190.0, 64.0, 50.0]),
+    ("Hint strip", false, [200.0, 186.0, 90.0, 26.0]),
+    ("Band", true, [40.0, 27.0, 320.0, 41.0]),
+    ("Board", true, [52.0, 70.0, 320.0, 112.0]),
+    ("Label", true, [13.2, 18.0, 96.8, 50.0]),
 ];
-const CHAPTER_PAPER: std::ops::Range<usize> = 2..5;
+const CHAPTER_TITLE: usize = 0;
+#[cfg(test)]
+const CHAPTER_PICTURE: usize = 1;
+#[cfg(test)]
+const CHAPTER_STATS: usize = 2;
+const CHAPTER_BAND: usize = 5;
+const CHAPTER_BOARD: usize = 6;
+const CHAPTER_LABEL: usize = 7;
 
-/// Keep the native upper screen together in the space above the List.
-fn chapter_details(size: zakuro_gpu::TopSize) -> Placement {
-    let [_, top, width, height] = size.bounds();
-    let list_height = CHAPTER_ROW_SOURCE[1] * CHAPTER_ROW_SCALE;
-    let list_margin = 240.0 - CHAPTER_ROW_BOTTOM;
-    let room = height - list_margin - list_height - 3.0;
-    let scale = (width / 400.0).min(room / 240.0).min(1.0);
-    Placement {
-        from: [0.0, 0.0, 400.0, 240.0],
-        to: [(width - 400.0 * scale) * 0.5, top, 400.0 * scale, 240.0 * scale],
-    }
+/// whether a Chapter Select layer is scenery: drawn from the backdrop's
+/// nodes, without words, under the other layers.
+fn chapter_scenery(index: usize) -> bool {
+    matches!(index, CHAPTER_BAND | CHAPTER_BOARD)
+}
+/// The window width Patrick laid Chapter Select out at in the Layout
+/// editor (2026-12-09), and the boxes he gave its top-screen Layers there.
+const CHAPTER_EDITED_WIDTH: f32 = 456.6898;
+const CHAPTER_EDITED: [(&str, [f32; 4]); 4] = [
+    ("title", [180.2247, 28.64, 159.60492, 34.227947]),
+    ("picture", [36.087997, 86.11432, 187.35867, 60.39852]),
+    ("stats", [260.19458, 100.66642, 126.51662, 37.486404]),
+    ("label", [109.68089, 28.64, 66.26531, 34.227947]),
+];
+
+/// Chapter Select's top-screen Layers as rules the Layout editor can
+/// change, by key (`kiu/menu-layout.toml` holds them;
+/// `the_committed_layout_is_the_index_keyed_one_by_name` checks they are
+/// these). The label ("Chapter N" with its laurels) beside the title, the
+/// picture and the records sit where Patrick put them in the editor
+/// (CHAPTER_EDITED), each keeping its size (shrinking below 400), its
+/// place across from the window's middle, so they keep their arrangement
+/// and gaps at every width, and its share of the room down. The Band and
+/// the Board, scenery cut from the backdrop, are hidden: the stretched
+/// backdrop already shows them; shown again, they Span across on it.
+pub fn chapter_rules() -> [(&'static str, LayerRule); 6] {
+    let at = |index: usize| CHAPTER_LAYERS[index].2;
+    let edited = |key: &str| {
+        let [x, y, w, h] = CHAPTER_EDITED.iter().find(|&&(kept, _)| kept == key).expect("an edited Layer").1;
+        let anchor = Anchor { h: Horizontal::Centre, v: Vertical::Share(y / (240.0 - h)) };
+        LayerRule::new(Role::Information, anchor, [x - (CHAPTER_EDITED_WIDTH - w) * 0.5, 0.0], [w, h], ScaleMode::Fit, true)
+    };
+    let span = |from: [f32; 4]| LayerRule::new(Role::Decoration, Anchor { h: Horizontal::Span, v: Vertical::Top }, [from[0], from[1]], [from[2], from[3]], ScaleMode::Fixed, false);
+    [
+        ("title", edited("title")),
+        ("picture", edited("picture")),
+        ("stats", edited("stats")),
+        ("band", span(at(CHAPTER_BAND))),
+        ("board", span(at(CHAPTER_BOARD))),
+        ("label", edited("label")),
+    ]
 }
 
-/// Extend the paper outside the native Details. The baked picture shadow
-/// remains in the center artwork and follows the picture's transform.
-fn chapter_paper(size: zakuro_gpu::TopSize, details: Placement) -> [[f32; 4]; 3] {
-    let [_, top, width, height] = size.bounds();
-    let [left, _, inner_width, inner_height] = details.to;
-    let right = left + inner_width;
-    // The framebuffer rounds a replay's viewport separately from the
-    // native Details. Overlap its paper edge to close the one-pixel seam.
-    let overlap = size.stretch();
-    let left_width = if left >= 0.5 { left + overlap } else { 0.0 };
-    let right_x = if right <= width - 0.5 { right - overlap } else { width };
-    [
-        [0.0, top, left_width, inner_height],
-        [right_x, top, width - right_x, inner_height],
-        [0.0, top + inner_height - overlap, width, height - inner_height + overlap],
-    ]
+/// where `chapter_rules` puts Chapter Select's top-screen Layers at `width`.
+fn chapter_top(width: f32) -> Vec<(usize, Placement)> {
+    let index = |key: &str| CHAPTER_LAYERS.iter().position(|&(name, ..)| kebab(name) == key).expect("a Chapter Select layer");
+    chapter_rules().into_iter().map(|(key, rule)| {
+        let at = index(key);
+        (at, Placement { from: CHAPTER_LAYERS[at].2, to: rule.resolve(width) })
+    }).collect()
 }
 
 /// Editor overrides are kept for a 400-wide top screen. Wider, a box keeps
@@ -1587,10 +1640,11 @@ fn part_role(screen: usize, index: usize, part: &Part) -> Role {
     if part.dialog { return Role::Control; }
     if part.backdrop { return if details_of(screen) { Role::Information } else { Role::Background }; }
     if part.chapter {
-        if part.top { return Role::Background; }
         return match CHAPTER_LAYERS.get(index).map(|&(name, ..)| name) {
             None | Some("Back") => Role::Control,
             Some("Hint strip") => Role::Hint,
+            Some("Band") => Role::Background,
+            Some("Board") => Role::Board,
             Some(_) => Role::Information,
         };
     }
@@ -1746,21 +1800,19 @@ fn layout(index: usize, width: f32) -> (Placement, Vec<Part>) {
     let extra = index.checked_sub(ScreenTransform::scripted_len());
     let kind = extra.is_none().then(|| ScreenTransform::scripted(index).layout);
     if matches!(kind, Some(LayoutKind::Chapter)) {
+        let native = Placement { from: [0.0, 0.0, 400.0, 240.0], to: [0.0, 0.0, width, 240.0] };
         let scale = 0.48_f32.min((width - 16.0) / 400.0);
-        let origin = [(width - 320.0 * scale) * 0.5, 122.0];
-        let details = chapter_details(width.into());
-        let paper = chapter_paper(width.into(), details);
-        let parts = CHAPTER_LAYERS.iter().enumerate().map(|(index, &(_, from))| {
-            let [x, y, w, h] = from;
-            let top = CHAPTER_PAPER.contains(&index);
-            let to = if top {
-                paper[index - CHAPTER_PAPER.start]
-            } else {
-                [origin[0] + x * scale, origin[1] + y * scale, w * scale, h * scale]
-            };
-            Part { visible: true, backdrop: false, chapter: true, dialog: false, idol: None, top, model: None, place: Placement { from, to } }
-        }).collect();
-        return (details, parts);
+        let details = [(width - 400.0 * scale) * 0.5, 4.0];
+        let controls = [(width - 320.0 * scale) * 0.5, 122.0];
+        // Each layer is cut from the same screen's drawing and starts where
+        // the whole screen, shrunk, put it.
+        let cut = |origin: [f32; 2], from: [f32; 4]| Placement {
+            from, to: [origin[0] + from[0] * scale, origin[1] + from[1] * scale, from[2] * scale, from[3] * scale],
+        };
+        let part = |top: bool, place: Placement| Part { visible: true, backdrop: false, chapter: true, dialog: false, idol: None, top, model: None, place };
+        let mut parts: Vec<Part> = CHAPTER_LAYERS.iter().map(|&(_, top, from)| part(top, cut(if top { details } else { controls }, from))).collect();
+        for (index, place) in chapter_top(width) { parts[index].place = place; }
+        return (native, parts);
     }
     let hint = match extra {
         Some(kind) => hint_extra(kind),
@@ -3577,12 +3629,7 @@ pub(super) fn begin(system: &mut System) -> bool {
     }
     let size = mouse.top_size();
     let (mut native, mut parts) = layout(index, size.width);
-    if index == 1 {
-        native = chapter_details(size);
-        for (part, to) in parts[CHAPTER_PAPER].iter_mut().zip(chapter_paper(size, native)) {
-            part.place.to = to;
-        }
-    } else if native.to == [0.0, 0.0, size.width, 240.0] {
+    if native.to == [0.0, 0.0, size.width, 240.0] {
         native.to = size.bounds();
     }
     seat_parts(index, mouse.top_size(), &mut parts, &mouse.menu_top.overrides, &mouse.menu_top.parents);
@@ -3687,9 +3734,6 @@ pub(super) fn begin(system: &mut System) -> bool {
     let replay_details = !top_layers(index).is_empty();
     let order: Vec<usize> = layer_order.iter().copied().filter(|&at| {
         let part = &parts[at];
-        if part.chapter && part.top && (part.place.to[2] < 0.5 || part.place.to[3] < 0.5) {
-            return false;
-        }
         menu_top.enabled(part) && !menu_top.dialog_owners.contains(&at) && if file_select { part.dialog || FILE_SELECT_ORDER.contains(&at) } else {
             // A texture layer draws through its owner's mesh, never by itself.
             drawable(part, replay_details) && texture_layer(index, part.model).is_none()
@@ -3737,6 +3781,7 @@ pub(super) fn begin(system: &mut System) -> bool {
             }
         }
     }
+    if index == 1 { chapter_models(system, top, true, false, None, &mut moved); }
     place_textures(system, index, top);
     let mouse = system.aim_mouse.as_mut().unwrap();
     mouse.menu_top.native = moved;
@@ -3856,33 +3901,16 @@ struct RowDraw {
 /// A model's world position (its 3x4 matrix's translation).
 const MODEL_WORLD: [u32; 3] = [0x98, 0xA8, 0xB8];
 
-// The paper is one mesh with the corner art and picture shadow painted in.
-fn chapter_paper_models(system: &mut System, top: u32, moved: &mut Vec<(u32, Vec<u8>)>) {
-    const MODEL: &str = "MenStageselectUp0000";
-    filter_models(system, top, true, false, moved, |name| name == MODEL);
-    let scene = read_word(system, top + 0x40);
-    let layers = read_word(system, scene + SCENE_LAYERS);
-    for layer in 0..16 {
-        let list = read_word(system, layers + layer * LAYER_SIZE + 4);
-        if list == 0 { continue; }
-        let (start, end) = (read_word(system, list + 0x18), read_word(system, list + 0x1C));
-        if end < start || end - start > 0x1000 { continue; }
-        for at in (start..end).step_by(4) {
-            let model = read_word(system, at);
-            if model_name(system, model) == MODEL {
-                show_nodes(system, moved, model, |node| node == "NL_U0000");
-            }
-        }
-    }
-}
-
-// Replay only the current Row's thumbnail, laurel and Outline. The other
-// bottom Controls share their own model.
-fn chapter_models(system: &mut System, drawing: u32, row: Option<RowDraw>, moved: &mut Vec<(u32, Vec<u8>)>) {
+// Chapter scenery and information share a model. Select mesh nodes so
+// the scenery can fill the screen while the complete information shrinks.
+// On the bottom, a Row draws only its own chapter's thumbnail, laurel and,
+// when outlined, the cursor: replaying the whole List in every Row runs
+// out of the game's drawing buffer by the fourth. The controls draw the rest.
+fn chapter_models(system: &mut System, drawing: u32, top: bool, details: bool, row: Option<RowDraw>, moved: &mut Vec<(u32, Vec<u8>)>) {
     let scene = read_word(system, drawing + 0x40);
     let layers = read_word(system, scene + SCENE_LAYERS);
     let thumbnail = row.map(|row| format!("ML_B{:04}", row.chapter));
-    for layer in BOTTOM_LAYERS {
+    for layer in if top { 0..16 } else { BOTTOM_LAYERS } {
         let list = read_word(system, layers + layer * LAYER_SIZE + 4);
         if list == 0 { continue; }
         let (start, end) = (read_word(system, list + 0x18), read_word(system, list + 0x1C));
@@ -3893,7 +3921,7 @@ fn chapter_models(system: &mut System, drawing: u32, row: Option<RowDraw>, moved
             if std::env::var_os("KIUTRACE_MENU_MODELS").is_some() {
                 log_model_nodes(system, layer, model, &name);
             }
-            let selected = if let Some(row) = row {
+            let selected = if top { name.starts_with("MenStageselectUp") } else if let Some(row) = row {
                 match name.as_str() {
                     "MenStageselectBt0000" => true,
                     "MenStageselectBt0003" => row.outlined,
@@ -3906,10 +3934,11 @@ fn chapter_models(system: &mut System, drawing: u32, row: Option<RowDraw>, moved
                     _ => false,
                 }
             } else { name == "MenStageselectBt9999" };
-            if selected { foreground_materials(system, model, moved); }
-            show_nodes(system, moved, model, |node| {
-                selected && (name != "MenStageselectBt0000" || thumbnail.as_deref().is_some_and(|name| node.starts_with(name)))
-            });
+            if selected && (details || !top) { foreground_materials(system, model, moved); }
+            show_nodes(system, moved, model, |node| selected && if top {
+                let background = name == "MenStageselectUp0000" && node != "PN_U0002";
+                background != details
+            } else { name != "MenStageselectBt0000" || thumbnail.as_deref().is_some_and(|thumbnail| node.starts_with(thumbnail)) });
         }
     }
 }
@@ -4052,8 +4081,15 @@ pub(super) fn text(system: &mut System, place: u32) -> bool {
         return true;
     }
     if place == TOP_TEXT && drawing(system).is_none()
-        && system.aim_mouse.as_ref().is_some_and(|mouse| mouse.menu_top.file_select()
+        && system.aim_mouse.as_ref().is_some_and(|mouse| (mouse.menu_top.file_select()
+            || mouse.menu_top.active.is_some_and(|(index, _, _, _)| index == 1))
             && !mouse.menu_top.native.is_empty()) {
+        system.cpu.regs[15] = region::game(system, TOP_TEXT_DRAWN);
+        return true;
+    }
+    // Chapter Select's scenery has no words: the Title draws them over it.
+    if place == TOP_TEXT && matches!(drawing(system), Some(Drawing::MenuTop(step))
+        if system.aim_mouse.as_ref().is_some_and(|mouse| mouse.menu_top.chapter_top_layer(step / 8).is_some_and(chapter_scenery))) {
         system.cpu.regs[15] = region::game(system, TOP_TEXT_DRAWN);
         return true;
     }
@@ -4093,12 +4129,6 @@ pub(super) fn text(system: &mut System, place: u32) -> bool {
                 return true;
             }
         }
-    }
-    if place == TOP_TEXT && matches!(drawing(system), Some(Drawing::MenuTop(step))
-        if system.aim_mouse.as_ref().is_some_and(|mouse| mouse.menu_top.part(step / 8)
-            .is_some_and(|part| part.chapter && part.top))) {
-        system.cpu.regs[15] = region::game(system, TOP_TEXT_DRAWN);
-        return true;
     }
     if let Some(Drawing::MenuTop(step)) = drawing(system) {
         let mouse = system.aim_mouse.as_mut().unwrap();
@@ -4254,13 +4284,13 @@ pub(super) fn font(system: &mut System) {
         }
     }
     // The native bold effect's same-colour offset copy reads as a doubled
-    // label on placed bottom Controls and on Chapter Select’s native title.
+    // label on placed bottom Controls and on Chapter Select's title lines.
     if region::usa(system, system.cpu.regs[15]) == 0x00A36F74 && system.aim_mouse.as_ref().is_some_and(|mouse| {
-        let placed_bottom = matches!(drawing(system), Some(Drawing::MenuTop(step))
+        let bottom = matches!(drawing(system), Some(Drawing::MenuTop(step))
             if mouse.menu_top.part(step / 8).is_some_and(|part| !part.top));
-        let chapter_details = drawing(system).is_none() && !mouse.menu_top.native.is_empty()
-            && mouse.menu_top.active.is_some_and(|(screen, ..)| screen == 1);
-        placed_bottom || chapter_details
+        let chapter_title = matches!(replay, Some(Drawing::MenuTop(step))
+            if matches!(mouse.menu_top.chapter_top_layer(step / 8), Some(CHAPTER_TITLE | CHAPTER_LABEL)));
+        bottom || chapter_title
     }) {
         system.cpu.regs[15] += 4;
         return;
@@ -4542,9 +4572,7 @@ fn draw_part(system: &mut System, top: u32, next: usize) -> bool {
     // The Details card replayed after split layers carries the top words;
     // the native viewport mapping squeezes their advance, so it takes the
     // guard band like other top parts.
-    if part.chapter && part.top {
-        place_scene(system, top, drawing, part.place, true, true, &mut moved);
-    } else if !node_layer && part.top && (part.model.is_some() || part.backdrop) && !system.aim_mouse.as_ref().unwrap().menu_top.file_select() {
+    if !node_layer && part.top && (part.model.is_some() || part.backdrop) && !system.aim_mouse.as_ref().unwrap().menu_top.file_select() {
         // A centered guard band extends the camera's clip planes without
         // changing its screen transform or the font renderer's alignment.
         let p = part.place;
@@ -4592,10 +4620,10 @@ fn draw_part(system: &mut System, top: u32, next: usize) -> bool {
             put_back(system, &moved);
             return draw_part(system, top, batch_end);
         }
-    } else if part.chapter && part.top {
-        chapter_paper_models(system, drawing, &mut moved);
     } else if part.chapter {
-        chapter_models(system, drawing, row, &mut moved);
+        // the Band is the scenery's rainbow: its nodes are the backdrop's
+        let scenery = system.aim_mouse.as_ref().unwrap().menu_top.chapter_top_layer(next).is_some_and(chapter_scenery);
+        chapter_models(system, drawing, part.top, !scenery, row, &mut moved);
     } else if part.top {
         // Keep the layers present so their text renderers still run, but
         // hide unrelated meshes instead of replaying scenery in each item.
@@ -5237,13 +5265,17 @@ mod tests {
         for index in 0..ScreenTransform::scripted_len() + 9 {
             for width in [240.0, 320.0, 400.0, 240.0 * 16.0 / 9.0, 560.0, 800.0] {
                 let (native, parts) = layout(index, width);
-                if index != 1 && !details_of(index) {
+                if !details_of(index) {
                     assert_eq!(native.from, [0.0, 0.0, 400.0, 240.0], "keep the whole top scene");
                     assert_eq!(native.to, [0.0, 0.0, width, 240.0], "background fills the viewport");
                 }
-                let places = parts.into_iter().map(|part| {
-                    (part.chapter && part.top || armory_wide(index).is_some() && part.model == Some("Paper background"), part.place)
-                });
+                // Chapter Select's band and board and the Armory's paper are
+                // scenery stretched across
+                // Patrick's editor layout squeezes Chapter Select's records
+                // across, which he chose, so they may change shape too
+                let scenery = |at: usize, part: &Part| index == 1 && (chapter_scenery(at) || at == CHAPTER_STATS)
+                    || armory_wide(index).is_some() && part.model == Some("Paper background");
+                let places = parts.into_iter().enumerate().map(|(at, part)| (scenery(at, &part), part.place));
                 for (stretched, part) in std::iter::once((false, native)).chain(places) {
                     assert!(part.to.iter().all(|value| value.is_finite()));
                     assert!(part.to[0] >= -0.001 && part.to[1] >= -0.001);
@@ -5253,8 +5285,6 @@ mod tests {
                     if !stretched && (part.from != native.from || part.to != native.to) {
                         assert!((part.to[2] / part.from[2] - part.to[3] / part.from[3]).abs() < 0.001);
                     }
-                    // A paper strip can collapse when Details fills the width.
-                    if part.to[2] < 0.5 || part.to[3] < 0.5 { continue; }
                     let point = [part.from[0] + part.from[2] * 0.37, part.from[1] + part.from[3] * 0.61];
                     let top = mapped(point, part.from, part.to);
                     let back = mapped([top.0, top.1], part.to, part.from);
@@ -5268,9 +5298,10 @@ mod tests {
     fn chapter_details_stay_above_controls_and_do_not_take_mouse_input() {
         for width in [240.0, 400.0, 240.0 * 16.0 / 9.0, 800.0] {
             let (native, parts) = layout(1, width);
-            let first_control = parts.iter().filter(|part| !part.top)
-                .map(|part| part.place.to[1]).fold(f32::INFINITY, f32::min);
-            assert!(native.to[1] + native.to[3] < first_control);
+            assert_eq!(native.to, [0.0, 0.0, width, 240.0]);
+            let details = parts.iter().find(|part| part.top).unwrap().place;
+            let controls = parts.iter().find(|part| !part.top).unwrap().place;
+            assert!(details.to[1] + details.to[3] < controls.to[1]);
             let mut mouse = shown(1);
             mouse.widen = width / 400.0;
             mouse.menu_top.drawn.as_mut().unwrap().3 = mouse.widen;
@@ -5333,19 +5364,36 @@ mod tests {
         assert_eq!(mouse.menu_looked, Some(((80.0, 40.0), 10)));
     }
 
+    /// Chapter Select's top-screen Layers sit where Patrick put them at the
+    /// width he edited at; the Band and the Board are hidden and stay on the
+    /// stretched backdrop; the rest keep their size and stay in the window.
     #[test]
-    fn chapter_details_keep_the_native_composition_above_the_list() {
-        for size in [zakuro_gpu::TopSize::NATIVE, zakuro_gpu::TopSize::FOUR_THREE, 560.0.into()] {
-            let detail = chapter_details(size);
-            assert_eq!(detail.from, [0.0, 0.0, 400.0, 240.0]);
-            assert!((detail.to[2] / 400.0 - detail.to[3] / 240.0).abs() < 0.001);
-            assert!((detail.to[0] + detail.to[2] * 0.5 - size.width * 0.5).abs() < 0.001);
-            let list_top = chapter_slots(size.width, 1, 0.0).0[0].1[1] - size.bounds()[1];
-            assert!(detail.to[1] + detail.to[3] < list_top);
-            let [left, right, lower] = chapter_paper(size, detail);
-            assert!((left[0] + left[2] - detail.to[0] - size.stretch()).abs() < 0.001);
-            assert!((detail.to[0] + detail.to[2] - right[0] - size.stretch()).abs() < 0.001);
-            assert!((detail.to[1] + detail.to[3] - lower[1] - size.stretch()).abs() < 0.001);
+    fn chapter_top_is_the_edited_layout() {
+        for (key, want) in CHAPTER_EDITED {
+            let rule = chapter_rules().into_iter().find(|&(kept, _)| kept == key).unwrap().1;
+            let got = rule.resolve(CHAPTER_EDITED_WIDTH);
+            assert!(want.iter().zip(got).all(|(a, b)| (a - b).abs() < 1e-3), "{key}: {want:?} {got:?}");
+        }
+        assert_eq!(chapter_top(400.0).len(), 6);
+        for (key, rule) in chapter_rules() { assert_eq!(rule.visible, !matches!(key, "band" | "board"), "{key}"); }
+        for width in (320..=853).map(|width| width as f32) {
+            let places = chapter_top(width);
+            for &(at, place) in &places {
+                let [x, y, w, h] = place.to;
+                if chapter_scenery(at) {
+                    let stretch = width / 400.0;
+                    let want = [place.from[0] * stretch, place.from[1], place.from[2] * stretch, place.from[3]];
+                    assert!(want.iter().zip(place.to).all(|(a, b)| (a - b).abs() < 1e-3), "{at} at {width}: on the backdrop");
+                } else {
+                    assert!(x >= -1e-3 && x + w <= width + 1e-3 && y >= -1e-3 && y + h <= 240.0 + 1e-3, "{at} at {width}: in the window");
+                }
+            }
+            let place = |index: usize| places.iter().find(|&&(at, _)| at == index).unwrap().1.to;
+            let (label, title) = (place(CHAPTER_LABEL), place(CHAPTER_TITLE));
+            assert!(label[0] + label[2] <= title[0] + 1e-3, "{width}: the label is left of the name");
+            let (picture, stats) = (place(CHAPTER_PICTURE), place(CHAPTER_STATS));
+            assert!(picture[0] + picture[2] <= stats[0] + 1e-3, "{width}: the picture is left of the records");
+            assert!(place(CHAPTER_STATS)[1] + place(CHAPTER_STATS)[3] <= CHAPTER_ROW_BOTTOM - CHAPTER_ROW_SOURCE[1] * CHAPTER_ROW_SCALE, "{width}: the records are above the Rows");
         }
     }
 
@@ -5839,18 +5887,27 @@ mod tests {
                     "only the placed bold copy is omitted; native text and outlines keep their passes");
             }
         }
-        for placed in [true, false] {
-            for pc in FONT_CALL {
+        for (layer, skip_offset) in [(CHAPTER_TITLE, true), (CHAPTER_LABEL, true), (CHAPTER_STATS, false),
+            (CHAPTER_PICTURE, false), (CHAPTER_BAND, false), (CHAPTER_BOARD, false)] {
+            for drawing in [None, Some(Drawing::MenuTop(0)), Some(Drawing::Viewport(TOP_TEXT))] {
                 let mut mouse = shown(1);
-                if placed {
-                    mouse.menu_top.active = Some((1, 0, 0, false));
-                    mouse.menu_top.native.push((0, Vec::new()));
+                mouse.menus_on_top = drawing.is_some();
+                mouse.menu_top.draw_order = vec![layer];
+                if let Some(drawing) = drawing {
+                    let saved = |drawing| Saved { regs: [0; 16], cpsr: system.cpu.cpsr, vfp: [0; 32], drawing, moved: Vec::new() };
+                    if drawing == Drawing::Viewport(TOP_TEXT) {
+                        mouse.menu_top.text_parent = Some(Box::new(saved(Drawing::MenuTop(0))));
+                    }
+                    mouse.saved = Some(saved(drawing));
                 }
                 system.aim_mouse = Some(mouse);
-                system.cpu.regs[14] = pc + 4;
-                system.cpu.regs[15] = FONT_DRAW;
-                font_draw(&mut system);
-                assert_eq!(system.cpu.regs[15], if placed && pc == 0x00A36F74 { pc + 4 } else { FONT_DRAW });
+                for pc in FONT_CALL {
+                    system.cpu.regs[14] = pc + 4;
+                    system.cpu.regs[15] = FONT_DRAW;
+                    font_draw(&mut system);
+                    let expected = if drawing.is_some() && skip_offset && pc == 0x00A36F74 { pc + 4 } else { FONT_DRAW };
+                    assert_eq!(system.cpu.regs[15], expected, "Chapter Select layer {layer}, replay {drawing:?}, call {pc:#x}");
+                }
             }
         }
         // the callee's other callers are not the menus' words
