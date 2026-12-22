@@ -12,6 +12,7 @@ Write the line for a player, not a developer, and end it with the pull request n
 
 ### Added
 
+- More settings in Solo **Pause → Options**, changed with Left and Right (hold to keep going) or A: a new **Controls → Aim** page has the mouse, stick and gyro sensitivities and the dead zone; **Behavior** has Walk Speed; **Camera** has Field of View and Camera Distance; **HUD** has HUD Scale and Portrait Scale; **System** has Screen Layout, Filter and Frame Rate. Each works at once and is saved.
 - **Bindings** in Solo **Pause → Options → Controls**: see the controller button for each battle action and change it in the game. Pick a row, then press the new button; an action that already had it takes the old one. The buttons that work the menus don't change. (#154)
 - Drag a corner in the Layout editor with Shift to change proportions, Ctrl to resize from the center, or both together.
 

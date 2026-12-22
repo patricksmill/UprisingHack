@@ -60,9 +60,12 @@ const LATE_NATIVE: [[f32; 4]; 10] = [
 ];
 /// an added title's box in the atlas
 const TITLE_HEIGHT: f32 = 17.0;
+/// the widest box a title gets: a longer one the font narrows to it, so it
+/// ends before the arrow left of the Row's value
+const TITLE_WIDEST: f32 = 110.0;
 const LABEL_SLOT: u32 = 9;
-/// the slot the native renderer draws a Row's value from when the Row has
-/// one choice: `14 + value`, against `12 + value` for On and Off
+/// the slot the native renderer draws a Row's first value from when the Row
+/// has one choice or three: `14 + value`, against `12 + value` for On and Off
 const VALUE_SLOT: u32 = 14;
 /// a value's box in the atlas, the same whatever its text, so a value can
 /// change without moving another. The font narrows a longer text to it, and
@@ -104,6 +107,7 @@ enum Page {
     Bindings,
     Hud,
     System,
+    Aim,
 }
 
 #[derive(Clone, Copy)]
@@ -120,7 +124,40 @@ enum Action {
     FlickToDash,
     /// shows the frontend's text for the key, and asks it for a new one
     Bind(&'static str),
+    /// shows the frontend's text for the key, and asks it for the value
+    /// before or after with Left, Right and A
+    Step(&'static str),
 }
+
+/// which way a Row of `SETTING_ROWS` is to change its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowStep {
+    /// Left: the value before, if any
+    Back,
+    /// Right: the value after, if any
+    Forward,
+    /// A or a click: the value after, and the first one after the last
+    Around,
+}
+
+/// the Rows whose value is a setting of the frontend's with more than two
+/// values, each by its key
+pub const SETTING_ROWS: [&str; 14] = [
+    "walk_speed",
+    "air_mouse_sensitivity",
+    "land_mouse_sensitivity",
+    "air_stick_sensitivity",
+    "land_stick_sensitivity",
+    "gyro_sensitivity",
+    "dead_zone",
+    "field_of_view",
+    "land_camera_distance",
+    "hud_scale",
+    "portrait_scale",
+    "screen_layout",
+    "filter",
+    "frame_rate",
+];
 
 /// the Rows whose value is a text of the frontend's, each by its key: the
 /// battle's actions, with their controller button
@@ -136,12 +173,13 @@ pub const BINDING_ROWS: [(&str, &str); 10] = [
     ("gyro_aim", "Gyro Aim"),
     ("pause", "Pause"),
 ];
-const VALUE_COUNT: usize = BINDING_ROWS.len();
+/// the Rows with a text of the frontend's: `BINDING_ROWS`, then `SETTING_ROWS`
+const VALUE_COUNT: usize = BINDING_ROWS.len() + SETTING_ROWS.len();
 
-const BINDINGS: [Row; VALUE_COUNT] = {
-    let mut rows = [Row { title: "", action: Action::Bind("") }; VALUE_COUNT];
+const BINDINGS: [Row; BINDING_ROWS.len()] = {
+    let mut rows = [Row { title: "", action: Action::Bind("") }; BINDING_ROWS.len()];
     let mut index = 0;
-    while index < VALUE_COUNT {
+    while index < rows.len() {
         rows[index] = Row { title: BINDING_ROWS[index].1, action: Action::Bind(BINDING_ROWS[index].0) };
         index += 1;
     }
@@ -184,6 +222,10 @@ impl Page {
                     action: Action::Open(Self::Behavior),
                 },
                 Row {
+                    title: "Aim",
+                    action: Action::Open(Self::Aim),
+                },
+                Row {
                     title: "Camera",
                     action: Action::Open(Self::Camera),
                 },
@@ -206,11 +248,23 @@ impl Page {
                     title: "Walk by Default",
                     action: Action::Toggle("walk"),
                 },
+                Row {
+                    title: "Walk Speed",
+                    action: Action::Step("walk_speed"),
+                },
             ],
             Self::Camera => &[
                 Row {
                     title: "Reticle/Camera",
                     action: Action::NativePage(CAMERA),
+                },
+                Row {
+                    title: "Field of View",
+                    action: Action::Step("field_of_view"),
+                },
+                Row {
+                    title: "Camera Distance",
+                    action: Action::Step("land_camera_distance"),
                 },
                 Row {
                     title: "Invert Mouse X",
@@ -229,7 +283,41 @@ impl Page {
                     action: Action::Toggle("gyroy"),
                 },
             ],
+            Self::Aim => &[
+                Row {
+                    title: "Air Mouse Sensitivity",
+                    action: Action::Step("air_mouse_sensitivity"),
+                },
+                Row {
+                    title: "Land Mouse Sensitivity",
+                    action: Action::Step("land_mouse_sensitivity"),
+                },
+                Row {
+                    title: "Air Stick Sensitivity",
+                    action: Action::Step("air_stick_sensitivity"),
+                },
+                Row {
+                    title: "Land Stick Sensitivity",
+                    action: Action::Step("land_stick_sensitivity"),
+                },
+                Row {
+                    title: "Gyro Sensitivity",
+                    action: Action::Step("gyro_sensitivity"),
+                },
+                Row {
+                    title: "Dead Zone",
+                    action: Action::Step("dead_zone"),
+                },
+            ],
             Self::Hud => &[
+                Row {
+                    title: "HUD Scale",
+                    action: Action::Step("hud_scale"),
+                },
+                Row {
+                    title: "Portrait Scale",
+                    action: Action::Step("portrait_scale"),
+                },
                 Row {
                     title: "Health Display",
                     action: Action::Toggle("health"),
@@ -281,8 +369,20 @@ impl Page {
                     action: Action::Toggle("dualscreen"),
                 },
                 Row {
+                    title: "Screen Layout",
+                    action: Action::Step("screen_layout"),
+                },
+                Row {
+                    title: "Filter",
+                    action: Action::Step("filter"),
+                },
+                Row {
                     title: "Integer Scale",
                     action: Action::Toggle("integer"),
+                },
+                Row {
+                    title: "Frame Rate",
+                    action: Action::Step("frame_rate"),
                 },
                 Row {
                     title: "Mute",
@@ -310,7 +410,7 @@ impl Page {
     /// the page whose row opens this one: a category's is Categories
     fn parent(self) -> Page {
         match self {
-            Self::Behavior | Self::Camera | Self::Bindings => Self::Controls,
+            Self::Behavior | Self::Aim | Self::Camera | Self::Bindings => Self::Controls,
             _ => Self::Categories,
         }
     }
@@ -331,8 +431,8 @@ impl Page {
     }
 }
 
-const TITLE_PAGES: [Page; 7] =
-    [Page::Categories, Page::Controls, Page::Behavior, Page::Camera, Page::Bindings, Page::Hud, Page::System];
+const TITLE_PAGES: [Page; 8] =
+    [Page::Categories, Page::Controls, Page::Behavior, Page::Aim, Page::Camera, Page::Bindings, Page::Hud, Page::System];
 const TITLE_COUNT: usize = {
     let mut count = 0;
     let mut page = 0;
@@ -343,7 +443,7 @@ const TITLE_COUNT: usize = {
     count
 };
 /// everything the port draws into the atlas: the titles, then a value for
-/// each of `BINDING_ROWS`
+/// each of `BINDING_ROWS` and `SETTING_ROWS`
 const TEXT_COUNT: usize = TITLE_COUNT + VALUE_COUNT;
 
 /// one value for each atlas text: an array, which past 32 has no Default
@@ -376,20 +476,50 @@ fn title_index(page: Page, index: usize) -> usize {
     TITLE_PAGES.into_iter().take_while(|&earlier| earlier != page).map(|earlier| earlier.rows().len()).sum::<usize>() + index
 }
 
-fn title_width(row: &Row) -> f32 {
-    (row.title.len() as f32 * 6.5 + 10.0).ceil()
+/// a title's box: at least its text as the font draws it at 0.6, and the
+/// pixel the queue clears on each side. The letters' widths are fitted to
+/// the widths the titles came to.
+fn title_width(title: &str) -> f32 {
+    let letters: f32 = title
+        .chars()
+        .map(|letter| match letter {
+            'i' | 'I' | 'l' => 3.2,
+            '-' | 'f' | 'r' | 't' | '/' | ' ' => 4.9,
+            'm' | 'M' | 'w' | 'W' => 12.0,
+            'A'..='Z' => 9.0,
+            _ => 7.4,
+        })
+        .sum();
+    (letters + 4.0).ceil().min(TITLE_WIDEST)
 }
 
 /// the atlas text holding the value of an added Row, if it has one
 fn value_index(action: Action) -> Option<usize> {
-    let Action::Bind(key) = action else { return None };
-    BINDING_ROWS.iter().position(|&(row, _)| row == key).map(|index| TITLE_COUNT + index)
+    let (Action::Bind(key) | Action::Step(key)) = action else { return None };
+    value_of(key).map(|value| TITLE_COUNT + value)
+}
+
+/// a Row's place among the values, by its key
+fn value_of(key: &str) -> Option<usize> {
+    BINDING_ROWS.iter().map(|&(row, _)| row).chain(SETTING_ROWS).position(|row| row == key)
+}
+
+/// the choices and the value that make the native renderer draw a Row's
+/// plate with the arrows asked for: the left one shows above value 0, the
+/// right one below the last
+fn arrows(left: bool, right: bool) -> (u32, u32) {
+    match (left, right) {
+        (false, false) => (1, 0),
+        (false, true) => (3, 0),
+        (true, true) => (3, 1),
+        (true, false) => (3, 2),
+    }
 }
 
 /// an atlas text's box size
 fn text_size(index: usize) -> (f32, f32) {
     match titles().nth(index) {
-        Some(row) => (title_width(row), TITLE_HEIGHT),
+        Some(row) => (title_width(row.title), TITLE_HEIGHT),
         None => (VALUE_WIDTH, VALUE_HEIGHT),
     }
 }
@@ -429,6 +559,10 @@ pub(super) struct PauseSettings {
     /// the values the frontend wants shown, and those in the atlas
     values: [String; VALUE_COUNT],
     values_drawn: [String; VALUE_COUNT],
+    /// whether each value has one before it and one after it
+    around: [(bool, bool); VALUE_COUNT],
+    /// the steps the player asked for, until the frontend takes them
+    steps: Vec<(&'static str, RowStep)>,
     /// the Row waiting for the frontend's new value, by its key
     waiting: Option<&'static str>,
     /// the titles whole in the atlas, each in its box in `places`
@@ -464,6 +598,7 @@ impl PauseSettings {
         *self = Self {
             flick_to_dash_changed: self.flick_to_dash_changed,
             values: std::mem::take(&mut self.values),
+            around: self.around,
             ..Self::default()
         };
     }
@@ -752,13 +887,14 @@ fn draw_title(system: &mut System, owner: u32, index: usize) {
     cpu.regs[0..4].copy_from_slice(&[owner, HELP_SLOT, 1, 0]);
     cpu.regs[13..16].copy_from_slice(&[stack, back, font]);
     // Keep the text in its assigned box between the native atlas bands. The
-    // queue clears two pixels more than the text's own size, so a value,
-    // whose box is a tight one, is held to two less.
+    // queue clears two pixels more than the text's own size, so the text is
+    // held to two less.
     let (x, y) = system.aim_mouse.as_ref().unwrap().pause_settings.places[index];
     let (width, height) = text_size(index);
     // The value's height is what puts it level with On and Off once the
     // renderer has rounded its place to a pixel.
-    let (scale, width) = if title.is_some() { ([0.6, 0.6], width) } else { ([0.5, 0.52], width - 2.0) };
+    let scale = if title.is_some() { [0.6, 0.6] } else { [0.5, 0.52] };
+    let width = width - 2.0;
     cpu.vfp.regs[..7].copy_from_slice(&[scale[0], scale[1], x, y, width, height, 0.0].map(f32::to_bits));
 }
 
@@ -772,13 +908,16 @@ fn boxes_overlap(a: [f32; 4], b: [f32; 4]) -> bool {
 }
 
 fn pack_titles(taken: &mut Vec<[f32; 4]>, indices: &[usize]) -> Option<Vec<(usize, (f32, f32))>> {
-    // the values first: only they fit over the native labels' first band,
-    // and the titles then take what is left, widest first
+    // the values first, from below the help band: only they fit between it
+    // and the native labels' first band. The titles then take what is left,
+    // widest first.
     let mut ordered: Vec<(usize, (f32, f32))> = indices.iter().map(|&index| (index, text_size(index))).collect();
     ordered.sort_by_key(|&(index, (width, _))| (index < TITLE_COUNT, std::cmp::Reverse(width as u32)));
     let mut placed = Vec::with_capacity(ordered.len());
     for (index, (width, height)) in ordered {
-        let found = (0..=(ATLAS_SIZE.1 - height) as u32).find_map(|y| {
+        let last = (ATLAS_SIZE.1 - height) as u32;
+        let first = if index < TITLE_COUNT { 0 } else { HELP_BAND[3] as u32 + 1 };
+        let found = (first..=last).chain(0..first).find_map(|y| {
             (0..=(ATLAS_SIZE.0 - width) as u32).step_by(2).find_map(|x| {
                 let (x, y) = (x as f32, y as f32);
                 let clear = taken.iter().all(|&[left, top, w, h]| {
@@ -816,6 +955,16 @@ fn wanted_titles(lists: &[Page], settled: bool) -> Vec<usize> {
     wanted
 }
 
+/// Where Options' own titles go so that its longest page, HUD, fits around
+/// them: that page opens while they still show, so they can't move for it.
+fn options_places(used: &[[f32; 4]]) -> Vec<(usize, (f32, f32))> {
+    let mut taken: Vec<[f32; 4]> = used.iter().copied().chain([HELP_BAND]).chain(LATE_NATIVE).collect();
+    let texts: Vec<usize> = page_texts(Page::Categories).chain(page_texts(Page::Hud)).collect();
+    let mut places = pack_titles(&mut taken, &texts).unwrap_or_default();
+    places.retain(|&(index, _)| page_texts(Page::Categories).any(|own| own == index));
+    places
+}
+
 /// Where the wanted titles go, and which of them to draw. A drawn title
 /// that no native box covers now keeps its box, so it is never drawn over
 /// itself; the rest get free boxes around those, or, with no room left,
@@ -828,7 +977,7 @@ fn plan_titles(
     wanted: &[usize],
     leaving: &[[f32; 4]],
 ) -> Option<([(f32, f32); TEXT_COUNT], Vec<usize>)> {
-    let attempt = |kept: &[usize], reserve: bool, leaving: &[[f32; 4]]| {
+    let attempt = |kept: &[usize], reserve: bool, leaving: &[[f32; 4]], options: &[(usize, (f32, f32))]| {
         let mut taken: Vec<[f32; 4]> = used.to_vec();
         taken.push(HELP_BAND);
         taken.extend(leaving);
@@ -837,7 +986,16 @@ fn plan_titles(
         }
         taken.extend(kept.iter().map(|&index| title_box(index, places[index])));
         let missing: Vec<usize> = wanted.iter().copied().filter(|index| !kept.contains(index)).collect();
-        let placed = pack_titles(&mut taken, &missing)?;
+        let mut placed = Vec::new();
+        for &(index, place) in options.iter().filter(|(index, _)| missing.contains(index)) {
+            let own = title_box(index, place);
+            if !taken.iter().any(|&other| boxes_overlap(own, other)) {
+                taken.push(own);
+                placed.push((index, place));
+            }
+        }
+        let rest: Vec<usize> = missing.iter().copied().filter(|index| !placed.iter().any(|(done, _)| done == index)).collect();
+        placed.extend(pack_titles(&mut taken, &rest)?);
         let mut updated = *places;
         for (index, pos) in placed {
             updated[index] = pos;
@@ -850,11 +1008,19 @@ fn plan_titles(
         .filter(|index| drawn.contains(index))
         .filter(|&index| !used.iter().any(|&native| boxes_overlap(title_box(index, places[index]), native)))
         .collect();
-    attempt(&kept, true, leaving)
-        .or_else(|| attempt(&kept, true, &[]))
-        .or_else(|| attempt(&kept, false, &[]))
-        .or_else(|| attempt(&[], true, &[]))
-        .or_else(|| attempt(&[], false, &[]))
+    if wanted.iter().all(|index| kept.contains(index)) {
+        return Some((*places, Vec::new()));
+    }
+    let options_missing = page_texts(Page::Categories).any(|index| wanted.contains(&index) && !kept.contains(&index));
+    let options = if options_missing { options_places(used) } else { Vec::new() };
+    attempt(&kept, true, leaving, &options)
+        .or_else(|| attempt(&kept, true, &[], &options))
+        .or_else(|| attempt(&kept, true, leaving, &[]))
+        .or_else(|| attempt(&kept, true, &[], &[]))
+        .or_else(|| attempt(&kept, false, &[], &[]))
+        .or_else(|| attempt(&[], true, &[], &options))
+        .or_else(|| attempt(&[], true, &[], &[]))
+        .or_else(|| attempt(&[], false, &[], &[]))
 }
 
 /// The titles still whole in the atlas once `to_draw` goes into its boxes:
@@ -882,7 +1048,8 @@ fn used_boxes(system: &mut System, owner: u32) -> Vec<[f32; 4]> {
 /// The texts the Lists on the bottom screen need now. While one page slides
 /// out and another in, `OPTIONS_PAGE` and `OPTIONS_PAGE_NEXT` differ, and both are
 /// drawn: nothing may be drawn over either's.
-fn wanted_now(system: &mut System, owner: u32) -> Vec<usize> {
+/// With them, those of the Lists shown alone.
+fn wanted_now(system: &mut System, owner: u32) -> (Vec<usize>, Vec<usize>) {
     let native = [read_word(system, owner + OPTIONS_PAGE), read_word(system, owner + OPTIONS_PAGE_NEXT)];
     let settled = native[0] == native[1];
     let mut lists = Vec::new();
@@ -891,7 +1058,7 @@ fn wanted_now(system: &mut System, owner: u32) -> Vec<usize> {
             lists.push(list_page(system, owner, page));
         }
     }
-    wanted_titles(&lists, settled)
+    (wanted_titles(&lists, settled), wanted_titles(&lists, false))
 }
 
 fn draw_list(system: &mut System) {
@@ -939,7 +1106,7 @@ fn draw_list(system: &mut System) {
         // Options draws while it opens, before update() sees the pause
         // object: take it here, so its first titles aren't redrawn later
         system.aim_mouse.as_mut().unwrap().pause_settings.adopt(owner);
-        let mut wanted = wanted_now(system, owner);
+        let (mut wanted, shown_now) = wanted_now(system, owner);
         let used = used_boxes(system, owner);
         let state = &mut system.aim_mouse.as_mut().unwrap().pause_settings;
         // an empty value is not drawn, and a changed one is drawn again
@@ -957,7 +1124,14 @@ fn draw_list(system: &mut System) {
             state.painted[index] = None;
         }
         let leaving_boxes: Vec<[f32; 4]> = leaving.iter().map(|&(_, at)| at).collect();
-        let Some((places, to_draw)) = plan_titles(&used, &state.places, &state.drawn, &wanted, &leaving_boxes) else {
+        let mut plan = plan_titles(&used, &state.places, &state.drawn, &wanted, &leaving_boxes);
+        if plan.is_none() {
+            // another language's native boxes may leave no room for the
+            // page Back goes to: hold only the Lists shown
+            wanted.retain(|index| shown_now.contains(index));
+            plan = plan_titles(&used, &state.places, &state.drawn, &wanted, &leaving_boxes);
+        }
+        let Some((places, to_draw)) = plan else {
             log::warn!("Pause More Controls: no room in the atlas for the added titles");
             return;
         };
@@ -1059,7 +1233,10 @@ pub(super) fn apply(system: &mut System, pc: u32) -> bool {
                     }
                 };
                 let label = (LABEL_SLOT, uv(title));
-                let value = value_index(row.action).map(|index| (VALUE_SLOT, uv(index)));
+                let value = value_index(row.action).map(|index| {
+                    let (left, right) = state.around[index - TITLE_COUNT];
+                    (VALUE_SLOT + arrows(left, right).1, uv(index))
+                });
                 for (slot, uv) in [Some(label), value].into_iter().flatten() {
                     lend_slot(system, atlas_uv(owner, slot), uv);
                 }
@@ -1130,8 +1307,10 @@ pub(super) fn apply(system: &mut System, pc: u32) -> bool {
                         Action::Open(_) | Action::NativePage(_) => (0, 0),
                         Action::Toggle(body) => (2, u32::from(!shown(mouse, body))),
                         Action::FlickToDash => (2, u32::from(!mouse.flick_to_dash)),
-                        // one choice: the value's plate, without arrows
-                        Action::Bind(_) => (1, 0),
+                        Action::Bind(key) | Action::Step(key) => {
+                            let (left, right) = value_of(key).map_or((false, false), |value| mouse.pause_settings.around[value]);
+                            arrows(left, right)
+                        }
                     };
                     let result = read_word(system, system.cpu.regs[13]);
                     write(system, r3, choices);
@@ -1245,6 +1424,15 @@ pub(super) fn apply(system: &mut System, pc: u32) -> bool {
                             system.aim_mouse.as_mut().unwrap().pause_settings.waiting = Some(key);
                         }
                     }
+                    Action::Step(key) => {
+                        let step = match r3 {
+                            0 => Some(RowStep::Back),
+                            1 => Some(RowStep::Forward),
+                            4 | 6 | 9 | u32::MAX => Some(RowStep::Around),
+                            _ => None,
+                        };
+                        system.aim_mouse.as_mut().unwrap().pause_settings.steps.extend(step.map(|step| (key, step)));
+                    }
                     Action::Open(_) | Action::NativePage(_) => return true,
                 }
                 system.cpu.regs[0] = u32::MAX;
@@ -1350,13 +1538,28 @@ fn toggle_value(enabled: bool, input: u32) -> bool {
 }
 
 impl AimMouse {
-    /// The text a Row of `BINDING_ROWS` shows, from the frontend.
+    /// The text a Row of `BINDING_ROWS` or `SETTING_ROWS` shows, from the
+    /// frontend.
     pub fn set_row_text(&mut self, key: &str, text: &str) {
-        let Some(index) = BINDING_ROWS.iter().position(|&(row, _)| row == key) else { return };
+        let Some(index) = value_of(key) else { return };
         let value = &mut self.pause_settings.values[index];
         if !text.chars().take(VALUE_LENGTH).eq(value.chars()) {
             *value = text.chars().take(VALUE_LENGTH).collect();
         }
+    }
+
+    /// Whether a Row of `SETTING_ROWS` has a value before the one it shows
+    /// and one after it: each has its arrow on the Row.
+    pub fn set_row_arrows(&mut self, key: &str, before: bool, after: bool) {
+        if let Some(index) = value_of(key) {
+            self.pause_settings.around[index] = (before, after);
+        }
+    }
+
+    /// The steps the player gave the Rows of `SETTING_ROWS` since last asked,
+    /// oldest first, each by its Row's key.
+    pub fn take_row_steps(&mut self) -> Vec<(&'static str, RowStep)> {
+        std::mem::take(&mut self.pause_settings.steps)
     }
 
     /// The Row the player picked to give a new value, by its key: the pause
@@ -1423,6 +1626,21 @@ mod tests {
         }
     }
 
+    /// the widths of the text the font drew on the USA Solo Pause
+    #[test]
+    fn a_titles_box_holds_its_text() {
+        for (title, drawn) in [
+            ("HUD", 28.8), ("Aim", 23.4), ("Volume", 45.6), ("System", 45.0), ("Filter", 31.8), ("Mute", 31.8), ("Hearts", 40.2),
+            ("Accessibility", 75.6), ("Wi-Fi Icon", 61.8), ("Dead Zone", 65.4), ("Field of View", 78.6), ("Camera Distance", 103.8),
+            ("Invert Mouse X", 91.8), ("Invert Gyro Y", 79.2), ("Battery Display", 93.0), ("Autosave Icon", 85.2),
+            ("Land Mouse Sensitivity", 142.2), ("Air Stick Sensitivity", 118.2), ("Screen Layout", 87.0), ("Reticle/Camera", 95.4),
+        ] {
+            let width = title_width(title);
+            let room: f32 = drawn + 2.0;
+            assert!((room.min(TITLE_WIDEST)..room + 10.0).contains(&width), "{title}: {width} for {drawn}");
+        }
+    }
+
     #[test]
     fn opening_a_page_keeps_the_categories_where_they_are() {
         let categories = wanted_titles(&[Page::Categories], true);
@@ -1447,7 +1665,7 @@ mod tests {
 
     #[test]
     fn back_from_a_sub_page_needs_no_redraw() {
-        for sub in [Page::Behavior, Page::Camera, Page::Bindings] {
+        for sub in [Page::Behavior, Page::Aim, Page::Camera, Page::Bindings] {
             let wanted = wanted_titles(&[sub], true);
             let (places, to_draw) = plan_titles(&NATIVE, &[(0.0, 0.0); TEXT_COUNT], &[], &wanted, &[]).unwrap();
             let drawn = still_drawn(&places, &[], &to_draw);
@@ -1557,7 +1775,7 @@ mod tests {
             let state = &mut system.aim_mouse.as_mut().unwrap().pause_settings;
             (system.cpu.regs[1], state.page, state.return_cursor.take())
         };
-        for (cursor, child) in [(1, Page::Behavior), (2, Page::Camera), (3, Page::Bindings)] {
+        for (cursor, child) in [(1, Page::Behavior), (2, Page::Aim), (3, Page::Camera), (4, Page::Bindings)] {
             system.aim_mouse.as_mut().unwrap().pause_settings.page = Page::Controls;
             write(&mut system, owner + OPTIONS_PAGE, MORE_CONTROLS);
             system.cpu.regs[..2].copy_from_slice(&[owner, cursor]);
@@ -1627,16 +1845,30 @@ mod tests {
             mouse_invert_x: false, mouse_invert_y: false, stick_invert_y: false, gyro_invert_y: false, mute: false,
             dual_screen: false, integer_scale: false,
         });
-        assert!(Page::System.rows().iter().all(|row| matches!(row.action, Action::Toggle(_))));
     }
 
-    fn bindings_system() -> (System, u32) {
+    /// every setting with a value has one Row, and every Row a value to show
+    #[test]
+    fn each_setting_row_is_on_one_page() {
+        let mut keys: Vec<&str> = titles().filter_map(|row| if let Action::Step(key) = row.action { Some(key) } else { None }).collect();
+        let mut settings = SETTING_ROWS.to_vec();
+        keys.sort_unstable();
+        settings.sort_unstable();
+        assert_eq!(keys, settings);
+        for value in 0..VALUE_COUNT {
+            assert_eq!(titles().filter(|row| value_index(row.action) == Some(TITLE_COUNT + value)).count(), 1, "value {value}");
+        }
+        // the font call's buffer holds 29 characters and its end
+        assert!(titles().all(|row| row.title.len() < 30));
+    }
+
+    fn page_system(page: Page) -> (System, u32) {
         let mut system = System::new(crate::Config::default());
         let owner = 0x1400_0000;
         system.memory.map(owner, 0x2000_0000, 0x1000, crate::memory::Permission::RW, crate::memory::MemoryState::Private);
         let mut mouse = AimMouse::default();
         mouse.pause_settings.owner = owner;
-        mouse.pause_settings.page = Page::Bindings;
+        mouse.pause_settings.page = page;
         system.aim_mouse = Some(mouse);
         (system, owner)
     }
@@ -1648,8 +1880,8 @@ mod tests {
         let wanted = wanted_titles(&[Page::Bindings], true);
         let (places, to_draw) = plan_titles(&NATIVE, &[(0.0, 0.0); TEXT_COUNT], &[], &wanted, &[]).unwrap();
         let drawn = still_drawn(&places, &[], &to_draw);
-        for value in 0..VALUE_COUNT {
-            let changed = [TITLE_COUNT + value, TITLE_COUNT + (value + 1) % VALUE_COUNT];
+        for value in 0..BINDING_ROWS.len() {
+            let changed = [TITLE_COUNT + value, TITLE_COUNT + (value + 1) % BINDING_ROWS.len()];
             let left: Vec<usize> = drawn.iter().copied().filter(|index| !changed.contains(index)).collect();
             let leaving = changed.map(|index| title_box(index, places[index]));
             let (next, to_draw) = plan_titles(&NATIVE, &places, &left, &wanted, &leaving).unwrap();
@@ -1662,7 +1894,7 @@ mod tests {
 
     #[test]
     fn a_binding_row_shows_one_choice_from_the_value_slot() {
-        let (mut system, owner) = bindings_system();
+        let (mut system, owner) = page_system(Page::Bindings);
         let stack = owner + 0xF00;
         write(&mut system, stack, stack + 8);
         system.cpu.regs[..4].copy_from_slice(&[owner, MORE_CONTROLS, 0, stack + 4]);
@@ -1679,7 +1911,7 @@ mod tests {
         mouse.set_row_text("attack", "RT");
         mouse.pause_settings.titles[title_index(Page::Bindings, 0)] = [1; 16];
         mouse.pause_settings.titles[TITLE_COUNT] = [2; 16];
-        system.cpu.regs[..6].copy_from_slice(&[owner, 0, 0, 0, 0, VALUE_COUNT as u32]);
+        system.cpu.regs[..6].copy_from_slice(&[owner, 0, 0, 0, 0, BINDING_ROWS.len() as u32]);
         system.cpu.regs[9] = MORE_CONTROLS;
         assert!(apply(&mut system, ROW_DRAW));
         assert_eq!(boxes.map(|addr| read_word(&mut system, addr)), [0x0101_0101, 0x0202_0202]);
@@ -1689,7 +1921,7 @@ mod tests {
 
     #[test]
     fn using_a_binding_row_waits_for_the_frontend() {
-        let (mut system, owner) = bindings_system();
+        let (mut system, owner) = page_system(Page::Bindings);
         let used = |system: &mut System, input: u32| {
             system.cpu.regs[..4].copy_from_slice(&[owner, MORE_CONTROLS, 3, input]);
             assert!(apply(system, ROW_APPLY));
@@ -1715,6 +1947,114 @@ mod tests {
     fn a_long_value_is_cut_to_what_the_font_call_holds() {
         let mut mouse = AimMouse::default();
         mouse.set_row_text("pause", "a very long value of thirty characters");
-        assert_eq!(mouse.pause_settings.values[VALUE_COUNT - 1].len(), VALUE_LENGTH);
+        assert_eq!(mouse.pause_settings.values[BINDING_ROWS.len() - 1].len(), VALUE_LENGTH);
+    }
+
+    /// a setting's value changes again and again while a direction is held:
+    /// it always finds a box clear of the one it leaves, and nothing else
+    /// on its page is drawn again
+    #[test]
+    fn a_stepped_value_moves_no_other_text_on_any_page() {
+        for page in TITLE_PAGES {
+            let wanted = wanted_titles(&[page], true);
+            let (mut places, to_draw) = plan_titles(&NATIVE, &[(0.0, 0.0); TEXT_COUNT], &[], &wanted, &[]).unwrap();
+            let drawn = still_drawn(&places, &[], &to_draw);
+            for index in page_texts(page).filter(|&index| index >= TITLE_COUNT) {
+                for _ in 0..4 {
+                    let left: Vec<usize> = drawn.iter().copied().filter(|&other| other != index).collect();
+                    let leaving = [title_box(index, places[index])];
+                    let (next, to_draw) = plan_titles(&NATIVE, &places, &left, &wanted, &leaving).unwrap();
+                    assert_eq!(to_draw, [index], "{page:?}");
+                    assert!(left.iter().all(|&other| next[other] == places[other]), "{page:?}");
+                    assert!(!boxes_overlap(title_box(index, next[index]), leaving[0]), "{page:?} has no spare box");
+                    assert_apart(&next, &wanted, &NATIVE);
+                    places = next;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_setting_row_asks_the_frontend_for_each_step() {
+        let (mut system, owner) = page_system(Page::Aim);
+        for input in [0, 1, 4, u32::MAX, 2] {
+            system.cpu.regs[..4].copy_from_slice(&[owner, MORE_CONTROLS, 2, input]);
+            assert!(apply(&mut system, ROW_APPLY));
+        }
+        let mouse = system.aim_mouse.as_mut().unwrap();
+        let key = "land_mouse_sensitivity";
+        assert_eq!(mouse.take_row_steps(), [(key, RowStep::Back), (key, RowStep::Forward), (key, RowStep::Around), (key, RowStep::Around)]);
+        assert!(mouse.take_row_steps().is_empty());
+        assert_eq!(mouse.waiting_row(), None);
+    }
+
+    /// the arrows follow the values around the one shown, and the text is
+    /// lent to the slot the renderer reads for them
+    #[test]
+    fn a_setting_rows_arrows_follow_its_value() {
+        let (mut system, owner) = page_system(Page::Aim);
+        let stack = owner + 0xF00;
+        write(&mut system, stack, stack + 8);
+        let value = value_of("air_mouse_sensitivity").unwrap();
+        for (before, after, expected) in [(false, true, (3, 0)), (true, true, (3, 1)), (true, false, (3, 2)), (false, false, (1, 0))] {
+            let mouse = system.aim_mouse.as_mut().unwrap();
+            mouse.set_row_text("air_mouse_sensitivity", "0.50");
+            mouse.set_row_arrows("air_mouse_sensitivity", before, after);
+            mouse.pause_settings.titles[TITLE_COUNT + value] = [2; 16];
+            system.cpu.regs[..4].copy_from_slice(&[owner, MORE_CONTROLS, 0, stack + 4]);
+            system.cpu.regs[13] = stack;
+            assert!(apply(&mut system, ROW_MAP));
+            assert_eq!((read_word(&mut system, stack + 4), read_word(&mut system, stack + 8)), expected);
+            let slot = atlas_uv(owner, VALUE_SLOT + expected.1);
+            write(&mut system, slot, 7);
+            system.cpu.regs[..6].copy_from_slice(&[owner, 0, 0, 0, 0, Page::Aim.rows().len() as u32]);
+            system.cpu.regs[9] = MORE_CONTROLS;
+            assert!(apply(&mut system, ROW_DRAW));
+            assert_eq!(read_word(&mut system, slot), 0x0202_0202);
+            assert!(apply(&mut system, ROW_DRAWN));
+            assert_eq!(read_word(&mut system, slot), 7);
+        }
+    }
+
+    /// every way through the pages, from Options and back: a text still
+    /// shown is never drawn again, so none blinks as a page slides
+    #[test]
+    fn no_route_through_the_pages_redraws_a_shown_text() {
+        let routes = |page: Page| {
+            let children = page.rows().iter().filter_map(|row| if let Action::Open(child) = row.action { Some(child) } else { None });
+            let back = (page != Page::Categories).then(|| page.parent());
+            children.filter(|child| TITLE_PAGES.contains(child)).chain(back).collect::<Vec<_>>()
+        };
+        let mut pending = vec![(vec![Page::Categories], [(0.0, 0.0); TEXT_COUNT], Vec::new())];
+        while let Some((route, mut places, mut drawn)) = pending.pop() {
+            let page = *route.last().unwrap();
+            let mut show = |lists: &[Page], settled: bool, shown: &[usize]| {
+                let wanted = wanted_titles(lists, settled);
+                let (next, to_draw) = plan_titles(&NATIVE, &places, &drawn, &wanted, &[]).unwrap_or_else(|| panic!("{route:?} has no room"));
+                assert!(to_draw.iter().all(|index| !shown.contains(index)), "{route:?} redraws {to_draw:?}");
+                assert_apart(&next, &wanted, &NATIVE);
+                drawn = still_drawn(&next, &drawn, &to_draw);
+                places = next;
+            };
+            if let [.., from, _] = route[..] {
+                show(&[from, page], false, &page_texts(from).collect::<Vec<_>>());
+                show(&[page], true, &page_texts(page).collect::<Vec<_>>());
+            } else {
+                show(&[page], true, &[]);
+            }
+            // whatever the route, a value that changes here has a spare box
+            for index in page_texts(page).filter(|&index| index >= TITLE_COUNT) {
+                let left: Vec<usize> = drawn.iter().copied().filter(|&other| other != index).collect();
+                let old = title_box(index, places[index]);
+                let (next, to_draw) = plan_titles(&NATIVE, &places, &left, &wanted_titles(&[page], true), &[old]).unwrap();
+                assert_eq!(to_draw, [index], "{route:?}");
+                assert!(!boxes_overlap(title_box(index, next[index]), old), "{route:?} has no spare box");
+            }
+            if route.len() < 6 {
+                for next in routes(page) {
+                    pending.push(([&route[..], &[next]].concat(), places, drawn.clone()));
+                }
+            }
+        }
     }
 }

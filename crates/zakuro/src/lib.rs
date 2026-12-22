@@ -22,6 +22,7 @@ mod microphone;
 mod present;
 mod recompile;
 mod report;
+mod row_settings;
 mod settings;
 mod soft_raster;
 mod compiler;
@@ -2422,11 +2423,7 @@ impl App {
             }
             if let Some(mouse) = game.system.aim_mouse.as_mut() {
                 mouse.flick_to_dash = self.settings.pc.movement.flick_to_dash;
-                let shown = &self.settings.pc.presentation;
-                mouse.hud_scale = shown.hud_scale;
-                mouse.portrait_scale = shown.portrait_scale;
-                mouse.land_camera_distance = shown.land_camera_distance();
-                mouse.field_of_view = shown.field_of_view();
+                show_view(mouse, &self.settings.pc.presentation);
                 // Dual Screen Mode switched at once: what the top screen was showing goes back below, or comes up
                 if set_screen_mode(mouse, self.settings.dual_screen || self.scripted_layout_fallback) {
                     mouse.clear_menus_top_pointer();
@@ -2640,6 +2637,35 @@ impl App {
             self.apply_settings();
         } else if changed {
             self.save_settings();
+        }
+    }
+
+    /// Solo Pause's Rows of settings with more than two values: takes the
+    /// steps the player gave them, saved and in use at once, and shows what
+    /// each setting is.
+    fn sync_setting_rows(&mut self) {
+        use row_settings::Effect;
+        let program_id = self.program_id();
+        let display_hz = display_hz(self.display_step);
+        let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) else { return };
+        let mut effect = None;
+        for (row, step) in mouse.take_row_steps() {
+            effect = effect.max(row_settings::step(row, step, &mut self.settings, program_id, display_hz));
+        }
+        match effect {
+            Some(Effect::Everything) => self.apply_settings(),
+            Some(Effect::View) => {
+                show_view(mouse, &self.settings.pc.presentation);
+                self.save_settings();
+            }
+            Some(Effect::Saved) => self.save_settings(),
+            None => {}
+        }
+        let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) else { return };
+        for row in zakuro_core::aim_mouse::SETTING_ROWS {
+            let Some(shown) = row_settings::shown(row, &self.settings, &self.active, display_hz) else { continue };
+            mouse.set_row_text(row, &shown.text);
+            mouse.set_row_arrows(row, shown.before, shown.after);
         }
     }
 
@@ -3722,6 +3748,7 @@ impl App {
             FrameOutcome::Completed => {
                 self.sync_scripted_layout();
                 self.sync_row_settings();
+                self.sync_setting_rows();
                 self.show_row_bindings();
             }
             FrameOutcome::Exited => {
@@ -4319,6 +4346,14 @@ fn fit_top_size(width: u32, height: u32, arrangement: zakuro_gpu::ScreenLayout, 
 
 fn scripted_screen_arrangement(layout: Screens, fallback: bool) -> Screens {
     if fallback { Screens::LargeTop } else { layout }
+}
+
+/// gives the running game the HUD's and portraits' size and the camera's place.
+fn show_view(mouse: &mut zakuro_core::aim_mouse::AimMouse, shown: &preferences::Presentation) {
+    mouse.hud_scale = shown.hud_scale;
+    mouse.portrait_scale = shown.portrait_scale;
+    mouse.land_camera_distance = shown.land_camera_distance();
+    mouse.field_of_view = shown.field_of_view();
 }
 
 /// turns Kid Icarus's bottom-screen parts on the top screen off for Dual

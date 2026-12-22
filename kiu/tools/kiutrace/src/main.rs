@@ -633,6 +633,9 @@ fn main() {
                     _ => println!("row waiting {:?}", aim_mouse.waiting_row()),
                 }
             }
+            // a setting Row's arrows, `rowarrows hud_scale 1 0`, and the steps asked for
+            "rowarrows" => system.aim_mouse.get_or_insert_with(Default::default).set_row_arrows(words[1], num(2) != 0, num(3) != 0),
+            "rowsteps" => println!("row steps {:?}", system.aim_mouse.get_or_insert_with(Default::default).take_row_steps()),
             "endrowwait" => system.aim_mouse.get_or_insert_with(Default::default).end_row_wait(),
             "syncrows" => {
                 let aim_mouse = system.aim_mouse.get_or_insert_with(Default::default);

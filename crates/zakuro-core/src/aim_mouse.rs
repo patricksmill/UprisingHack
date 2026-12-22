@@ -23,7 +23,7 @@ pub mod port_arena;
 pub use port_arena::PartitionInfo;
 pub(crate) use generated_rows::{find_after_load as find_generated_rows_after_load, MORE_CONTROLS_EDIT};
 pub use generated_rows::RowSettings;
-pub use pause_settings::BINDING_ROWS;
+pub use pause_settings::{RowStep, BINDING_ROWS, SETTING_ROWS};
 mod screen_transform;
 mod script_fades;
 pub mod single_view;

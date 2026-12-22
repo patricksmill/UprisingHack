@@ -1419,7 +1419,7 @@ impl Menus {
     /// Idol View's orbit in the keyboard's Idols.
     fn section_settings(&mut self, ui: &mut egui::Ui, settings: &mut Settings, device: crate::bindings::Device, section: crate::bindings::Section) {
         use crate::bindings::{Device, Section};
-        use crate::preferences::{GyroMode, Movement};
+        use crate::preferences::{Aim, GyroMode, Movement};
         let aim = &mut settings.pc.aim;
         match (device, section) {
             (Device::KeyboardMouse, Section::Movement) => {
@@ -1434,8 +1434,8 @@ impl Menus {
                     .on_hover_text("The movement keys walk by themselves, and holding Run makes Pit run, dash and sprint.");
             }
             (Device::KeyboardMouse, Section::Aim) => {
-                ui.add(egui::Slider::new(&mut aim.air_mouse_sensitivity, 0.1..=3.0).text("Air Battle mouse sensitivity"));
-                ui.add(egui::Slider::new(&mut aim.land_mouse_sensitivity, 0.1..=3.0).text("Land Battle mouse sensitivity"));
+                ui.add(egui::Slider::new(&mut aim.air_mouse_sensitivity, Aim::MOUSE_SENSITIVITY.0..=Aim::MOUSE_SENSITIVITY.1).text("Air Battle mouse sensitivity"));
+                ui.add(egui::Slider::new(&mut aim.land_mouse_sensitivity, Aim::MOUSE_SENSITIVITY.0..=Aim::MOUSE_SENSITIVITY.1).text("Land Battle mouse sensitivity"));
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut aim.mouse_invert_x, "Invert mouse horizontally");
                     ui.checkbox(&mut aim.mouse_invert_y, "Invert mouse vertically");
@@ -1449,9 +1449,9 @@ impl Menus {
             }
             (Device::Controller, Section::Aim) => {
                 ui.label(RichText::new("The right stick always aims. These add buttons that aim too.").weak());
-                ui.add(egui::Slider::new(&mut aim.air_stick_sensitivity, 0.25..=3.0).text("Air Battle stick sensitivity"));
-                ui.add(egui::Slider::new(&mut aim.land_stick_sensitivity, 0.25..=3.0).text("Land Battle stick sensitivity"));
-                ui.add(egui::Slider::new(&mut aim.dead_zone, 0.0..=0.5).text("Stick dead zone"));
+                ui.add(egui::Slider::new(&mut aim.air_stick_sensitivity, Aim::STICK_SENSITIVITY.0..=Aim::STICK_SENSITIVITY.1).text("Air Battle stick sensitivity"));
+                ui.add(egui::Slider::new(&mut aim.land_stick_sensitivity, Aim::STICK_SENSITIVITY.0..=Aim::STICK_SENSITIVITY.1).text("Land Battle stick sensitivity"));
+                ui.add(egui::Slider::new(&mut aim.dead_zone, Aim::DEAD_ZONE.0..=Aim::DEAD_ZONE.1).text("Stick dead zone"));
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut aim.stick_invert_x, "Invert right stick horizontally");
                     ui.checkbox(&mut aim.stick_invert_y, "Invert right stick vertically");
@@ -1462,7 +1462,7 @@ impl Menus {
                         ui.radio_value(&mut aim.gyro, mode, name);
                     }
                 });
-                ui.add_enabled(aim.gyro != GyroMode::Off, egui::Slider::new(&mut aim.gyro_sensitivity, 0.25..=4.0).text("Gyro sensitivity"));
+                ui.add_enabled(aim.gyro != GyroMode::Off, egui::Slider::new(&mut aim.gyro_sensitivity, Aim::GYRO_SENSITIVITY.0..=Aim::GYRO_SENSITIVITY.1).text("Gyro sensitivity"));
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut aim.gyro_invert_x, "Invert gyro horizontally");
                     ui.checkbox(&mut aim.gyro_invert_y, "Invert gyro vertically");

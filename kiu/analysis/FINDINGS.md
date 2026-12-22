@@ -713,7 +713,7 @@ The native Options List presents Volume, Accessibility, Commentary, Controls
 and HUD. Volume opens its native page. The other four categories use the
 native More Controls page. Accessibility and Commentary route displayed
 indices to the original native Rows, including their help and save behavior.
-Controls opens Behavior, Camera and Bindings. HUD
+Controls opens Behavior, Aim, Camera and Bindings. HUD
 holds the eight display settings. The same page chooses the row count,
 labels and hit targets. Back and B restore the parent List's selection.
 
@@ -757,6 +757,20 @@ The atlas cannot hold Options' titles, Controls' and Bindings' together. A
 settled page keeps its own texts and those of the page Back goes to. While
 one slides (`+0x678` is not `+0x6EC`) only the two pages shown are kept, so
 nothing is drawn over a page still sliding out.
+
+The Rows of `SETTING_ROWS` have more than two values. Three choices with
+value 0, 1 or 2 draw the arrows for the first, a middle and the last value,
+whatever the real count, and read the text from slot 14, 15 or 16, so the
+port lends its box to that slot. `ROW_APPLY` gets 0 in r3 for Left, 1 for
+Right and 4 for A. The game repeats a held Left or Right itself, about eight
+times a second; A it does not. Each is queued for the frontend
+(`take_row_steps`), which owns the value (`row_settings.rs`), saves it and
+sends the new text.
+
+The label starts at x + 37 and the left arrow at x + 148. A title is held to
+a 110-pixel box, which narrows the longest ones to end before the arrow.
+Options' titles go where HUD, its longest page, fits around them: a page
+opens while the one before still shows, so that one's titles can't move.
 
 In the interpreter a hook that jumps to another hook's address skips that
 hook, so `CHANGE_PAGE` does not run after `OPTIONS_ACTIVATE` and a page
