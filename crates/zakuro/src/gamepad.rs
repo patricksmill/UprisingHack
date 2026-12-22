@@ -322,6 +322,11 @@ impl Gamepads {
         self.used.take()
     }
 
+    /// the face buttons of the first controller connected.
+    pub fn faces(&self) -> Option<Faces> {
+        self.pads.first().map(|pad| pad.faces)
+    }
+
     /// the console's button symbols as the controller's buttons they are on.
     pub fn prompts(&self, faces: Faces) -> Prompts {
         let mut prompts = Prompts::default();
@@ -467,6 +472,34 @@ pub fn button_name(button: Button) -> &'static str {
         Button::C => "C",
         Button::Z => "Z",
         Button::Unknown => "unknown",
+    }
+}
+
+/// a controller button in the few characters a Row of the game's own menus
+/// has for it, in letters its font has.
+pub fn short_name(button: Button, faces: Faces) -> &'static str {
+    let either = |letters: &'static str, sony: &'static str| if faces == Faces::PlayStation { sony } else { letters };
+    match button {
+        Button::South => either("A", "Cross"),
+        Button::East => either("B", "Circle"),
+        Button::West => either("X", "Square"),
+        Button::North => either("Y", "Triangle"),
+        Button::LeftTrigger => either("LB", "L1"),
+        Button::RightTrigger => either("RB", "R1"),
+        Button::LeftTrigger2 => either("LT", "L2"),
+        Button::RightTrigger2 => either("RT", "R2"),
+        Button::Select => either("Back", "Share"),
+        Button::Start => either("Start", "Options"),
+        Button::Mode => "Home",
+        Button::LeftThumb => "L Stick",
+        Button::RightThumb => "R Stick",
+        Button::DPadUp => "D-Pad Up",
+        Button::DPadDown => "D-Pad Down",
+        Button::DPadLeft => "D-Pad Left",
+        Button::DPadRight => "D-Pad Right",
+        Button::C => "C",
+        Button::Z => "Z",
+        Button::Unknown => "?",
     }
 }
 

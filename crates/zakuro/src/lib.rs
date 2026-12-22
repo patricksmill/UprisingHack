@@ -204,6 +204,8 @@ pub fn run_with(linked: Option<Linked>, overlay: Option<Box<dyn GameOverlay>>) {
         menu_pad: menu_pad::MenuPad::default(),
         gyro: gyro::Gyro::new(),
         prompt_faces: None,
+        row_waiting: None,
+        row_refused: None,
         prompts_shown: None,
         scale: options.scale.unwrap_or(settings.scale).max(1),
         layout: settings.layout,
@@ -369,6 +371,11 @@ fn show_folder(path: &Path) {
         Err(error) => log::warn!("opening {}: {error}", path.display()),
     }
 }
+
+/// how long a Solo Pause Row waits for a controller button.
+const ROW_WAIT: Duration = Duration::from_secs(5);
+/// how long it says that a button was refused.
+const ROW_REFUSED: Duration = Duration::from_millis(1500);
 
 /// how many of a layer's textures the menu editor opens one by one; more
 /// and it shows their folder instead
@@ -665,6 +672,10 @@ struct App {
     /// the controller whose buttons the game's prompts show, none for the
     /// keyboard and mouse: whichever the player used last.
     prompt_faces: Option<gamepad::Faces>,
+    /// the Solo Pause Row waiting for a controller button, and since when.
+    row_waiting: Option<(&'static str, Instant)>,
+    /// the Row whose button was refused, and when: it says so for a moment.
+    row_refused: Option<(&'static str, Instant)>,
     /// what the running game's prompts were last made for, none when they
     /// are due again: a new game, or bindings changed.
     prompts_shown: Option<Option<gamepad::Faces>>,
@@ -1645,6 +1656,9 @@ impl App {
         if pressed && code == KeyCode::Escape && self.menus.rebinding_action.take().is_some() {
             return;
         }
+        if pressed && code == KeyCode::Escape && self.end_row_wait() {
+            return;
+        }
         if pressed && !event.repeat && self.capture_binding(bindings::Source::Key(code)) {
             return;
         }
@@ -1853,6 +1867,72 @@ impl App {
         true
     }
 
+    /// the Solo Pause Row waiting for a controller button, unless it waited
+    /// long enough or a window opened over the game, which give it up.
+    fn row_waiting(&mut self) -> Option<&'static str> {
+        let mouse = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut());
+        let waiting = mouse.as_ref().and_then(|mouse| mouse.waiting_row());
+        match (waiting, self.row_waiting) {
+            (None, _) => self.row_waiting = None,
+            (Some(row), Some((since_row, _))) if row == since_row => {}
+            (Some(row), _) => self.row_waiting = Some((row, Instant::now())),
+        }
+        let (row, since) = self.row_waiting?;
+        if since.elapsed() >= ROW_WAIT || self.menus.any_open() {
+            self.end_row_wait();
+            return None;
+        }
+        Some(row)
+    }
+
+    /// leaves a waiting Row's button as it is, and says whether one waited.
+    fn end_row_wait(&mut self) -> bool {
+        if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
+            mouse.end_row_wait();
+        }
+        self.row_waiting.take().is_some()
+    }
+
+    /// gives the waiting Solo Pause Row the button pressed; Home gives up.
+    fn capture_row(&mut self, button: gamepad::Button) -> bool {
+        // with --focus-pad, a window in front of the game keeps the controller
+        if self.options.focus_pad && !self.focused {
+            return false;
+        }
+        let Some(row) = self.row_waiting() else { return false };
+        self.end_row_wait();
+        let Some(action) = bindings::Action::of_row(row).filter(|_| button != gamepad::Button::Mode) else { return true };
+        match self.settings.pc.bindings.assign_row(action, button) {
+            Ok(()) => {
+                self.row_refused = None;
+                self.apply_settings();
+            }
+            Err(error) => {
+                log::warn!("binding {} refused: {error:?}", action.name());
+                self.row_refused = Some((row, Instant::now()));
+            }
+        }
+        true
+    }
+
+    /// what Solo Pause's Bindings Rows say: each action's first button.
+    fn show_row_bindings(&mut self) {
+        let waiting = self.row_waiting();
+        let faces = self.prompt_faces.or(self.gamepads.faces()).unwrap_or(gamepad::Faces::Letters);
+        let refused = self.row_refused.filter(|(_, since)| since.elapsed() < ROW_REFUSED).map(|(row, _)| row);
+        let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) else { return };
+        for (row, _) in zakuro_core::aim_mouse::BINDING_ROWS {
+            let Some(action) = bindings::Action::of_row(row) else { continue };
+            let bound = self.settings.pc.bindings.sources(bindings::Device::Controller, action).first();
+            mouse.set_row_text(row, match bound {
+                _ if waiting == Some(row) => "Press...",
+                _ if refused == Some(row) => "In use",
+                Some(&bindings::Source::Pad(button)) => gamepad::short_name(button, faces),
+                _ => "None",
+            });
+        }
+    }
+
     /// takes in the controllers' buttons, a binding waiting for one takes it, and Home opens and closes the menu over the game
     fn poll_gamepads(&mut self) {
         if std::mem::take(&mut self.menus.calibrate_gyro) {
@@ -1896,6 +1976,9 @@ impl App {
                 continue;
             }
             if pressed && self.capture_binding(bindings::Source::Pad(button)) {
+                continue;
+            }
+            if pressed && self.capture_row(button) {
                 continue;
             }
             if navigating && button != gamepad::Button::Mode {
@@ -3639,6 +3722,7 @@ impl App {
             FrameOutcome::Completed => {
                 self.sync_scripted_layout();
                 self.sync_row_settings();
+                self.show_row_bindings();
             }
             FrameOutcome::Exited => {
                 log::info!("the title exited");

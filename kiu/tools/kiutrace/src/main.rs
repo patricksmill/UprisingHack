@@ -91,6 +91,9 @@
 //!                                 Show FPS and Motion Control them; without, print whether the game changed them
 //!                                 since the last look, their values and the bodies found
 //!   row <body> <0|1>              set a generated Row's setting by its body (`row health 0`), as the frontend does
+//!   rowtext [<key> <text>]        give a Solo Pause Bindings Row its value (`rowtext attack RT`, _ for a space),
+//!                                 as the frontend does; without, print the Row waiting for a new one
+//!   endrowwait                    give the pause menu its input back, as the frontend does after a new value
 //!   pctoggles <0|1> x4            give the PC page its four On/Off Rows' host values, from the top;
 //!                                 shown prints whether the page is up and what the player changed
 //!   expectpc <page> <opened> [r1 r2 r3 r4]  assert whether the PC page is up, whether its More asked for the
@@ -623,6 +626,14 @@ fn main() {
                     aim_mouse.row_settings.set_value(body, *on != "0");
                 }
             }
+            "rowtext" => {
+                let aim_mouse = system.aim_mouse.get_or_insert_with(Default::default);
+                match (words.get(1), words.get(2)) {
+                    (Some(key), Some(text)) => aim_mouse.set_row_text(key, &text.replace('_', " ")),
+                    _ => println!("row waiting {:?}", aim_mouse.waiting_row()),
+                }
+            }
+            "endrowwait" => system.aim_mouse.get_or_insert_with(Default::default).end_row_wait(),
             "syncrows" => {
                 let aim_mouse = system.aim_mouse.get_or_insert_with(Default::default);
                 match words.get(1) {

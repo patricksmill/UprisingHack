@@ -23,6 +23,7 @@ pub mod port_arena;
 pub use port_arena::PartitionInfo;
 pub(crate) use generated_rows::{find_after_load as find_generated_rows_after_load, MORE_CONTROLS_EDIT};
 pub use generated_rows::RowSettings;
+pub use pause_settings::BINDING_ROWS;
 mod screen_transform;
 mod script_fades;
 pub mod single_view;
@@ -2937,7 +2938,9 @@ pub(crate) fn apply(system: &mut System, pc: u32) {
                 }
                 if mouse.pause_settings.ignore_touch(touching, regs[6] != 0) {
                     let touch = [regs[6], regs[7], regs[8], system.cpu.vfp.regs[16]];
-                    mouse.hovering = Some(Hovering { touch, looked: false, found: false });
+                    // a Row waiting for a new value stays lit, wherever the mouse is
+                    let found = mouse.pause_settings.waiting();
+                    mouse.hovering = Some(Hovering { touch, looked: false, found });
                     regs[8] = 0;
                     return;
                 }
@@ -3427,6 +3430,10 @@ fn special_command(system: &mut System, panel: u32) -> bool {
 fn pause_key(system: &mut System) {
     let pause = system.cpu.regs[9];
     pause_settings::update(system, pause);
+    if system.aim_mouse.as_ref().is_some_and(|aim_mouse| aim_mouse.pause_settings.waiting()) {
+        // the key is not the menu's while a Row waits for a new value
+        system.cpu.regs[5] = u32::MAX;
+    }
     let key = system.cpu.regs[5] as i32;
     let cursor = read_word(system, pause + PAUSE_CURSOR) as i32;
     let frame = system.frames;

@@ -12,6 +12,7 @@ Write the line for a player, not a developer, and end it with the pull request n
 
 ### Added
 
+- **Bindings** in Solo **Pause → Options → Controls**: see the controller button for each battle action and change it in the game. Pick a row, then press the new button; an action that already had it takes the old one. The buttons that work the menus don't change.
 - Drag a corner in the Layout editor with Shift to change proportions, Ctrl to resize from the center, or both together.
 
 - The Layout editor can show and adjust text clipping separately from a Layer's size and restore the original text proportions.

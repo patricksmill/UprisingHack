@@ -208,6 +208,15 @@ impl Action {
         self.on(source.device()) && self.stick() == matches!(source, Source::Stick(_)) && (self.tap() || !matches!(source, Source::Wheel(_)))
     }
 
+    /// the action a Row of Solo Pause's Bindings page stands for, by the
+    /// Row's key, which is the action's saved name.
+    pub fn of_row(key: &str) -> Option<Action> {
+        use serde::de::IntoDeserializer;
+        let listed = zakuro_core::aim_mouse::BINDING_ROWS.iter().any(|&(row, _)| row == key);
+        let action: Result<Action, serde::de::value::Error> = Action::deserialize(key.into_deserializer());
+        action.ok().filter(|_| listed)
+    }
+
     /// the console's button the action holds, if it holds one.
     fn button(self) -> Option<PadState> {
         use Action::*;
@@ -520,6 +529,21 @@ impl ActionBindings {
     /// puts source in the action's slot (0 primary, 1 secondary), taking
     /// it from any action it conflicts with as resolve says.
     pub fn assign(&mut self, action: Action, slot: usize, source: Source, resolve: Resolve) -> Result<(), BindError> {
+        self.assign_over(action, slot, source, resolve, self.conflicts(action, source))
+    }
+
+    /// gives an action of Solo Pause's Bindings page a new primary button.
+    /// Another action listed there that has it takes the old one; the
+    /// menus' own actions, not listed, always keep theirs, so no choice
+    /// made there can leave the menus without a button.
+    pub fn assign_row(&mut self, action: Action, button: Button) -> Result<(), BindError> {
+        let source = Source::Pad(button);
+        let listed = zakuro_core::aim_mouse::BINDING_ROWS.iter().filter_map(|&(key, _)| Action::of_row(key));
+        let conflicts = listed.filter(|&other| other != action && self.sources(Device::Controller, other).contains(&source)).collect();
+        self.assign_over(action, 0, source, Resolve::Swap, conflicts)
+    }
+
+    fn assign_over(&mut self, action: Action, slot: usize, source: Source, resolve: Resolve, conflicts: Vec<Action>) -> Result<(), BindError> {
         if slot > 1 {
             return Err(BindError::NoSuchSlot);
         }
@@ -534,7 +558,6 @@ impl ActionBindings {
             return Err(BindError::NotTap(action));
         }
         let previous = self.sources(device, action).get(slot).copied();
-        let conflicts = self.conflicts(action, source);
         let mut next = self.clone();
         for other in conflicts {
             let sources = next.map_mut(device).entry(other).or_default();
@@ -582,12 +605,21 @@ impl ActionBindings {
         self.map(source.device()).values().any(|sources| sources.contains(&source))
     }
 
+    /// whether an input on the action does it in context. Change View is
+    /// Gear on Chapter Select, among the menus' actions: sharing an input
+    /// with one of them, it leaves it to that one there.
+    fn acts(&self, action: Action, source: Source, context: Context) -> bool {
+        let bound = |action: Action| self.sources(source.device(), action).contains(&source);
+        action.active(context)
+            && bound(action)
+            && !(action == Action::ChangeView
+                && context == Context::ChapterSelect
+                && Action::ALL.into_iter().any(|other| other.section() == Section::Screens && bound(other)))
+    }
+
     /// the actions source starts in context.
     pub fn actions(&self, source: Source, context: Context) -> impl Iterator<Item = Action> + '_ {
-        self.map(source.device())
-            .iter()
-            .filter(move |&(action, sources)| action.active(context) && sources.contains(&source))
-            .map(|(&action, _)| action)
+        self.map(source.device()).keys().copied().filter(move |&action| self.acts(action, source, context))
     }
 
     /// the console's button symbols as a device's inputs for the actions on
@@ -739,10 +771,7 @@ impl Inputs {
 
     pub fn held(&self, bindings: &ActionBindings, context: Context) -> Held {
         let on = |action: Action| {
-            action.active(context)
-                && self.held.iter().any(|&(source, pressed_in)| {
-                    pressed_in == context && bindings.sources(source.device(), action).contains(&source)
-                })
+            self.held.iter().any(|&(source, pressed_in)| pressed_in == context && bindings.acts(action, source, context))
         };
         let axis = |plus: Action, minus: Action| on(plus) as i8 as f32 - on(minus) as i8 as f32;
         let mut buttons = PadState::default();
@@ -1166,6 +1195,55 @@ mod tests {
         let text = "[keyboard_mouse]\nattack = [{ Wheel = \"Up\" }, { Mouse = \"Left\" }]\n";
         let bindings: ActionBindings = toml::from_str(text).unwrap();
         assert_eq!(bindings.sources(Device::KeyboardMouse, Action::Attack), &[Source::Mouse(MouseButton::Left)]);
+    }
+
+    /// every Row of Solo Pause's Bindings page is a battle action of the
+    /// controller's, and none is one the menus need.
+    #[test]
+    fn the_pause_rows_are_battle_actions() {
+        for (key, _) in zakuro_core::aim_mouse::BINDING_ROWS {
+            let action = Action::of_row(key).unwrap_or_else(|| panic!("{key} is no action"));
+            assert!(action.active(Context::Gameplay) && action.on(Device::Controller), "{key}");
+            assert_ne!(action.section(), Section::Screens);
+        }
+        assert_eq!(Action::of_row("confirm"), None);
+    }
+
+    #[test]
+    fn a_pause_row_swaps_with_another_and_leaves_the_menus_alone() {
+        let pad = Source::Pad;
+        let controller = |bindings: &ActionBindings, action| bindings.sources(Device::Controller, action).to_vec();
+        let menus = |bindings: &ActionBindings| Section::Screens.actions(Device::Controller).map(|action| controller(bindings, action)).collect::<Vec<_>>();
+        let fresh = ActionBindings::default();
+
+        let mut bindings = fresh.clone();
+        bindings.assign_row(Action::Attack, Button::LeftTrigger).unwrap();
+        assert_eq!(controller(&bindings, Action::Attack), [pad(Button::LeftTrigger)], "a free button moves nothing");
+        assert_eq!(bindings.controller.iter().filter(|(action, sources)| fresh.controller[action] != **sources).count(), 1);
+
+        // Dodge and Change View change places; Confirm keeps A with them
+        let mut bindings = fresh.clone();
+        bindings.assign_row(Action::Dodge, Button::North).unwrap();
+        assert_eq!(controller(&bindings, Action::Dodge), [pad(Button::North)]);
+        assert_eq!(controller(&bindings, Action::ChangeView), [pad(Button::South)]);
+        assert_eq!(menus(&bindings), menus(&fresh));
+
+        // on Chapter Select A then confirms alone, and in a battle it changes the view
+        assert_eq!(bindings.actions(pad(Button::South), Context::ChapterSelect).collect::<Vec<_>>(), [Action::Confirm]);
+        assert_eq!(bindings.actions(pad(Button::South), Context::Gameplay).collect::<Vec<_>>(), [Action::ChangeView]);
+        let mut inputs = Inputs::default();
+        inputs.press(&bindings, pad(Button::South), Context::ChapterSelect);
+        assert_eq!(inputs.held(&bindings, Context::ChapterSelect).buttons, PadState::A);
+
+        // a secondary button swaps in its place, and Pause is never left without one
+        let mut bindings = fresh.clone();
+        bindings.assign_row(Action::Attack, Button::DPadDown).unwrap();
+        assert_eq!(controller(&bindings, Action::UsePower), [pad(Button::RightTrigger), pad(Button::RightTrigger2)]);
+        bindings.assign_row(Action::GyroAim, Button::Start).unwrap();
+        assert_eq!(controller(&bindings, Action::Pause), [pad(Button::LeftTrigger2)]);
+        bindings.clear(Device::Controller, Action::GyroAim, 0).unwrap();
+        assert_eq!(bindings.assign_row(Action::GyroAim, Button::LeftTrigger2), Err(BindError::Required(Action::Pause)));
+        assert_eq!(menus(&bindings), menus(&fresh));
     }
 
     /// the bindings are kept between runs.

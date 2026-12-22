@@ -713,7 +713,7 @@ The native Options List presents Volume, Accessibility, Commentary, Controls
 and HUD. Volume opens its native page. The other four categories use the
 native More Controls page. Accessibility and Commentary route displayed
 indices to the original native Rows, including their help and save behavior.
-Controls contains Motion Control, Flick to Dash and Reticle/Camera. HUD
+Controls opens Behavior, Camera and Bindings. HUD
 holds the eight display settings. The same page chooses the row count,
 labels and hit targets. Back and B restore the parent List's selection.
 
@@ -722,6 +722,48 @@ The activation entry is `0x00A022C8` on USA,
 The page transition at `0x00A02B64` (EUR `0x00A02DE8`, JPN `0x00A02900`)
 returns it to page 1 with Reticle/Camera selected. Volume returns to the
 first Row on page 0. Together retains its native More Controls Rows.
+
+### A Row's value
+
+`0x00A031A0` calls the Row renderer, `0x00A045A4(owner, context, label
+slot, lit)`, with the choices and the value `0x00B52608` gave on the stack.
+
+- Choices above 0 draw the value plate, x + 167 to x + 234 (flush
+  `0x00A048D4`; lit, red, with the arrows in `0x00A04A90`). The left arrow
+  shows when the value is above 0, the right one when it is below
+  choices - 1. So one choice of value 0 draws the plate with no arrows.
+- The value's text is one quad, in the label's flush, from atlas slot
+  `12 + value` with two choices (On and Off's boxes, read at
+  `0x00A04C40`) and `14 + value` with any other count. It is centred on
+  x + 200.5 at its box's own width and rests on the label's base line, its
+  top rounded to a pixel.
+- Nothing ties the box to the choice: the port lends slot 14 a box of its
+  own for the call (`lend_slot`), as it does slot 9 for the label, and puts
+  the native one back at `0x00A031A4`.
+
+The Bindings Rows are the first with such a value: a text from the frontend
+(`set_row_text`), drawn at 0.5 by 0.52 in a fixed 60 by 15 box, so one can
+change without moving another. Fifteen pixels fit between the help band and
+the label band at y=49, where a 17-pixel title does not. A changed value is
+drawn in a spare box and shows its old text for the frame until the font
+queue runs.
+
+The font call (`0x005138EC`) clears the text's own size and one pixel
+around it, and narrows a text wider than the box it is given. Its queue
+(`0x0057FC54`) copies at most 0x200 characters a frame and drops the
+texts past that without a word; Bindings queues 20 texts at once.
+
+The atlas cannot hold Options' titles, Controls' and Bindings' together. A
+settled page keeps its own texts and those of the page Back goes to. While
+one slides (`+0x678` is not `+0x6EC`) only the two pages shown are kept, so
+nothing is drawn over a page still sliding out.
+
+In the interpreter a hook that jumps to another hook's address skips that
+hook, so `CHANGE_PAGE` does not run after `OPTIONS_ACTIVATE` and a page
+opened from Controls appears without sliding in. Recompiled code runs both:
+check the slide with `KIUTRACE_LIB`.
+
+### Labels
 
 The setting Rows use the native On/Off renderer. The category Rows have
 zero choices, so they use the same renderer without On/Off Controls.
