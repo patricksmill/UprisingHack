@@ -136,7 +136,7 @@ Worth an alarm:
 - `uprising_relay_held_off_milliseconds_total` grows: real games need more than `member_bytes_per_second`
 - `uprising_service_reports_open` isn't going down
 
-Logs name rooms and accounts by ID, never tokens or codes.
+Logs name rooms and their members by number, never tokens or codes. A room's name is in them, and players choose it.
 
 ## Limits
 
