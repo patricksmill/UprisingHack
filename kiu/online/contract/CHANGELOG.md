@@ -5,6 +5,15 @@ the previous state would get wrong takes a new version and a new folder beside `
 Change the schema, the fixtures and `src/lib.rs` together, and agree on it with
 the client's side first.
 
+## Not offered, decided 2026-12-23
+
+Nothing in the schema or the fixtures changed.
+
+- **`DiscoverFriends`, finding friends by a provider's friends list, is not offered.** No service lists it in
+  `features`, and it answers `unavailable` with reason `not_supported`. Don't build a Screen for it. The account
+  setting `discoverable` has no effect. Friend codes and both sign-ins stay.
+- Requests can now be answered `rate_limited`, see [README.md](README.md#too-much-at-once).
+
 ## v1 additions, approved 2026-12-23
 
 Changes to what was proposed:

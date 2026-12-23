@@ -100,10 +100,20 @@ know nothing of the service, and refuse anything that starts with `kiug_`.
 To test TLS against certificates of your own, give the client an extra trusted root, in
 tests and development builds only. Never turn the check off.
 
+## Too much at once
+
+Any request can be answered `429 rate_limited`, with `retry_after_ms` and the same in whole seconds as
+`Retry-After`. Nothing was done, so the same request can be sent again after that time, and not before.
+The reason says what there was too much of: `requests`, `sign_in`, `create_room`, `reserve`, `join`,
+`search`, `guesses` (wrong codes and passwords), `invite`, `friend_requests`, `discover_friends`, `reports`
+or `code` (one invitation code, used by everybody together). There can be more reasons, treat them alike.
+A client that asks as often as this document says never gets there, with six players in one home.
+`503 unavailable` has the reasons `busy` and `too_slow`, for the service as a whole. What was asked for may
+have been done then: send it again with the same request ID.
+
 ## Not used yet
 
-Clients should handle these, no answer has them today: the code `rate_limited`, and `expired`
-with reason `room`. A service without the
+Clients should handle this, no answer has it today: `expired` with reason `room`. A service without the
 additions refuses rooms with visibility `friends` as `not_supported`.
 
 ## Decisions
