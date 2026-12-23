@@ -1,0 +1,19 @@
+# Two private rooms for local testing. The passwords are made up: never put an
+# account password or token here, the room protocol sends it as plain text.
+#
+# host     defaults to 127.0.0.1. Any address other than loopback also needs
+#          allow_plaintext = true at the top of the file.
+# capacity 2 to 64 members, 6 unless set.
+# password "" lets anyone in.
+
+[[room]]
+name = "Synthetic Room A"
+port = 24901
+password = "synthetic-room-a"
+capacity = 6
+
+[[room]]
+name = "Synthetic Room B"
+port = 24902
+password = "synthetic-room-b"
+capacity = 6

@@ -1,0 +1,287 @@
+{
+  "protocol_version": 1,
+  "note": "Hex of whole frames: little-endian u32 length, then postcard. Credentials are synthetic. invalid frames end the connection of a seated member or a newcomer.",
+  "frames": [
+    {
+      "name": "hello",
+      "direction": "to_room",
+      "frame": "170000000001035069741073796e7468657469632d726f6f6d2d61",
+      "message": {
+        "type": "Hello",
+        "version": 1,
+        "nickname": "Pit",
+        "password": "synthetic-room-a"
+      }
+    },
+    {
+      "name": "hello_second_member",
+      "direction": "to_room",
+      "frame": "1c00000000010850616c7574656e611073796e7468657469632d726f6f6d2d61",
+      "message": {
+        "type": "Hello",
+        "version": 1,
+        "nickname": "Palutena",
+        "password": "synthetic-room-a"
+      }
+    },
+    {
+      "name": "hello_wrong_password",
+      "direction": "to_room",
+      "frame": "0f0000000001065669726964690577726f6e67",
+      "message": {
+        "type": "Hello",
+        "version": 1,
+        "nickname": "Viridi",
+        "password": "wrong"
+      }
+    },
+    {
+      "name": "hello_wrong_version",
+      "direction": "to_room",
+      "frame": "1a0000000002065669726964691073796e7468657469632d726f6f6d2d61",
+      "message": {
+        "type": "Hello",
+        "version": 2,
+        "nickname": "Viridi",
+        "password": "synthetic-room-a"
+      }
+    },
+    {
+      "name": "hello_no_password",
+      "direction": "to_room",
+      "frame": "0700000000010350697400",
+      "message": {
+        "type": "Hello",
+        "version": 1,
+        "nickname": "Pit",
+        "password": ""
+      }
+    },
+    {
+      "name": "playing",
+      "direction": "to_room",
+      "frame": "12000000011030303034303030303030303330313030",
+      "message": {
+        "type": "Playing",
+        "game": "0004000000030100"
+      }
+    },
+    {
+      "name": "playing_nothing",
+      "direction": "to_room",
+      "frame": "020000000100",
+      "message": {
+        "type": "Playing",
+        "game": ""
+      }
+    },
+    {
+      "name": "packet_to_first",
+      "direction": "to_room",
+      "frame": "0b00000002025a4b0000010300ff10",
+      "message": {
+        "type": "Packet",
+        "to": "025a4b000001",
+        "body": "00ff10"
+      }
+    },
+    {
+      "name": "packet_broadcast",
+      "direction": "to_room",
+      "frame": "0d00000002ffffffffffff0568656c6c6f",
+      "message": {
+        "type": "Packet",
+        "to": "ffffffffffff",
+        "body": "68656c6c6f"
+      }
+    },
+    {
+      "name": "packet_empty",
+      "direction": "to_room",
+      "frame": "0800000002ffffffffffff00",
+      "message": {
+        "type": "Packet",
+        "to": "ffffffffffff",
+        "body": ""
+      }
+    },
+    {
+      "name": "packet_two_byte_length",
+      "direction": "to_room",
+      "frame": "d100000002ffffffffffffc801abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+      "message": {
+        "type": "Packet",
+        "to": "ffffffffffff",
+        "body": "abababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab"
+      }
+    },
+    {
+      "name": "welcome",
+      "direction": "from_room",
+      "frame": "1800000000025a4b0000011053796e74686574696320526f6f6d2041",
+      "message": {
+        "type": "Welcome",
+        "mac": "025a4b000001",
+        "name": "Synthetic Room A"
+      }
+    },
+    {
+      "name": "welcome_second_member",
+      "direction": "from_room",
+      "frame": "1800000000025a4b0000021053796e74686574696320526f6f6d2041",
+      "message": {
+        "type": "Welcome",
+        "mac": "025a4b000002",
+        "name": "Synthetic Room A"
+      }
+    },
+    {
+      "name": "refused_version",
+      "direction": "from_room",
+      "frame": "31000000012f74686520726f6f6d20697320666f7220616e6f746865722076657273696f6e206f66205570726973696e674861636b",
+      "message": {
+        "type": "Refused",
+        "reason": "the room is for another version of UprisingHack"
+      }
+    },
+    {
+      "name": "refused_password",
+      "direction": "from_room",
+      "frame": "1700000001157468652070617373776f72642069732077726f6e67",
+      "message": {
+        "type": "Refused",
+        "reason": "the password is wrong"
+      }
+    },
+    {
+      "name": "refused_full",
+      "direction": "from_room",
+      "frame": "12000000011074686520726f6f6d2069732066756c6c",
+      "message": {
+        "type": "Refused",
+        "reason": "the room is full"
+      }
+    },
+    {
+      "name": "refused_nickname",
+      "direction": "from_room",
+      "frame": "270000000125736f6d656f6e6520696e2074686520726f6f6d206861732074686174206e69636b6e616d65",
+      "message": {
+        "type": "Refused",
+        "reason": "someone in the room has that nickname"
+      }
+    },
+    {
+      "name": "members_one",
+      "direction": "from_room",
+      "frame": "0d000000020103506974025a4b00000100",
+      "message": {
+        "type": "Members",
+        "members": [
+          {
+            "nickname": "Pit",
+            "mac": "025a4b000001",
+            "game": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "members_two",
+      "direction": "from_room",
+      "frame": "1d000000020203506974025a4b000001000850616c7574656e61025a4b00000200",
+      "message": {
+        "type": "Members",
+        "members": [
+          {
+            "nickname": "Pit",
+            "mac": "025a4b000001",
+            "game": ""
+          },
+          {
+            "nickname": "Palutena",
+            "mac": "025a4b000002",
+            "game": ""
+          }
+        ]
+      }
+    },
+    {
+      "name": "members_playing",
+      "direction": "from_room",
+      "frame": "2d000000020203506974025a4b000001000850616c7574656e61025a4b0000021030303034303030303030303330313030",
+      "message": {
+        "type": "Members",
+        "members": [
+          {
+            "nickname": "Pit",
+            "mac": "025a4b000001",
+            "game": ""
+          },
+          {
+            "nickname": "Palutena",
+            "mac": "025a4b000002",
+            "game": "0004000000030100"
+          }
+        ]
+      }
+    },
+    {
+      "name": "packet_from_first",
+      "direction": "from_room",
+      "frame": "0d00000003025a4b0000010568656c6c6f",
+      "message": {
+        "type": "Packet",
+        "from": "025a4b000001",
+        "body": "68656c6c6f"
+      }
+    },
+    {
+      "name": "packet_from_second",
+      "direction": "from_room",
+      "frame": "0b00000003025a4b0000020300ff10",
+      "message": {
+        "type": "Packet",
+        "from": "025a4b000002",
+        "body": "00ff10"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "oversized_length",
+      "frame": "01000100",
+      "why": "one byte over the 65536 limit, refused before the body"
+    },
+    {
+      "name": "huge_length",
+      "frame": "ffffffff",
+      "why": "a length no server should allocate"
+    },
+    {
+      "name": "empty_body",
+      "frame": "00000000",
+      "why": "no message"
+    },
+    {
+      "name": "unknown_message",
+      "frame": "0100000063",
+      "why": "there is no message 99"
+    },
+    {
+      "name": "string_past_the_end",
+      "frame": "03000000017f41",
+      "why": "Playing says 127 bytes and has 1"
+    },
+    {
+      "name": "not_utf8",
+      "frame": "040000000102fffe",
+      "why": "Playing with invalid UTF-8"
+    },
+    {
+      "name": "truncated_frame",
+      "frame": "20000000000103506974",
+      "why": "says 32 bytes, then the connection ends"
+    }
+  ]
+}

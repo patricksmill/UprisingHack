@@ -1,0 +1,18 @@
+# Online services. A workspace of its own, so it builds without the emulator.
+[workspace]
+resolver = "2"
+members = ["relay", "conformance"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+license = "MIT"
+repository = "https://github.com/patricksmill/UprisingHack"
+publish = false
+
+[workspace.dependencies]
+log = "0.4"
+serde = { version = "1", features = ["derive"] }
+# the room protocol's encoding, keep it on zakuro-core's version and features
+postcard = { version = "1.1.3", default-features = false, features = ["use-std"] }
