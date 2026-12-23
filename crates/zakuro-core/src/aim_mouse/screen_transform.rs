@@ -2025,7 +2025,7 @@ impl From<QuadRole> for usize {
 const ROLES: usize = PAUSE_PARTS;
 
 /// how many roles the Fiend's Cauldron has.
-const CAULDRON_ROLES: usize = 10;
+const CAULDRON_ROLES: usize = 12;
 
 /// one Screen's placements for a completed title frame, indexed by its
 /// role enum (`QuadRole`, `CauldronRole`). A rule that was hidden has no
@@ -2498,6 +2498,11 @@ pub enum CauldronRole {
     /// the top's hearts box, the hearts there are to bet, drawn out of the
     /// top's picture in a place of its own.
     Hearts,
+    /// the top picture's parchment paper (`polySurface50`), drawn under the
+    /// shading and mural.
+    PicturePaper,
+    /// the top picture's border and shading (`polySurface49`).
+    PictureShading,
 }
 
 impl CauldronRole {
@@ -2512,10 +2517,12 @@ impl CauldronRole {
         CauldronRole::Ring,
         CauldronRole::Hint,
         CauldronRole::Hearts,
+        CauldronRole::PicturePaper,
+        CauldronRole::PictureShading,
     ];
 
     pub fn name(self) -> &'static str {
-        ["top", "panel", "bar", "dial", "back", "moveout", "rest", "ring", "hint", "hearts"][self as usize]
+        ["top", "panel", "bar", "dial", "back", "moveout", "rest", "ring", "hint", "hearts", "picture_paper", "picture_shading"][self as usize]
     }
 
     pub fn from_name(name: &str) -> Option<CauldronRole> {
@@ -2524,17 +2531,17 @@ impl CauldronRole {
 
     /// what the Layer is for: the picture, the panel and the hearts are
     /// read, the bar, its dial, Back, Move Out and the pot are touched, the
-    /// ring is the bottom screen's backdrop.
+    /// ring and the picture's paper are backdrops, the shading is decoration.
     pub fn role(self) -> Role {
         use Role::*;
-        [Information, Information, Control, Control, Control, Control, Control, Background, Hint, Information][self as usize]
+        [Information, Information, Control, Control, Control, Control, Control, Background, Hint, Information, Background, Decoration][self as usize]
     }
 
     /// where the game draws it, for an intensity of 0: the panel's and the
     /// dial's slide with the pot's value (`CauldronRules::boxes`).
     pub fn from(self) -> [f32; 4] {
         match self {
-            CauldronRole::Top => [36.0, 22.0, 328.0, 190.0],
+            CauldronRole::Top | CauldronRole::PicturePaper | CauldronRole::PictureShading => [36.0, 22.0, 328.0, 190.0],
             CauldronRole::Panel => [PANEL_ZERO - 70.0, 170.0, 140.0, 72.0],
             CauldronRole::Bar => [14.0, 0.0, 312.0, 32.0],
             CauldronRole::Dial => [DIAL_ZERO - DIAL_SIZE[0] * 0.5, DIAL_TOP, DIAL_SIZE[0], DIAL_SIZE[1]],
@@ -2624,9 +2631,21 @@ pub struct LegacyCauldronRules([PlacementRule; CAULDRON_ROLES]);
 
 impl From<Vec<PlacementRule>> for LegacyCauldronRules {
     fn from(saved: Vec<PlacementRule>) -> LegacyCauldronRules {
+        let len = saved.len();
         let mut rules = LegacyCauldronRules::default();
         for (rule, saved) in rules.0.iter_mut().zip(saved) {
             *rule = saved;
+        }
+        // Older files saved before the top picture was split placed the paper
+        // and shading where Top was.
+        if len > CauldronRole::Top as usize {
+            let top = rules.0[CauldronRole::Top as usize];
+            if len <= CauldronRole::PicturePaper as usize {
+                rules.0[CauldronRole::PicturePaper as usize] = top;
+            }
+            if len <= CauldronRole::PictureShading as usize {
+                rules.0[CauldronRole::PictureShading as usize] = top;
+            }
         }
         rules
     }
@@ -2666,8 +2685,9 @@ impl Default for LegacyCauldronRules {
         // their middle (the bottom screen's 134) near the picture's
         let rest_scale = 0.8 * k;
         let pot_y = 31.0 + 134.0 * 0.8;
+        let top_rule = rule([middle(360.0), 54.0, 360.0, 164.0], [36.0, 22.0, 328.0, 190.0], 0.5, 0.0);
         let mut rules = LegacyCauldronRules([
-            rule([middle(360.0), 54.0, 360.0, 164.0], [36.0, 22.0, 328.0, 190.0], 0.5, 0.0),
+            top_rule,
             rule([dial_middle - panel_width * 0.5, dial_top + dial[1] + 2.0, panel_width, 47.0 * k], [PANEL_ZERO - 70.0, 170.0, 140.0, 72.0], 0.5, 0.0),
             rule(bar_to, bar_from, 0.5, 0.0),
             rule(
@@ -2686,6 +2706,8 @@ impl Default for LegacyCauldronRules {
             // the hearts box in the bottom right corner, out from under the
             // panel and clear of Move Out
             hearts_rule(),
+            top_rule,
+            top_rule,
         ]);
         rules.rule_mut(CauldronRole::Ring).visible = false;
         rules
@@ -2717,7 +2739,12 @@ impl LegacyCauldronRules {
     /// added keeps its fingerprint and still follows the port's.
     pub fn fingerprint(&self) -> Vec<PlacementRule> {
         let default = LegacyCauldronRules::default();
-        let kept = (CAULDRON_FINGERPRINTED_ROLES..CAULDRON_ROLES).rev().find(|&at| self.0[at] != default.0[at]).map_or(CAULDRON_FINGERPRINTED_ROLES, |at| at + 1);
+        let top = self.0[CauldronRole::Top as usize];
+        let inherited = |at: usize| {
+            self.0[at] == default.0[at]
+                || (matches!(at, x if x == CauldronRole::PicturePaper as usize || x == CauldronRole::PictureShading as usize) && self.0[at] == top)
+        };
+        let kept = (CAULDRON_FINGERPRINTED_ROLES..CAULDRON_ROLES).rev().find(|&at| !inherited(at)).map_or(CAULDRON_FINGERPRINTED_ROLES, |at| at + 1);
         self.0[..kept].to_vec()
     }
 
@@ -2753,6 +2780,7 @@ impl Default for CauldronRules {
 const CAULDRON_LAYERS: [(&str, &str); CAULDRON_ROLES] = [
     ("top", "Top picture"), ("panel", "Panel"), ("bar", "Bar"), ("dial", "Dial"), ("back", "Back"),
     ("moveout", "Move Out"), ("rest", "Rest"), ("ring", "Ring"), ("hint", "Hint"), ("hearts", "Hearts"),
+    ("picture_paper", "Picture paper"), ("picture_shading", "Picture shading"),
 ];
 
 impl RuledLayers for CauldronRules {

@@ -1872,7 +1872,7 @@ mod tests {
         let target = start + egui::vec2(25.0, 10.0);
         let actions = editor.frame(vec![egui::Event::PointerMoved(target)]);
         let (index, to) = editor_move(&actions).expect("dragging the picture moves it");
-        assert_eq!(index, 0);
+        assert_eq!(index, CauldronRole::PictureShading as usize);
         mouse.set_editor_layer(index, to);
         let after = mouse.editor_layers()[index].1;
         assert!((after[0] - before[0] - 25.0).abs() < 0.001);

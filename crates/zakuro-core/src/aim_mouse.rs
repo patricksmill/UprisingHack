@@ -1143,7 +1143,12 @@ fn cauldron_group(name: &str) -> usize {
 /// of a strip of them, the one for each intensity, which the frame hides
 /// the rest of.
 const TOP_PICTURE: &str = "MenBetheartUp0000";
-const TOP_BACKGROUND: [&str; 2] = ["polySurface45", "polySurface51"];
+/// the top picture's three visual layers: parchment paper, shading/border,
+/// and the intensity mural (ghosts, chests and angels). `polySurface45` and
+/// `polySurface51` are the hidden outer dark frame/shading.
+const TOP_PICTURE_PAPER: &str = "polySurface50";
+const TOP_PICTURE_SHADING: &str = "polySurface49";
+const TOP_PICTURE_ART: &str = "polySurface44";
 /// and its intensity's panel, the name and the number, another node,
 /// drawn in a place of its own.
 const TOP_PANEL: &str = "polySurface47";
@@ -1167,6 +1172,10 @@ const TOP_HEARTS: [&str; 3] = ["MenBetheartUp0001", "MenBetheartUp0002", "MenBet
 const TOP_HEARTS_NODES: [&str; 1] = ["NN_U0000"];
 const CAULDRON_HEARTS_SETUP: usize = 10;
 const CAULDRON_HEARTS_DRAW: usize = 11;
+const CAULDRON_SHADING_SETUP: usize = 12;
+const CAULDRON_SHADING_DRAW: usize = 13;
+const CAULDRON_PICTURE_SETUP: usize = 14;
+const CAULDRON_PICTURE_DRAW: usize = 15;
 
 /// the top's scene drawing's own parts, called again for the panel: the
 /// viewport and the camera, then the 3D, the drawing in r0 and the scene
@@ -3894,26 +3903,36 @@ fn top_screen_cauldron(system: &mut System) {
                 call_here(system, TOP_SCENE_3D_DRAW, top, scene, Drawing::Cauldron(1), back.moved);
                 return;
             }
-            if part == CAULDRON_FADE_SETUP || part == CAULDRON_HEARTS_SETUP {
+            if matches!(part, CAULDRON_FADE_SETUP | CAULDRON_HEARTS_SETUP | CAULDRON_SHADING_SETUP | CAULDRON_PICTURE_SETUP) {
                 let scene = read_word(system, top + 0x40);
                 call_here(system, TOP_SCENE_3D_DRAW, top, scene, Drawing::Cauldron(part + 1), back.moved);
                 return;
             }
             put_back(system, &back.moved);
-            if part == 1 {
+            if part == CAULDRON_SHADING_DRAW {
+                if let Some((layout, _)) = cauldron_scenes(system, top) {
+                    if let Some(place) = layout.place(CauldronRole::Top) {
+                        if top_part(system, top, place, false, |name| name == TOP_PICTURE_ART, &[], Drawing::Cauldron(CAULDRON_PICTURE_SETUP)) {
+                            return;
+                        }
+                    }
+                }
+                2
+            } else if part == CAULDRON_PICTURE_DRAW {
+                2
+            } else if part == 1 {
                 // the panel over the pot, then the hearts box
                 top_hearts(system, top);
                 return;
-            }
-            if part == CAULDRON_HEARTS_DRAW {
+            } else if part == CAULDRON_HEARTS_DRAW {
                 // then the fade over everything
                 top_fade(system, top);
                 return;
-            }
-            if part == CAULDRON_FADE_DRAW {
+            } else if part == CAULDRON_FADE_DRAW {
                 return;
+            } else {
+                part + 1
             }
-            part + 1
         }
         None => {
             let top_moved = std::mem::take(&mut aim_mouse.top_moved);
@@ -3924,6 +3943,18 @@ fn top_screen_cauldron(system: &mut System) {
             put_back(system, &top_moved);
             if let Some((at, projection, _)) = top_projection {
                 system.memory.write_bytes(at, &projection);
+            }
+            if let Some((layout, _)) = cauldron_scenes(system, top) {
+                if let Some(place) = layout.place(CauldronRole::PictureShading) {
+                    if top_part(system, top, place, false, |name| name == TOP_PICTURE_SHADING, &[], Drawing::Cauldron(CAULDRON_SHADING_SETUP)) {
+                        return;
+                    }
+                }
+                if let Some(place) = layout.place(CauldronRole::Top) {
+                    if top_part(system, top, place, false, |name| name == TOP_PICTURE_ART, &[], Drawing::Cauldron(CAULDRON_PICTURE_SETUP)) {
+                        return;
+                    }
+                }
             }
             2
         }
@@ -4419,7 +4450,7 @@ fn crop_camera(system: &mut System, camera: u32, from: [f32; 4], size: [f32; 2],
 /// only the panel's node of the picture's models shown, then (see
 /// top_screen_cauldron) its 3D, without the hint (see top_text_viewport).
 fn top_panel(system: &mut System, top: u32, place: Placement) {
-    top_part(system, top, place, |name| name == TOP_PANEL, &[], Drawing::Cauldron(0));
+    top_part(system, top, place, true, |name| name == TOP_PANEL, &[], Drawing::Cauldron(0));
 }
 
 /// starts drawing the top's hearts box (TOP_HEARTS) in its Hearts
@@ -4427,18 +4458,20 @@ fn top_panel(system: &mut System, top: u32, place: Placement) {
 /// top_screen_cauldron) the fade; straight to the fade with none.
 fn top_hearts(system: &mut System, top: u32) {
     let place = cauldron_scenes(system, top).and_then(|(layout, _)| layout.place(CauldronRole::Hearts));
-    let started = place.is_some_and(|place| top_part(system, top, place, |name| TOP_HEARTS_NODES.contains(&name), &TOP_HEARTS, Drawing::Cauldron(CAULDRON_HEARTS_SETUP)));
+    let started = place.is_some_and(|place| top_part(system, top, place, true, |name| TOP_HEARTS_NODES.contains(&name), &TOP_HEARTS, Drawing::Cauldron(CAULDRON_HEARTS_SETUP)));
     if !started {
         top_fade(system, top);
     }
 }
 
 /// starts drawing a part of the top's picture in place: the top's scene
-/// drawing's own setup with the whole screen's viewport and its camera moved
-/// and scaled as placed, the picture's nodes that shown says, and of the
-/// layer's other models only those named in models, all their nodes.
-fn top_part(system: &mut System, top: u32, place: Placement, shown: fn(&str) -> bool, models: &[&str], drawing: Drawing) -> bool {
-    let place = place.whole();
+/// drawing's own setup with the whole screen's viewport (when `whole`) or
+/// the box's own clipped viewport (for pieces of the scrolling intensity
+/// strip) and its camera moved and scaled as placed, the picture's nodes
+/// that shown says, and of the layer's other models only those named in
+/// models, all their nodes.
+fn top_part(system: &mut System, top: u32, place: Placement, whole: bool, shown: fn(&str) -> bool, models: &[&str], drawing: Drawing) -> bool {
+    let place = if whole { place.whole() } else { place };
     let scene = read_word(system, top + 0x40);
     let layers = read_word(system, scene + SCENE_LAYERS);
     let list = read_word(system, layers + TOP_LAYER * LAYER_SIZE + 4);
@@ -4559,8 +4592,10 @@ fn top_scene_viewport(system: &mut System) {
     let top = system.cpu.regs[4];
     let Some((layout, _)) = cauldron_scenes(system, top) else { return };
     // the board is one of a strip of them, one for each intensity, which
-    // the frame (hidden here) masks: its window is that mask, not a crop
-    let picture = layout.place(CauldronRole::Top);
+    // the frame (hidden here) masks: its window is that mask, not a crop.
+    // The native pass draws the parchment paper; shading and mural replay
+    // in top_screen_cauldron right after.
+    let picture = layout.place(CauldronRole::PicturePaper);
     // with no models in the layer it does not reach its 3D, nor
     // top_screen_cauldron
     if !top_layer_drawn(system, top) {
@@ -4578,9 +4613,9 @@ fn top_scene_viewport(system: &mut System) {
     };
     system.memory.write_bytes(top + 0x44, &smaller);
     let mut moved = Vec::new();
-    // the picture's background and its panel
+    // the picture's paper alone; shading and mural replay after
     for model in top_pictures(system, list) {
-        show_nodes(system, &mut moved, model, |name| picture.is_some() && !TOP_BACKGROUND.contains(&name) && name != TOP_PANEL && !TOP_HEARTS_NODES.contains(&name));
+        show_nodes(system, &mut moved, model, |name| picture.is_some() && name == TOP_PICTURE_PAPER);
     }
     // the fade is drawn last, through the whole screen (see top_fade), and
     // the hearts box in a place of its own (see top_hearts)
@@ -4768,7 +4803,7 @@ fn c_string(system: &mut System, at: u32) -> String {
 /// whole screen's viewport and the game's projection, and what is drawn
 /// after with the smaller one and the part's again.
 fn top_text_viewport(system: &mut System, place: u32) {
-    if place == TOP_TEXT && matches!(drawing(system), Some(Drawing::Cauldron(1 | CAULDRON_HEARTS_DRAW | CAULDRON_FADE_DRAW))) {
+    if place == TOP_TEXT && matches!(drawing(system), Some(Drawing::Cauldron(1 | CAULDRON_HEARTS_DRAW | CAULDRON_FADE_DRAW | CAULDRON_SHADING_DRAW | CAULDRON_PICTURE_DRAW))) {
         // the panel's, the hearts box's and the fade's, past the text
         system.cpu.regs[15] = region::game(system, TOP_TEXT_DRAWN);
         return;

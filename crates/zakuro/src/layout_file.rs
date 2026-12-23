@@ -513,10 +513,10 @@ struct Split {
 /// of `SPLIT_AT_3` too, 4 for words placed with the art they lie on
 /// (`scripted_word_bases`), 5 for `SPLIT_AT_5` (the Options family), 6 for
 /// `SPLIT_AT_6` (the hubs), 7 for `SPLIT_AT_7` (File Select and Power
-/// Portrait). Add one
+/// Portrait), 8 for Fiend's Cauldron's top picture pieces. Add one
 /// when a later split needs an older file's edits carried over, and have
 /// `inherit_splits` pass over what the file's number already covers.
-pub const SPLITS_KNOWN: u32 = 7;
+pub const SPLITS_KNOWN: u32 = 8;
 /// the Screens whose pieces came after a file numbered 2.
 const SPLIT_AT_3: [&str; 2] = ["Profile Yes/No", "Birthday Entry"];
 /// the Screens whose pieces came after a file numbered 4.
@@ -604,6 +604,15 @@ pub fn inherit_splits(edits: &mut [SavedScreen], port: &[SavedScreen], known: u3
                 // Some pieces go under the rest and some over it: an order
                 // that does not name them leaves that to the game side.
                 for folder in edit.folders.iter_mut().flatten() { list_beside(&mut folder.parts, parent, &pieces, false); }
+            }
+        }
+    }
+    if known < 8 {
+        const CAULDRON_PIECES: &[&str] = &["picture_paper", "picture_shading"];
+        for edit in edits.iter_mut().filter(|edit| edit.screen == "Fiend's Cauldron") {
+            inherit(edit, port, "top", None, CAULDRON_PIECES);
+            for folder in edit.folders.iter_mut().flatten() {
+                list_beside(&mut folder.parts, "top", CAULDRON_PIECES, false);
             }
         }
     }
@@ -1145,5 +1154,36 @@ mod tests {
             assert!(keys("Power Portrait").contains(&piece), "Power Portrait inherited {piece}");
         }
         assert_eq!(keys("Vault"), vec!["MenCollectionTopUp0000"], "other screens are not touched at known=6");
+    }
+
+    #[test]
+    fn cauldron_splits_carry_edits_from_a_splits_7_file() {
+        let mut edits = vec![
+            SavedScreen {
+                screen: "Fiend's Cauldron".to_owned(),
+                layers: vec![SavedLayerEntry {
+                    key: "top".to_owned(),
+                    visible: Some(false),
+                    ..SavedLayerEntry::default()
+                }],
+                ..SavedScreen::default()
+            },
+            SavedScreen {
+                screen: "File Select".to_owned(),
+                layers: vec![SavedLayerEntry {
+                    key: "player-information-board".to_owned(),
+                    visible: Some(false),
+                    ..SavedLayerEntry::default()
+                }],
+                ..SavedScreen::default()
+            },
+        ];
+        inherit_splits(&mut edits, &[], 7);
+        let keys = |name: &str| -> Vec<&str> {
+            edits.iter().find(|s| s.screen == name).unwrap().layers.iter().map(|e| e.key.as_str()).collect()
+        };
+        assert!(keys("Fiend's Cauldron").contains(&"picture_paper"));
+        assert!(keys("Fiend's Cauldron").contains(&"picture_shading"));
+        assert_eq!(keys("File Select"), vec!["player-information-board"], "other screens are not touched at known=7");
     }
 }

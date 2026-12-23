@@ -1,4 +1,4 @@
-splits = 7
+splits = 8
 
 [[screens]]
 screen = "File Select"
@@ -11073,6 +11073,8 @@ collapsed = true
 [[screens.folders]]
 name = "Top picture"
 parts = [
+    "picture_paper",
+    "picture_shading",
     "top",
 ]
 linked = false
@@ -11081,6 +11083,34 @@ collapsed = true
 [[screens.layers]]
 key = "top"
 role = "Information"
+anchor = "top-centre"
+offset = [
+    -0.47197723,
+    53.528023,
+]
+size = [
+    360.0,
+    164.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "picture_paper"
+role = "Background"
+anchor = "top-centre"
+offset = [
+    -0.47197723,
+    53.528023,
+]
+size = [
+    360.0,
+    164.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "picture_shading"
+role = "Decoration"
 anchor = "top-centre"
 offset = [
     -0.47197723,
