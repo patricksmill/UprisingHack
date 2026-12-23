@@ -37,7 +37,7 @@ touch screen beside the large top screen at the lower right. Launch with
 
 | Screen | Layerized | Controller | Mouse | Rearranged | Stereo | Notes |
 | --- | --- | --- | --- | --- | --- | --- |
-| File Select | ✅ | ✅ | ✅ | ✅ | ☐ | Board and backdrop are separate layers. Delete Data Dialog (`MenCmnWindowBt0000`) and controller chord overlay (`MenSelfileBt0100`) render cleanly on top; keyboard `Delete` on an outlined populated book opens `"Delete this file?"` directly. |
+| File Select | ✅ | ✅ | ✅ | ✅ | ☐ | Board, backdrop and Player information Board words (play time, player name, completion, current chapter) are separate layers. Delete Data Dialog (`MenCmnWindowBt0000`) and controller chord overlay (`MenSelfileBt0100`) render cleanly on top; keyboard `Delete` on an outlined populated book opens `"Delete this file?"` directly. |
 | Chapter Select | ✅ | ✅ | ✅ | ✅ | ☐ | The picture sits beside the records above the horizontal List. The Layout editor can pad the Stats text clip independently of its Placement. The band and board are hidden. The Gear Hint strip opens Armory — Gear. The List scrolls by wheel and follows the controller Outline. |
 | Main Menu | ✅ | ✅ | ✅ | ? | ☐ | Page title and Silhouette follow the Cursor across the main Controls. StreetPass and AR destinations are out of scope. |
 | Options | ✅ | ✅ | ✅ | ? | ☐ | |
@@ -49,7 +49,7 @@ touch screen beside the large top screen at the lower right. Launch with
 | Profile | ✅ | ✅ | ✅ | ☐ | ☐ | One top picture Layer per Control. |
 | Profile Yes/No | ◐ | ✅ | ✅ | ✅ | ☐ | Top split into its pieces, words included; Yes and No side by side under the file card, Left/Right between them. Checked at 5:3, 16:9 and 21:9 from a new file's confirmation. |
 | Birthday Entry | ◐ | ? | ✅ | ✅ | ☐ | Screen 33. Top split as Profile Yes/No's. Its month and day columns, Cancel and Confirm are cut from the bottom (its atlas bakes in a tan panel, left out) and sit right of the file card; a click is a touch. |
-| SpotPass Dialog | ◐ | ✅ | ✅ | ☐ | ☐ | One layer. |
+| SpotPass Dialog | ✅ | ✅ | ✅ | ☐ | ☐ | Backdrop ornaments, title, gears and SpotPass picture pieces split into individual layers. |
 | Solo Hub | ✅ | ✅ | ✅ | ✅ | ☐ | Drag physics in the displayed canvas. |
 | Arms Altar | ✅ | ✅ | ✅ | ? | ☐ | |
 | Armory — Gear | ✅ | ✅ | ✅ | ? | ☐ | Editor preview, including entry from Chapter Select. |
@@ -65,14 +65,14 @@ touch screen beside the large top screen at the lower right. Launch with
 | Treasure Hunt | ✅ | ? | ◐ | ? | ☐ | Editor preview. Tiles are touch-only. Title frame and words split; Palutena, sky and frame are one mesh. |
 | Vault | ✅ | ✅ | ✅ | ? | ☐ | |
 | Idols | ✅ | ◐ | ✅ | ✅ | ☐ | Idol View orbits on a stick; the viewer has no Outline of its own. |
-| Power Portrait | ◐ | ☐ | ◐ | ☐ | ☐ | Top split recorded; no Outline, a click is a touch. |
-| Chapter Results | ✅ | ✅ | ✅ | ✅ | ☐ | Bottom node layers drawn whole. |
+| Power Portrait | ✅ | ☐ | ◐ | ☐ | ☐ | Frame (`NN_U1101`) cut into four border strips and Green board; Checkerboard and 60 Portrait pieces (one layer) separate; no Outline, a click is a touch. |
+| Chapter Results | ✅ | ✅ | ✅ | ✅ | ☐ | Bottom node layers drawn whole; top split into paper, side ornaments, weapon picture, online results models, name bar + words, seal and reward icon. |
 | Music Gallery | ◐ | ✅ | ✅ | ✅ | ☐ | Screen 29. Layout authored at 16:9. Top art split into pieces. |
 | Offering | ◐ | ✅ | ✅ | ✅ | ☐ | Screen 30. The wheel rolls the outlined reel; a click on a reel outlines it. Sky split into pieces. |
 | Records | ◐ | ✅ | ✅ | ✅ | ☐ | Screen 31. A click picks a Row; the wheel scrolls the List. Top art split into pieces. |
 | I'm Finished! | ✅ | ✅ | ✅ | ✅ | ☐ | Screen 32. Hover moves the Cursor through its keys; a click is A. A pointer resting on a choice wins over keys, as on every Scripted Menu. |
 | Together | ✅ | ✅ | ✅ | ✅ | ☐ | Screen 34 (`MENUID 15`). Mouse hover moves the Outline on the navigation Controls. Hover and clicks share one native target per Control, including the edges. Show/Hide Stats uses native touch, or the Change View binding (V, controller North) as 3DS X, and draws its label on the button. Far Away, Nearby, Gear, Show/Hide Stats, and Back arranged on the right/bottom with Paper background, Pit globe silhouette, Page title, and Stats card on the left/top; checked at 5:3, 16:9, and 21:9. Top art, Stats card and words split into their pieces; the words follow their bars in a layout saved without them. |
-| Fiend's Cauldron | ✅ | ✅ | ✅ | ✅ | ☐ | Ten Layers with rules laid out for 427 (ADR 0019 step 5), the panel and dial a Driver on the bar; edited in the one Menu editor window. One wide screen (#54): bar on top, centred picture and pot, wide Move Out, blue/red backdrop. Dial drag to 9.0 not rechecked: the harness save has no hearts. The top's hearts box (the hearts there are) in the bottom-right corner, with the saved editor positions and sizes for the picture, pot, dial, and top bars, Move Out's fade over the whole screen. The same 4:3 Placements drive the panel, dial and pointer. |
+| Fiend's Cauldron | ✅ | ✅ | ✅ | ✅ | ☐ | Twelve Layers with rules laid out for 427 (ADR 0019 step 5), with Top picture split into Picture paper, Picture shading and Top picture (mural), the panel and dial a Driver on the bar; edited in the one Menu editor window. One wide screen (#54): bar on top, centred picture and pot, wide Move Out, blue/red backdrop. Dial drag to 9.0 not rechecked: the harness save has no hearts. The top's hearts box (the hearts there are) in the bottom-right corner, with the saved editor positions and sizes for the picture, pot, dial, and top bars, Move Out's fade over the whole screen. The same 4:3 Placements drive the panel, dial and pointer. |
 
 ## Battle Overlays
 

@@ -28,6 +28,7 @@ Write the line for a player, not a developer, and end it with the pull request n
 - In the Layout editor, the top-screen art of Solo Hub, Arms Altar, Practice Range, the Vault and Armory — Gear comes apart into its individual pieces (hall ceiling, torches, glows and light shafts; ink frame vines and leaves; button picture pieces; Vault backdrop ornaments and title; Gear ornaments and Powers grid backing/board). Saved layouts look as they did.
 - In the Layout editor, File Select's Player information Board words (play time, player name, completion and current chapter) and Power Portrait's frame (four border sides and the green board inside) come apart into their individual pieces. Saved layouts look as they did.
 - In the Layout editor, the Fiend's Cauldron's top picture comes apart into its parchment paper, ornate border/shading and intensity mural (ghosts and chests), each movable, resizable and hideable on its own. Saved layouts look as they did.
+- In the Layout editor, Chapter Results' top screen comes apart into its paper background, side ornaments, weapon picture, online results board models and reward name bar words (kind, name and value, following the name bar). Saved layouts look as they did.
 - Drag a corner in the Layout editor with Shift to change proportions, Ctrl to resize from the center, or both together.
 
 - The Layout editor can show and adjust text clipping separately from a Layer's size and restore the original text proportions.

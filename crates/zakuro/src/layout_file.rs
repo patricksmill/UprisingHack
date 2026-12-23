@@ -513,10 +513,11 @@ struct Split {
 /// of `SPLIT_AT_3` too, 4 for words placed with the art they lie on
 /// (`scripted_word_bases`), 5 for `SPLIT_AT_5` (the Options family), 6 for
 /// `SPLIT_AT_6` (the hubs), 7 for `SPLIT_AT_7` (File Select and Power
-/// Portrait), 8 for Fiend's Cauldron's top picture pieces. Add one
+/// Portrait), 8 for Fiend's Cauldron's top picture pieces, 9 for Chapter
+/// Results. Add one
 /// when a later split needs an older file's edits carried over, and have
 /// `inherit_splits` pass over what the file's number already covers.
-pub const SPLITS_KNOWN: u32 = 8;
+pub const SPLITS_KNOWN: u32 = 9;
 /// the Screens whose pieces came after a file numbered 2.
 const SPLIT_AT_3: [&str; 2] = ["Profile Yes/No", "Birthday Entry"];
 /// the Screens whose pieces came after a file numbered 4.
@@ -531,6 +532,8 @@ const SPLIT_AT_6: [&str; 5] = [
 const SPLIT_AT_7: [&str; 2] = [
     "File Select", "Power Portrait",
 ];
+/// the Screens whose pieces came after a file numbered 8.
+const SPLIT_AT_9: [&str; 1] = ["Chapter Results"];
 
 /// Each outlined Control's top picture, until then the leftover's.
 const SPLITS: &[Split] = &[
@@ -581,14 +584,19 @@ pub fn inherit_splits(edits: &mut [SavedScreen], port: &[SavedScreen], known: u3
     // the leftover they were drawn by
     if known < 4 {
         for edit in edits.iter_mut() { words_follow(edit, port, known); }
+    } else if known < 9 {
+        for edit in edits.iter_mut().filter(|edit| SPLIT_AT_9.contains(&edit.screen.as_str())) {
+            words_follow(edit, port, known);
+        }
     }
-    if known < 7 {
+    if known < 9 {
         for edit in edits.iter_mut().filter(|edit| {
             known < 2
                 || (known < 3 && SPLIT_AT_3.contains(&edit.screen.as_str()))
                 || (known < 5 && SPLIT_AT_5.contains(&edit.screen.as_str()))
                 || (known < 6 && SPLIT_AT_6.contains(&edit.screen.as_str()))
-                || SPLIT_AT_7.contains(&edit.screen.as_str())
+                || (known < 7 && SPLIT_AT_7.contains(&edit.screen.as_str()))
+                || SPLIT_AT_9.contains(&edit.screen.as_str())
         }) {
             let Some(screen) = scripted_screen_named(&edit.screen) else { continue };
             let mut parents: Vec<(String, Vec<String>)> = Vec::new();
@@ -1185,5 +1193,57 @@ mod tests {
         assert!(keys("Fiend's Cauldron").contains(&"picture_paper"));
         assert!(keys("Fiend's Cauldron").contains(&"picture_shading"));
         assert_eq!(keys("File Select"), vec!["player-information-board"], "other screens are not touched at known=7");
+    }
+
+    #[test]
+    fn chapter_results_splits_carry_edits_from_a_splits_8_file() {
+        let mut edits = vec![
+            SavedScreen {
+                screen: "Chapter Results".to_owned(),
+                layers: vec![
+                    SavedLayerEntry {
+                        key: "MenOnlineRsltteUp0001:bg_play+kazari".to_owned(),
+                        visible: Some(false),
+                        ..SavedLayerEntry::default()
+                    },
+                    SavedLayerEntry {
+                        key: "MenOnlineRsltteUp*".to_owned(),
+                        visible: Some(false),
+                        ..SavedLayerEntry::default()
+                    },
+                    SavedLayerEntry {
+                        key: "details-card".to_owned(),
+                        visible: Some(false),
+                        ..SavedLayerEntry::default()
+                    },
+                ],
+                ..SavedScreen::default()
+            },
+            SavedScreen {
+                screen: "File Select".to_owned(),
+                layers: vec![SavedLayerEntry {
+                    key: "player-information-board".to_owned(),
+                    visible: Some(false),
+                    ..SavedLayerEntry::default()
+                }],
+                ..SavedScreen::default()
+            },
+        ];
+        inherit_splits(&mut edits, &[], 8);
+        let keys = |name: &str| -> Vec<&str> {
+            edits.iter().find(|s| s.screen == name).unwrap().layers.iter().map(|e| e.key.as_str()).collect()
+        };
+        for piece in [
+            "MenOnlineRsltteUp0001:kazari",
+            "MenOnlineRsltteUp0002:bg_special+spark_02+waku",
+            "MenOnlineRsltteUp0003:NN_U3001+NN_U9003",
+            "MenOnlineRsltteUp0010:help",
+            "words:reward-kind",
+            "words:reward-name",
+            "words:reward-value",
+        ] {
+            assert!(keys("Chapter Results").contains(&piece), "Chapter Results inherited {piece}");
+        }
+        assert_eq!(keys("File Select"), vec!["player-information-board"], "other screens are not touched at known=8");
     }
 }

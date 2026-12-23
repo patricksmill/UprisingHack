@@ -234,6 +234,7 @@ Group rows take `top_layers` too, appended after the Top screen (or Details card
 - Power Portrait: `NN_U1101` cut via `TOP_CUTS` into Frame (left), Frame right, Frame top, Frame bottom and Green board; Checkerboard (`NN_U1102`); Portrait pieces (all 60 `NN_U0001`–`NN_U0060` kept in one layer).
 - Idols: Backdrop (`MenColViewerUp0000` `NN_U0000` stays whole as one gradient; Emblem is a `TextureLayer`), Shadow (`CircleShadow`), Idol (`Dol*`).
 - Fiend's Cauldron (`CauldronRole`, `MenBetheartUp0000`): `Picture paper` (`polySurface50`), `Picture shading` (`polySurface49`), and `Top picture` (`polySurface44`) each draw in their own cropped viewport pass, alongside `Panel` (`polySurface47`), `Hearts` (`NN_U0000` + `MenBetheartUp0001/0002/0004`), `Hint`, and the bottom parts.
+- Chapter Results (`RESULTS_TOP`, `MenOnlineRsltteUp*`): Paper background (`bg_play`), Side ornaments (`kazari`), Special background (`Up0002`), Weapon picture (`Up0003`), Team results board (`Up0008`), Player results board (`Up0009`), Help bar (`Up0010`), Results board (rest, including `Up0011`), Name bar (`Up0006`) with `TOP_WORDS` (`Reward kind`, `Reward name`, `Reward value` following `Name bar`), Seal (`Up0007`), Reward icon (`Up0005`).
 
 **Top-screen art is always split into its individual pieces when a Screen is layered.** Each picture, title, bar, icon, label and number that a player sees as a thing of its own is a Layer of its own. A Layer owns a whole model only where the model is one piece. The mechanisms, all rows in `screen_transform.rs`:
 

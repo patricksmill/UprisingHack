@@ -751,11 +751,20 @@ const IM_FINISHED: &[(&str, [f32; 4])] = &[
 const IM_FINISHED_POT: [f32; 4] = [-30.0, 0.0, 350.0, 135.0];
 
 /// Chapter Results (MENUID 34, `MenOnlineRsltte*`): the results after a
-/// chapter, then each reward with Take. Probed from the user's desktop
-/// slot 5 (a Power's reward page). Its other pages' models (the score
-/// board) stay together in Results board on both screens.
+/// chapter, then each reward with Take. Probed from save state 9 (weapon
+/// reward pages) and `menus.json` (`340`). `MenOnlineRsltteUp0001` splits
+/// into paper (`bg_play`) and side ornaments (`kazari`); `Up0003` is the
+/// weapon reward picture (`NN_U3001`, `NN_U9003`); `Up0002`, `Up0008`,
+/// `Up0009` and `Up0010` are the online results models; `Results board`
+/// keeps `Up0011` and any unowned rest.
 const RESULTS_TOP: &[TopLayer] = &[
     ("Paper background", "MenOnlineRsltteUp0001", &["bg_play", "kazari"]),
+    ("Side ornaments", "MenOnlineRsltteUp0001", &["kazari"]),
+    ("Special background", "MenOnlineRsltteUp0002", &["bg_special", "spark_02", "waku"]),
+    ("Weapon picture", "MenOnlineRsltteUp0003", &["NN_U3001", "NN_U9003"]),
+    ("Team results board", "MenOnlineRsltteUp0008", &["NN_U8001", "NN_U8003", "baseWaku1", "base_win1", "killBase", "killMark", "pointBase", "wing_black", "wing_white", "wing_win"]),
+    ("Player results board", "MenOnlineRsltteUp0009", &["NN_U9001", "base", "killMark", "nameBase", "pBase", "pasted__base1"]),
+    ("Help bar", "MenOnlineRsltteUp0010", &["help"]),
     ("Results board", "MenOnlineRsltteUp*", &[]),
     ("Name bar", "MenOnlineRsltteUp0006", &["MN_U6001", "nameBase"]),
     ("Seal", "MenOnlineRsltteUp0007", &["hanko", "hanko2"]),
@@ -1059,6 +1068,9 @@ pub(super) const TOP_WORDS: &[(Screen, &str, [f32; 4])] = &[
     (Screen::FileSelect, "Player name", [60.0, 60.0, 220.0, 40.0]),
     (Screen::FileSelect, "Completion", [60.0, 100.0, 220.0, 30.0]),
     (Screen::FileSelect, "Current chapter", [60.0, 130.0, 220.0, 35.0]),
+    (Screen::ChapterResults, "Reward kind", [30.0, 190.0, 80.0, 35.0]),
+    (Screen::ChapterResults, "Reward name", [110.0, 190.0, 160.0, 35.0]),
+    (Screen::ChapterResults, "Reward value", [270.0, 190.0, 100.0, 35.0]),
 ];
 
 /// Art and the word layers that lie on it, where moving the art without
@@ -1071,6 +1083,7 @@ pub(super) const WORD_BASES: &[(Screen, &str, &[&str])] = &[
     (Screen::Together, "Stats bar 1", &["Stats label 1", "Stats number 1"]),
     (Screen::Together, "Stats bar 2", &["Stats label 2", "Stats number 2"]),
     (Screen::Together, "Stats bar 3", &["Stats label 3", "Stats number 3"]),
+    (Screen::ChapterResults, "Name bar", &["Reward kind", "Reward name", "Reward value"]),
 ];
 
 /// The leftover top layer, as `TOP_SPLITS` names it.
@@ -1255,6 +1268,10 @@ pub(super) const TOP_SPLITS: &[(Screen, &str, &[&str])] = &[
     // File Select and Power Portrait
     (Screen::FileSelect, "Player information Board", &["Play time", "Player name", "Completion", "Current chapter"]),
     (Screen::PowerPortrait, "Frame", &["Frame right", "Frame top", "Frame bottom", "Green board"]),
+    // Chapter Results
+    (Screen::ChapterResults, "Paper background", &["Side ornaments"]),
+    (Screen::ChapterResults, "Results board", &["Special background", "Weapon picture", "Team results board", "Player results board", "Help bar"]),
+    (Screen::ChapterResults, LEFTOVER, &["Reward kind", "Reward name", "Reward value"]),
 ];
 
 /// Armory Gear's top screen, split into editor layers by mesh node:

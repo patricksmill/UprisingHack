@@ -1,4 +1,4 @@
-splits = 8
+splits = 9
 
 [[screens]]
 screen = "File Select"
@@ -9150,6 +9150,8 @@ name = "Background"
 parts = [
     "MenOnlineRsltteBt0000:back+kazari+moyou",
     "MenOnlineRsltteUp0001:bg_play+kazari",
+    "MenOnlineRsltteUp0001:kazari",
+    "MenOnlineRsltteUp0002:bg_special+spark_02+waku",
 ]
 linked = false
 collapsed = true
@@ -9158,8 +9160,15 @@ collapsed = true
 name = "Results card"
 parts = [
     "details-card",
+    "MenOnlineRsltteUp0003:NN_U3001+NN_U9003",
+    "MenOnlineRsltteUp0008:NN_U8001+NN_U8003+baseWaku1+base_win1+killBase+killMark+pointBase+wing_black+wing_white+wing_win",
+    "MenOnlineRsltteUp0009:NN_U9001+base+killMark+nameBase+pBase+pasted__base1",
+    "MenOnlineRsltteUp0010:help",
     "MenOnlineRsltteUp*",
     "MenOnlineRsltteUp0006:MN_U6001+nameBase",
+    "words:reward-kind",
+    "words:reward-name",
+    "words:reward-value",
     "MenOnlineRsltteUp0007:hanko+hanko2",
     "MenOnlineRsltteUp0005:NN_U5002",
 ]
@@ -9255,7 +9264,63 @@ size = [
 scale = "Fit"
 
 [[screens.layers]]
+key = "words:reward-kind"
+role = "Information"
+anchor = "share:0.27826896-share:0.5187279"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    254.27155,
+    152.56293,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "words:reward-name"
+role = "Information"
+anchor = "share:0.27826896-share:0.5187279"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    254.27155,
+    152.56293,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "words:reward-value"
+role = "Information"
+anchor = "share:0.27826896-share:0.5187279"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    254.27155,
+    152.56293,
+]
+scale = "Fit"
+
+[[screens.layers]]
 key = "MenOnlineRsltteUp0001:bg_play+kazari"
+role = "Background"
+anchor = "span-share:0.49382883"
+offset = [
+    0.0,
+    0.33102417,
+]
+size = [
+    399.99,
+    240.23785,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenOnlineRsltteUp0001:kazari"
 role = "Background"
 anchor = "span-share:0.49382883"
 offset = [
