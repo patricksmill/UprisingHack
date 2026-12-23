@@ -1,0 +1,52 @@
+{
+  "operation": "CreateInvite",
+  "method": "POST",
+  "path": "/v1/seat/invites",
+  "authorization": "seat of the host",
+  "cases": [
+    {
+      "name": "single_use",
+      "request": {
+        "uses": 1,
+        "lasts_ms": 3600000
+      },
+      "status": 200,
+      "response": {
+        "invite_id": "i_synthetic_one",
+        "code": "SYNT-HET1-C0DE",
+        "uses": 1,
+        "expires_in_ms": 3600000
+      }
+    },
+    {
+      "name": "not_host",
+      "request": {
+        "uses": 1,
+        "lasts_ms": 3600000
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_host",
+          "message": "only the host can do that"
+        }
+      }
+    },
+    {
+      "name": "public_room",
+      "request": {
+        "uses": 1,
+        "lasts_ms": 3600000
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "public_room",
+          "message": "public rooms take no invitations"
+        }
+      }
+    }
+  ]
+}

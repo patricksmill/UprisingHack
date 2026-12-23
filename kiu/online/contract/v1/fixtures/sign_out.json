@@ -1,0 +1,14 @@
+{
+  "operation": "SignOut",
+  "method": "POST",
+  "path": "/v1/session/end",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "signed_out",
+      "request": {},
+      "status": 200,
+      "response": {}
+    }
+  ]
+}

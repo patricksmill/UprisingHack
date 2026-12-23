@@ -1,0 +1,124 @@
+{
+  "operation": "SeatRoom",
+  "method": "GET",
+  "path": "/v1/seat/room",
+  "authorization": "seat",
+  "cases": [
+    {
+      "name": "lobby",
+      "request": null,
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 2,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 5,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            },
+            {
+              "player_id": "p_synthetic_magnus",
+              "nickname": "Magnus",
+              "guest": true,
+              "connected": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "no_host",
+      "request": null,
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 1,
+          "capacity": 6,
+          "host_id": null,
+          "host_epoch": 1,
+          "revision": 9,
+          "members": [
+            {
+              "player_id": "p_synthetic_magnus",
+              "nickname": "Magnus",
+              "guest": true,
+              "connected": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "seat_expired",
+      "request": null,
+      "status": 410,
+      "response": {
+        "error": {
+          "code": "expired",
+          "reason": "seat",
+          "message": "the seat was not used in time"
+        }
+      }
+    },
+    {
+      "name": "removed",
+      "request": null,
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "removed",
+          "message": "the host removed you"
+        }
+      }
+    },
+    {
+      "name": "room_closed",
+      "request": null,
+      "status": 410,
+      "response": {
+        "error": {
+          "code": "expired",
+          "reason": "room",
+          "message": "the room has closed"
+        }
+      }
+    },
+    {
+      "name": "unknown_token",
+      "request": null,
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "seat_invalid",
+          "message": "this is no seat"
+        }
+      }
+    }
+  ]
+}

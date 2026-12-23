@@ -1,0 +1,172 @@
+{
+  "operation": "Create",
+  "method": "POST",
+  "path": "/v1/rooms",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "created",
+      "request": {
+        "name": "Synthetic Skyworld",
+        "visibility": "invite",
+        "mode": "light_vs_dark",
+        "region": "us-east",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "capacity": 6,
+        "nickname": "Pit"
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 1,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 1,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": false
+            }
+          ]
+        },
+        "seat": {
+          "player_id": "p_synthetic_pit",
+          "seat_token": "kiut_PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
+          "nickname": "Pit",
+          "expires_in_ms": 30000
+        }
+      }
+    },
+    {
+      "name": "signed_out",
+      "request": {
+        "name": "Synthetic Skyworld",
+        "visibility": "invite",
+        "mode": "light_vs_dark",
+        "region": "us-east",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "capacity": 6,
+        "nickname": "Pit"
+      },
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "session_invalid",
+          "message": "sign in first"
+        }
+      }
+    },
+    {
+      "name": "blank_name",
+      "request": {
+        "name": " ",
+        "visibility": "invite",
+        "mode": "light_vs_dark",
+        "region": "us-east",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "capacity": 6,
+        "nickname": "Pit"
+      },
+      "status": 400,
+      "response": {
+        "error": {
+          "code": "invalid_request",
+          "reason": "name",
+          "message": "the name is empty or too long"
+        }
+      }
+    },
+    {
+      "name": "friends_not_yet",
+      "request": {
+        "name": "Synthetic Skyworld",
+        "visibility": "friends",
+        "mode": "light_vs_dark",
+        "region": "us-east",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "capacity": 6,
+        "nickname": "Pit"
+      },
+      "status": 503,
+      "response": {
+        "error": {
+          "code": "unavailable",
+          "reason": "not_supported",
+          "message": "friends-only rooms are not available yet"
+        }
+      }
+    },
+    {
+      "name": "unknown_region",
+      "request": {
+        "name": "Synthetic Skyworld",
+        "visibility": "invite",
+        "mode": "light_vs_dark",
+        "region": "moon",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "capacity": 6,
+        "nickname": "Pit"
+      },
+      "status": 503,
+      "response": {
+        "error": {
+          "code": "unavailable",
+          "reason": "region",
+          "message": "there is no relay in that region"
+        }
+      }
+    },
+    {
+      "name": "relay_offline",
+      "request": {
+        "name": "Synthetic Skyworld",
+        "visibility": "invite",
+        "mode": "light_vs_dark",
+        "region": "us-east",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "capacity": 6,
+        "nickname": "Pit"
+      },
+      "status": 503,
+      "response": {
+        "error": {
+          "code": "unavailable",
+          "reason": "relay_offline",
+          "message": "the relay is not answering",
+          "retry_after_ms": 5000
+        }
+      }
+    }
+  ]
+}

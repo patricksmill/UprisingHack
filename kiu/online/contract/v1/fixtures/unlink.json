@@ -1,0 +1,69 @@
+{
+  "operation": "Unlink",
+  "method": "POST",
+  "path": "/v1/account/unlink",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "unlinked",
+      "request": {
+        "provider": "discord"
+      },
+      "status": 200,
+      "response": {
+        "account": {
+          "account_id": "a_synthetic_one",
+          "identities": [
+            {
+              "provider": "steam",
+              "display_name": null,
+              "avatar_url": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "last_one",
+      "request": {
+        "provider": "steam"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "last_identity",
+          "message": "link another sign-in first"
+        }
+      }
+    },
+    {
+      "name": "old_session",
+      "request": {
+        "provider": "discord"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "sign_in_again",
+          "message": "sign in again before unlinking"
+        }
+      }
+    },
+    {
+      "name": "not_linked",
+      "request": {
+        "provider": "discord"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "identity",
+          "message": "that sign-in is not linked"
+        }
+      }
+    }
+  ]
+}

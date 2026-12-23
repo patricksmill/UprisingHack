@@ -1,0 +1,90 @@
+{
+  "operation": "ResolveInvite",
+  "method": "POST",
+  "path": "/v1/invites/resolve",
+  "authorization": "none",
+  "cases": [
+    {
+      "name": "valid",
+      "request": {
+        "code": "SYNT-HET1-C0DE"
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 1,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 3
+        },
+        "expires_in_ms": 3600000
+      }
+    },
+    {
+      "name": "unknown",
+      "request": {
+        "code": "NOPE-NOPE-NOPE"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "invite",
+          "message": "there is no such invitation"
+        }
+      }
+    },
+    {
+      "name": "expired",
+      "request": {
+        "code": "SYNT-HET1-C0DE"
+      },
+      "status": 410,
+      "response": {
+        "error": {
+          "code": "expired",
+          "reason": "invite",
+          "message": "the invitation has expired"
+        }
+      }
+    },
+    {
+      "name": "revoked",
+      "request": {
+        "code": "SYNT-HET1-C0DE"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "invite_revoked",
+          "message": "the invitation was withdrawn"
+        }
+      }
+    },
+    {
+      "name": "used_up",
+      "request": {
+        "code": "SYNT-HET1-C0DE"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "invite_used",
+          "message": "the invitation has been used"
+        }
+      }
+    }
+  ]
+}

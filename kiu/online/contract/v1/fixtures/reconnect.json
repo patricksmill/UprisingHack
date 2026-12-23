@@ -1,0 +1,163 @@
+{
+  "operation": "Reconnect",
+  "method": "POST",
+  "path": "/v1/seat/reconnect",
+  "authorization": "seat",
+  "cases": [
+    {
+      "name": "same_seat",
+      "request": {},
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 2,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 6,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            },
+            {
+              "player_id": "p_synthetic_magnus",
+              "nickname": "Magnus",
+              "guest": true,
+              "connected": false
+            }
+          ]
+        },
+        "grant": {
+          "relay": {
+            "transport": "tcp",
+            "host": "127.0.0.1",
+            "port": 24903
+          },
+          "grant": "kiug_hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh",
+          "nickname": "Magnus",
+          "expires_in_ms": 21000
+        }
+      }
+    },
+    {
+      "name": "no_longer_host",
+      "request": {},
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 2,
+          "capacity": 6,
+          "host_id": "p_synthetic_magnus",
+          "host_epoch": 2,
+          "revision": 7,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": false
+            },
+            {
+              "player_id": "p_synthetic_magnus",
+              "nickname": "Magnus",
+              "guest": true,
+              "connected": true
+            }
+          ]
+        },
+        "grant": {
+          "relay": {
+            "transport": "tcp",
+            "host": "127.0.0.1",
+            "port": 24903
+          },
+          "grant": "kiug_iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+          "nickname": "Pit",
+          "expires_in_ms": 12000
+        }
+      }
+    },
+    {
+      "name": "seat_expired",
+      "request": {},
+      "status": 410,
+      "response": {
+        "error": {
+          "code": "expired",
+          "reason": "seat",
+          "message": "the seat was not used in time"
+        }
+      }
+    },
+    {
+      "name": "removed",
+      "request": {},
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "removed",
+          "message": "the host removed you"
+        }
+      }
+    },
+    {
+      "name": "room_closed",
+      "request": {},
+      "status": 410,
+      "response": {
+        "error": {
+          "code": "expired",
+          "reason": "room",
+          "message": "the room has closed"
+        }
+      }
+    },
+    {
+      "name": "unknown_token",
+      "request": {},
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "seat_invalid",
+          "message": "this is no seat"
+        }
+      }
+    },
+    {
+      "name": "relay_offline",
+      "request": {},
+      "status": 503,
+      "response": {
+        "error": {
+          "code": "unavailable",
+          "reason": "relay_offline",
+          "message": "the relay is not answering",
+          "retry_after_ms": 5000
+        }
+      }
+    }
+  ]
+}

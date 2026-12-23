@@ -1,0 +1,26 @@
+{
+  "operation": "Leave",
+  "method": "POST",
+  "path": "/v1/seat/leave",
+  "authorization": "seat",
+  "cases": [
+    {
+      "name": "left",
+      "request": {},
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "already_gone",
+      "request": {},
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "seat_invalid",
+          "message": "this is no seat"
+        }
+      }
+    }
+  ]
+}

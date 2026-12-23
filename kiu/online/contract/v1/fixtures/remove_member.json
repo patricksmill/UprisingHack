@@ -1,0 +1,69 @@
+{
+  "operation": "RemoveMember",
+  "method": "POST",
+  "path": "/v1/seat/remove",
+  "authorization": "seat of the host",
+  "cases": [
+    {
+      "name": "removed",
+      "request": {
+        "player_id": "p_synthetic_magnus"
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 1,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 6,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "not_host",
+      "request": {
+        "player_id": "p_synthetic_magnus"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_host",
+          "message": "only the host can do that"
+        }
+      }
+    },
+    {
+      "name": "unknown",
+      "request": {
+        "player_id": "p_other"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "player",
+          "message": "there is no such member"
+        }
+      }
+    }
+  ]
+}

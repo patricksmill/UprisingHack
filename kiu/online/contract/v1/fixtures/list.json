@@ -1,0 +1,53 @@
+{
+  "operation": "List",
+  "method": "GET",
+  "path": "/v1/rooms",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "one_public_room",
+      "request": null,
+      "status": 200,
+      "response": {
+        "rooms": [
+          {
+            "room_id": "r_synthetic_public",
+            "name": "Synthetic Skyworld",
+            "visibility": "public",
+            "mode": "light_vs_dark",
+            "region": "us-east",
+            "compatibility": {
+              "protocol": 1,
+              "profile": "synthetic-usa-60"
+            },
+            "humans": 1,
+            "capacity": 6,
+            "host_id": "p_synthetic_pit",
+            "host_epoch": 1,
+            "revision": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "none",
+      "request": null,
+      "status": 200,
+      "response": {
+        "rooms": []
+      }
+    },
+    {
+      "name": "guest",
+      "request": null,
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "session_invalid",
+          "message": "sign in first"
+        }
+      }
+    }
+  ]
+}

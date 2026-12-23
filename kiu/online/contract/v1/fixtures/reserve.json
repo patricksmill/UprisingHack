@@ -1,0 +1,241 @@
+{
+  "operation": "Reserve",
+  "method": "POST",
+  "path": "/v1/reservations",
+  "authorization": "session or none for a guest",
+  "cases": [
+    {
+      "name": "guest_with_code",
+      "request": {
+        "target": {
+          "invite_code": "SYNT-HET1-C0DE"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 2,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 4,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            },
+            {
+              "player_id": "p_synthetic_magnus",
+              "nickname": "Magnus",
+              "guest": true,
+              "connected": false
+            }
+          ]
+        },
+        "seat": {
+          "player_id": "p_synthetic_magnus",
+          "seat_token": "kiut_MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+          "nickname": "Magnus",
+          "expires_in_ms": 30000
+        }
+      }
+    },
+    {
+      "name": "guest_in_public_room",
+      "request": {
+        "target": {
+          "room_id": "r_synthetic_public"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "account_required",
+          "message": "public rooms need a signed-in account"
+        }
+      }
+    },
+    {
+      "name": "private_room_by_id",
+      "request": {
+        "target": {
+          "room_id": "r_synthetic_one"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "room",
+          "message": "there is no such room"
+        }
+      }
+    },
+    {
+      "name": "full",
+      "request": {
+        "target": {
+          "invite_code": "SYNT-HET1-C0DE"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "full",
+          "reason": "room",
+          "message": "the room is full"
+        }
+      }
+    },
+    {
+      "name": "expired_invite",
+      "request": {
+        "target": {
+          "invite_code": "SYNT-HET1-C0DE"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 410,
+      "response": {
+        "error": {
+          "code": "expired",
+          "reason": "invite",
+          "message": "the invitation has expired"
+        }
+      }
+    },
+    {
+      "name": "revoked_invite",
+      "request": {
+        "target": {
+          "invite_code": "SYNT-HET1-C0DE"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "invite_revoked",
+          "message": "the invitation was withdrawn"
+        }
+      }
+    },
+    {
+      "name": "used_invite",
+      "request": {
+        "target": {
+          "invite_code": "SYNT-HET1-C0DE"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "invite_used",
+          "message": "the invitation has been used"
+        }
+      }
+    },
+    {
+      "name": "incompatible",
+      "request": {
+        "target": {
+          "invite_code": "SYNT-HET1-C0DE"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-eur-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "incompatible",
+          "reason": "profile",
+          "message": "the room plays with another setup",
+          "expected": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          }
+        }
+      }
+    },
+    {
+      "name": "nickname_taken",
+      "request": {
+        "target": {
+          "invite_code": "SYNT-HET1-C0DE"
+        },
+        "nickname": "Pit",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "nickname_taken",
+          "message": "someone in the room has that nickname"
+        }
+      }
+    }
+  ]
+}

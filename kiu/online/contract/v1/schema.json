@@ -1,0 +1,902 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UprisingHack service contract",
+  "version": 1,
+  "status": "proposed",
+  "description": "Bodies of the operations in README.md, under $defs. Clients ignore fields they do not know, the service refuses them.",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Opaque. Compare it, never read it. A player_id belongs to one seat in one room and says nothing about the account."
+    },
+    "Nickname": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32,
+      "description": "1 to 32 characters, no control characters, no space at either end. The game may allow less."
+    },
+    "Milliseconds": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "From when the answer was sent, so the client clock does not matter. At 0 it is already too late."
+    },
+    "Visibility": {
+      "enum": [
+        "public",
+        "friends",
+        "invite"
+      ]
+    },
+    "Mode": {
+      "enum": [
+        "light_vs_dark",
+        "free_for_all"
+      ]
+    },
+    "Compatibility": {
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "profile": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "protocol",
+        "profile"
+      ],
+      "additionalProperties": false,
+      "description": "Equal or incompatible. The client makes profile, the service only compares it."
+    },
+    "RoomSummary": {
+      "type": "object",
+      "properties": {
+        "room_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "visibility": {
+          "$ref": "#/$defs/Visibility"
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Where the relay is, not the game region."
+        },
+        "compatibility": {
+          "$ref": "#/$defs/Compatibility"
+        },
+        "humans": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "Seats people hold: connected, joining or away for a moment. No CPUs."
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        },
+        "host_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "host_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "One more with each change of host."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "More with every change to the room."
+        }
+      },
+      "required": [
+        "room_id",
+        "name",
+        "visibility",
+        "mode",
+        "region",
+        "compatibility",
+        "humans",
+        "capacity",
+        "host_id",
+        "host_epoch",
+        "revision"
+      ]
+    },
+    "Member": {
+      "type": "object",
+      "properties": {
+        "player_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "nickname": {
+          "$ref": "#/$defs/Nickname"
+        },
+        "guest": {
+          "type": "boolean"
+        },
+        "connected": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "player_id",
+        "nickname",
+        "guest",
+        "connected"
+      ]
+    },
+    "Room": {
+      "type": "object",
+      "properties": {
+        "room_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "visibility": {
+          "$ref": "#/$defs/Visibility"
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Where the relay is, not the game region."
+        },
+        "compatibility": {
+          "$ref": "#/$defs/Compatibility"
+        },
+        "humans": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6,
+          "description": "Seats people hold: connected, joining or away for a moment. No CPUs."
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        },
+        "host_id": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "host_epoch": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "One more with each change of host."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "More with every change to the room."
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Member"
+          },
+          "maxItems": 6
+        }
+      },
+      "required": [
+        "room_id",
+        "name",
+        "visibility",
+        "mode",
+        "region",
+        "compatibility",
+        "humans",
+        "capacity",
+        "host_id",
+        "host_epoch",
+        "revision",
+        "members"
+      ],
+      "description": "What only members see. In the order they took their seats."
+    },
+    "Seat": {
+      "type": "object",
+      "properties": {
+        "player_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "seat_token": {
+          "type": "string",
+          "minLength": 48,
+          "maxLength": 48,
+          "pattern": "^kiut_"
+        },
+        "nickname": {
+          "$ref": "#/$defs/Nickname"
+        },
+        "expires_in_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        }
+      },
+      "required": [
+        "player_id",
+        "seat_token",
+        "nickname",
+        "expires_in_ms"
+      ]
+    },
+    "Endpoint": {
+      "type": "object",
+      "properties": {
+        "transport": {
+          "enum": [
+            "tcp"
+          ]
+        },
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "transport",
+        "host",
+        "port"
+      ]
+    },
+    "Grant": {
+      "type": "object",
+      "properties": {
+        "relay": {
+          "$ref": "#/$defs/Endpoint"
+        },
+        "grant": {
+          "type": "string",
+          "minLength": 48,
+          "maxLength": 48,
+          "pattern": "^kiug_",
+          "description": "Single use. Goes in the password field of Hello, nowhere else."
+        },
+        "nickname": {
+          "$ref": "#/$defs/Nickname"
+        },
+        "expires_in_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        }
+      },
+      "required": [
+        "relay",
+        "grant",
+        "nickname",
+        "expires_in_ms"
+      ]
+    },
+    "Provider": {
+      "enum": [
+        "steam",
+        "discord"
+      ]
+    },
+    "Account": {
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "identities": {
+          "type": "array",
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "$ref": "#/$defs/Provider"
+              },
+              "display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "provider",
+              "display_name",
+              "avatar_url"
+            ]
+          }
+        }
+      },
+      "required": [
+        "account_id",
+        "identities"
+      ]
+    },
+    "CreateRequest": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "visibility": {
+          "$ref": "#/$defs/Visibility"
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "compatibility": {
+          "$ref": "#/$defs/Compatibility"
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        },
+        "nickname": {
+          "$ref": "#/$defs/Nickname"
+        }
+      },
+      "required": [
+        "name",
+        "visibility",
+        "mode",
+        "region",
+        "compatibility",
+        "capacity",
+        "nickname"
+      ],
+      "additionalProperties": false
+    },
+    "CreateResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        },
+        "seat": {
+          "$ref": "#/$defs/Seat"
+        }
+      },
+      "required": [
+        "room",
+        "seat"
+      ]
+    },
+    "ReserveResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        },
+        "seat": {
+          "$ref": "#/$defs/Seat"
+        }
+      },
+      "required": [
+        "room",
+        "seat"
+      ]
+    },
+    "ListResponse": {
+      "type": "object",
+      "properties": {
+        "rooms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RoomSummary"
+          }
+        }
+      },
+      "required": [
+        "rooms"
+      ]
+    },
+    "ResolveInviteRequest": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Case, spaces and dashes do not matter."
+        }
+      },
+      "required": [
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "ResolveInviteResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/RoomSummary"
+        },
+        "expires_in_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        }
+      },
+      "required": [
+        "room",
+        "expires_in_ms"
+      ]
+    },
+    "ReserveRequest": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "room_id": {
+                  "$ref": "#/$defs/Id"
+                }
+              },
+              "required": [
+                "room_id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "invite_code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                }
+              },
+              "required": [
+                "invite_code"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "nickname": {
+          "$ref": "#/$defs/Nickname"
+        },
+        "compatibility": {
+          "$ref": "#/$defs/Compatibility"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 22,
+          "maxLength": 64,
+          "description": "Random, at least 128 bits, kept secret. The same one again gives the same seat with a new token."
+        }
+      },
+      "required": [
+        "target",
+        "nickname",
+        "compatibility",
+        "request_id"
+      ],
+      "additionalProperties": false
+    },
+    "JoinRequest": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "ReconnectRequest": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "LeaveRequest": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "SignOutRequest": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "JoinResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        },
+        "grant": {
+          "$ref": "#/$defs/Grant"
+        }
+      },
+      "required": [
+        "room",
+        "grant"
+      ]
+    },
+    "ReconnectResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        },
+        "grant": {
+          "$ref": "#/$defs/Grant"
+        }
+      },
+      "required": [
+        "room",
+        "grant"
+      ]
+    },
+    "LeaveResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "SignOutResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "SeatRoomResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        }
+      },
+      "required": [
+        "room"
+      ]
+    },
+    "RevokeInviteResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        }
+      },
+      "required": [
+        "room"
+      ]
+    },
+    "TransferHostResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        }
+      },
+      "required": [
+        "room"
+      ]
+    },
+    "RemoveMemberResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        }
+      },
+      "required": [
+        "room"
+      ]
+    },
+    "CreateInviteRequest": {
+      "type": "object",
+      "properties": {
+        "uses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "lasts_ms": {
+          "type": "integer",
+          "minimum": 60000,
+          "maximum": 86400000
+        }
+      },
+      "required": [
+        "uses",
+        "lasts_ms"
+      ],
+      "additionalProperties": false
+    },
+    "CreateInviteResponse": {
+      "type": "object",
+      "properties": {
+        "invite_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 14,
+          "maxLength": 14,
+          "pattern": "^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$"
+        },
+        "uses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "expires_in_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        }
+      },
+      "required": [
+        "invite_id",
+        "code",
+        "uses",
+        "expires_in_ms"
+      ]
+    },
+    "RevokeInviteRequest": {
+      "type": "object",
+      "properties": {
+        "invite_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "invite_id"
+      ],
+      "additionalProperties": false
+    },
+    "TransferHostRequest": {
+      "type": "object",
+      "properties": {
+        "player_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "player_id"
+      ],
+      "additionalProperties": false
+    },
+    "RemoveMemberRequest": {
+      "type": "object",
+      "properties": {
+        "player_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "player_id"
+      ],
+      "additionalProperties": false
+    },
+    "StartSignInRequest": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        },
+        "intent": {
+          "enum": [
+            "sign_in",
+            "link"
+          ]
+        },
+        "return_port": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 65535
+        }
+      },
+      "required": [
+        "provider",
+        "intent",
+        "return_port"
+      ],
+      "additionalProperties": false
+    },
+    "StartSignInResponse": {
+      "type": "object",
+      "properties": {
+        "authorize_url": {
+          "type": "string"
+        },
+        "flow_secret": {
+          "type": "string",
+          "minLength": 43,
+          "maxLength": 64
+        },
+        "expires_in_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        }
+      },
+      "required": [
+        "authorize_url",
+        "flow_secret",
+        "expires_in_ms"
+      ]
+    },
+    "FinishSignInRequest": {
+      "type": "object",
+      "properties": {
+        "flow_secret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "flow_secret",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "FinishSignInResponse": {
+      "type": "object",
+      "properties": {
+        "session_token": {
+          "type": "string",
+          "minLength": 48,
+          "maxLength": 48,
+          "pattern": "^kius_"
+        },
+        "expires_in_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "account": {
+          "$ref": "#/$defs/Account"
+        }
+      },
+      "required": [
+        "session_token",
+        "expires_in_ms",
+        "account"
+      ]
+    },
+    "AccountResponse": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/Account"
+        }
+      },
+      "required": [
+        "account"
+      ]
+    },
+    "UnlinkResponse": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/Account"
+        }
+      },
+      "required": [
+        "account"
+      ]
+    },
+    "UnlinkRequest": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "additionalProperties": false
+    },
+    "Error": {
+      "type": "object",
+      "properties": {
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "enum": [
+                "invalid_request",
+                "unauthenticated",
+                "denied",
+                "not_found",
+                "conflict",
+                "incompatible",
+                "full",
+                "expired",
+                "rate_limited",
+                "unavailable"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z_]+$",
+              "description": "The precise case. Expect new ones: fall back to code."
+            },
+            "message": {
+              "type": "string"
+            },
+            "expected": {
+              "$ref": "#/$defs/Compatibility"
+            },
+            "retry_after_ms": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "code",
+            "reason",
+            "message"
+          ]
+        }
+      },
+      "required": [
+        "error"
+      ]
+    }
+  }
+}

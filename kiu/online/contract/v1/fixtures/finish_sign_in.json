@@ -1,0 +1,117 @@
+{
+  "operation": "FinishSignIn",
+  "method": "POST",
+  "path": "/v1/auth/finish",
+  "authorization": "none, or the same session to link",
+  "cases": [
+    {
+      "name": "signed_in",
+      "request": {
+        "flow_secret": "fffffffffffffffffffffffffffffffffffffffffff",
+        "code": "ccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "status": 200,
+      "response": {
+        "session_token": "kius_sssssssssssssssssssssssssssssssssssssssssss",
+        "expires_in_ms": 2592000000,
+        "account": {
+          "account_id": "a_synthetic_one",
+          "identities": [
+            {
+              "provider": "steam",
+              "display_name": null,
+              "avatar_url": null
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "linked",
+      "request": {
+        "flow_secret": "fffffffffffffffffffffffffffffffffffffffffff",
+        "code": "ccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "status": 200,
+      "response": {
+        "session_token": "kius_ttttttttttttttttttttttttttttttttttttttttttt",
+        "expires_in_ms": 2592000000,
+        "account": {
+          "account_id": "a_synthetic_one",
+          "identities": [
+            {
+              "provider": "steam",
+              "display_name": null,
+              "avatar_url": null
+            },
+            {
+              "provider": "discord",
+              "display_name": "Synthetic Palutena",
+              "avatar_url": "http://127.0.0.1:24911/avatars/2.png"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "wrong_or_used_code",
+      "request": {
+        "flow_secret": "fffffffffffffffffffffffffffffffffffffffffff",
+        "code": "ccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "sign_in_invalid",
+          "message": "this sign-in is not valid"
+        }
+      }
+    },
+    {
+      "name": "too_late",
+      "request": {
+        "flow_secret": "fffffffffffffffffffffffffffffffffffffffffff",
+        "code": "ccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "status": 410,
+      "response": {
+        "error": {
+          "code": "expired",
+          "reason": "sign_in",
+          "message": "the sign-in took too long"
+        }
+      }
+    },
+    {
+      "name": "identity_taken",
+      "request": {
+        "flow_secret": "fffffffffffffffffffffffffffffffffffffffffff",
+        "code": "ccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "identity_taken",
+          "message": "that sign-in belongs to another account"
+        }
+      }
+    },
+    {
+      "name": "provider_already_linked",
+      "request": {
+        "flow_secret": "fffffffffffffffffffffffffffffffffffffffffff",
+        "code": "ccccccccccccccccccccccccccccccccccccccccccc"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "provider_linked",
+          "message": "the account already has one of these, unlink it first"
+        }
+      }
+    }
+  ]
+}

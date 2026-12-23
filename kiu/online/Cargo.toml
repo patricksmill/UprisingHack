@@ -1,7 +1,7 @@
 # Online services. A workspace of its own, so it builds without the emulator.
 [workspace]
 resolver = "2"
-members = ["relay", "conformance"]
+members = ["relay", "conformance", "contract"]
 
 [workspace.package]
 version = "0.1.0"

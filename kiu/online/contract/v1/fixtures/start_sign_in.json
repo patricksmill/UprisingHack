@@ -1,0 +1,70 @@
+{
+  "operation": "StartSignIn",
+  "method": "POST",
+  "path": "/v1/auth/start",
+  "authorization": "none, or session to link",
+  "cases": [
+    {
+      "name": "steam",
+      "request": {
+        "provider": "steam",
+        "intent": "sign_in",
+        "return_port": 49200
+      },
+      "status": 200,
+      "response": {
+        "authorize_url": "http://127.0.0.1:24911/steam/openid/login?synthetic",
+        "flow_secret": "fffffffffffffffffffffffffffffffffffffffffff",
+        "expires_in_ms": 600000
+      }
+    },
+    {
+      "name": "link_signed_out",
+      "request": {
+        "provider": "steam",
+        "intent": "link",
+        "return_port": 49200
+      },
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "session_invalid",
+          "message": "sign in first"
+        }
+      }
+    },
+    {
+      "name": "link_old_session",
+      "request": {
+        "provider": "steam",
+        "intent": "link",
+        "return_port": 49200
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "sign_in_again",
+          "message": "sign in again before linking"
+        }
+      }
+    },
+    {
+      "name": "provider_off",
+      "request": {
+        "provider": "discord",
+        "intent": "sign_in",
+        "return_port": 49200
+      },
+      "status": 503,
+      "response": {
+        "error": {
+          "code": "unavailable",
+          "reason": "provider",
+          "message": "that sign-in is not set up here"
+        }
+      }
+    }
+  ]
+}

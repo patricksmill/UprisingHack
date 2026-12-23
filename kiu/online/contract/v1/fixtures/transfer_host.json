@@ -1,0 +1,75 @@
+{
+  "operation": "TransferHost",
+  "method": "POST",
+  "path": "/v1/seat/host",
+  "authorization": "seat of the host",
+  "cases": [
+    {
+      "name": "handed_over",
+      "request": {
+        "player_id": "p_synthetic_magnus"
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 2,
+          "capacity": 6,
+          "host_id": "p_synthetic_magnus",
+          "host_epoch": 2,
+          "revision": 6,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            },
+            {
+              "player_id": "p_synthetic_magnus",
+              "nickname": "Magnus",
+              "guest": true,
+              "connected": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "not_host",
+      "request": {
+        "player_id": "p_synthetic_magnus"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_host",
+          "message": "only the host can do that"
+        }
+      }
+    },
+    {
+      "name": "away",
+      "request": {
+        "player_id": "p_synthetic_magnus"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "not_connected",
+          "message": "that member is not connected"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "operation": "Account",
+  "method": "GET",
+  "path": "/v1/account",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "both_linked",
+      "request": null,
+      "status": 200,
+      "response": {
+        "account": {
+          "account_id": "a_synthetic_one",
+          "identities": [
+            {
+              "provider": "steam",
+              "display_name": null,
+              "avatar_url": null
+            },
+            {
+              "provider": "discord",
+              "display_name": "Synthetic Palutena",
+              "avatar_url": "http://127.0.0.1:24911/avatars/2.png"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "signed_out",
+      "request": null,
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "session_invalid",
+          "message": "sign in first"
+        }
+      }
+    }
+  ]
+}
