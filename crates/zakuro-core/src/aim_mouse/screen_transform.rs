@@ -981,6 +981,11 @@ pub(super) const TOP_CUTS: &[(Screen, &str, [f32; 4])] = &[
     (Screen::Together, "Paper black sword", [300.0, 97.0, 100.0, 143.0]),
     (Screen::ArmoryPowers, "Power preview", [178.0, 0.0, 222.0, 240.0]),
     (Screen::ArmoryPowers, "Power grid", [0.0, 0.0, 178.0, 240.0]),
+    (Screen::PowerPortrait, "Frame", [0.0, 0.0, 27.0, 240.0]),
+    (Screen::PowerPortrait, "Frame right", [373.0, 0.0, 27.0, 240.0]),
+    (Screen::PowerPortrait, "Frame top", [27.0, 0.0, 346.0, 13.0]),
+    (Screen::PowerPortrait, "Frame bottom", [27.0, 227.0, 346.0, 13.0]),
+    (Screen::PowerPortrait, "Green board", [27.0, 13.0, 346.0, 214.0]),
 ];
 
 /// Words of a Screen's top text pass that are layers of their own: the
@@ -1050,6 +1055,10 @@ pub(super) const TOP_WORDS: &[(Screen, &str, [f32; 4])] = &[
     (Screen::BirthdayEntry, "Birthday month", [90.0, 119.0, 30.0, 26.0]),
     (Screen::BirthdayEntry, "Birthday slash", [120.0, 119.0, 32.0, 26.0]),
     (Screen::BirthdayEntry, "Birthday day", [152.0, 119.0, 33.0, 26.0]),
+    (Screen::FileSelect, "Play time", [60.0, 28.0, 220.0, 32.0]),
+    (Screen::FileSelect, "Player name", [60.0, 60.0, 220.0, 40.0]),
+    (Screen::FileSelect, "Completion", [60.0, 100.0, 220.0, 30.0]),
+    (Screen::FileSelect, "Current chapter", [60.0, 130.0, 220.0, 35.0]),
 ];
 
 /// Art and the word layers that lie on it, where moving the art without
@@ -1243,6 +1252,9 @@ pub(super) const TOP_SPLITS: &[(Screen, &str, &[&str])] = &[
         "Right wing", "Bottom-right leaves", "Bottom-right ornament",
     ]),
     (Screen::ArmoryGear, "Powers grid", &["Powers grid shadow", "Powers grid board"]),
+    // File Select and Power Portrait
+    (Screen::FileSelect, "Player information Board", &["Play time", "Player name", "Completion", "Current chapter"]),
+    (Screen::PowerPortrait, "Frame", &["Frame right", "Frame top", "Frame bottom", "Green board"]),
 ];
 
 /// Armory Gear's top screen, split into editor layers by mesh node:
@@ -1440,12 +1452,16 @@ const IDOLS: &[(&str, [f32; 4])] = &[
 ];
 
 /// The Vault's Power Portrait, `MenColPazUp0000`, back to front: the frame
-/// with its green board (`NN_U1101`), the checkerboard (`NN_U1102`) and the
-/// 60 portrait pieces (`NN_U0001`..`NN_U0060`, shown as powers are earned).
-/// The pieces own the rest, `MN_U1103`, `complete` and `flash` included,
-/// which draw nothing at 15% completion. Probed from slot-2 state
-/// `trace/powerportrait.state`.
+/// (`NN_U1101`, cut into its four ornate border strips and the green-striped
+/// board inside it), the checkerboard (`NN_U1102`) and the 60 portrait pieces
+/// (`NN_U0001`..`NN_U0060`, kept in one layer because separate layers made
+/// earned pieces disappear). The pieces own the rest, `MN_U1103`, `complete`
+/// and `flash` included, which draw nothing at 15% completion.
 const POWER_PORTRAIT_TOP: &[TopLayer] = &[
+    ("Green board", "MenColPazUp0000", &["NN_U1101"]),
+    ("Frame top", "MenColPazUp0000", &["NN_U1101"]),
+    ("Frame bottom", "MenColPazUp0000", &["NN_U1101"]),
+    ("Frame right", "MenColPazUp0000", &["NN_U1101"]),
     ("Frame", "MenColPazUp0000", &["NN_U1101"]),
     ("Checkerboard", "MenColPazUp0000", &["NN_U1102"]),
     ("Portrait pieces", "MenColPazUp0000", &[]),

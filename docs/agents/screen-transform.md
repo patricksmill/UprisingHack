@@ -230,6 +230,9 @@ Group rows take `top_layers` too, appended after the Top screen (or Details card
 - Treasure Hunt: Frame, Palutena, Description paper, Power bar, Reward icon.
 - Vault: Paper background, Backdrop chest and key, Backdrop left/right leaves, Backdrop left/right vines, Backdrop notes, Ornaments, Page title (Title chest, Hint bar, Title flourish, Page title), and each Control's picture split into its pieces (Idols wing, Music Gallery note, Records quill, Power Portrait panels 2–4, Offering hearts, Idol Toss top shell/sparks, AR Cards figure/wing; Back stays whole).
 - Idol Toss (both rows): Backdrop, Idol (the new Idol in a reveal).
+- File Select: Player information Board (`Bg0007` + `FileNum01`–`FileNum06` in one pass, matching Profile Yes/No) plus `TOP_WORDS` layers for Play time, Player name, Completion and Current chapter.
+- Power Portrait: `NN_U1101` cut via `TOP_CUTS` into Frame (left), Frame right, Frame top, Frame bottom and Green board; Checkerboard (`NN_U1102`); Portrait pieces (all 60 `NN_U0001`–`NN_U0060` kept in one layer).
+- Idols: Backdrop (`MenColViewerUp0000` `NN_U0000` stays whole as one gradient; Emblem is a `TextureLayer`), Shadow (`CircleShadow`), Idol (`Dol*`).
 
 **Top-screen art is always split into its individual pieces when a Screen is layered.** Each picture, title, bar, icon, label and number that a player sees as a thing of its own is a Layer of its own. A Layer owns a whole model only where the model is one piece. The mechanisms, all rows in `screen_transform.rs`:
 

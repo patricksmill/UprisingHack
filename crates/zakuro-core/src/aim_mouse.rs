@@ -4654,7 +4654,7 @@ fn show_nodes(system: &mut System, moved: &mut Vec<(u32, Vec<u8>)>, model: u32, 
 /// table of self-relative offsets. 0x008F5FB4 draws a mesh only while its
 /// +0x24 byte is set, besides its node (+0x26) being shown.
 fn model_meshes(system: &mut System, model: u32) -> Vec<u32> {
-    meshes_up_to(system, model, 64)
+    meshes_up_to(system, model, 128)
 }
 
 /// model_meshes, for a model of up to limit meshes (none past that).

@@ -381,7 +381,7 @@ pub(crate) fn begin(system: &mut System) -> bool {
     mouse.menu_top.passthrough = native_touch;
     mouse.menu_top.started = system.frames;
     let saved_order = mouse.menu_top.edits.order(index).map(|order| order.to_vec());
-    const FILE_SELECT_ORDER: [usize; 16] = [7, 8, 9, 10, 11, 12, 13, 14, 15, 6, 0, 1, 2, 3, 4, 5];
+    const FILE_SELECT_ORDER: [usize; 20] = [7, 8, 9, 10, 11, 12, 13, 14, 15, 6, 16, 17, 18, 19, 0, 1, 2, 3, 4, 5];
     let file_select = mouse.menu_top.file_select();
     let full: Vec<usize> = if file_select {
         // Background and information first; interactive Controls above them.
@@ -517,6 +517,7 @@ pub(super) fn file_top_node(model: Option<&str>, node: &str) -> bool {
         None => !node.starts_with("NN_U") && node != "fade" && !node.starts_with("RotObj"),
         Some("NN_U0000") => matches!(node, "NN_U0000" | "NN_U0001" | "NN_U0002" | "fade"),
         Some("NN_U0004") => matches!(node, "NN_U0004" | "NN_U0010"),
+        Some(model) if word_layer(0, Some(model)) => false,
         Some(model) => node == model,
     }
 }
@@ -863,8 +864,9 @@ pub(crate) fn text(system: &mut System, place: u32) -> bool {
         // text pass needs to install its own clip before drawing glyphs.
         let padded = place == TOP_TEXT && mouse.menu_top.padded_text(step).is_some();
         if padded || mouse.menu_top.part(step / 8).is_some_and(|part| part.top && (part.model.is_some() || part.backdrop)) {
-            // File Select's backdrop groups are meshes too: the Board owns its words.
-            if place == TOP_TEXT && (mouse.menu_top.file_select() || mouse.menu_top.active.is_some_and(|(index, ..)|
+            // File Select's backdrop groups and numeral are meshes too: the Board and word layers own words.
+            if place == TOP_TEXT && (mouse.menu_top.file_select() && mouse.menu_top.part(step / 8).is_some_and(|part| !word_layer(0, part.model))
+                || mouse.menu_top.active.is_some_and(|(index, ..)|
                 mouse.menu_top.part(step / 8).is_some_and(|part|
                     top_layers(index).iter().any(|&(layer, ..)| Some(layer) == part.model)
                     // the heart counter's part owns its number, as in the native pass
@@ -993,7 +995,7 @@ pub(crate) fn font(system: &mut System) {
     }
     if let Some(Drawing::MenuTop(step)) = drawing(system) {
         if system.aim_mouse.as_ref().is_some_and(|mouse| mouse.menu_top.file_select()
-            && mouse.menu_top.part(step / 8).is_some_and(|part| part.top && part.model.is_some())) {
+            && mouse.menu_top.part(step / 8).is_some_and(|part| part.top && part.model.is_some() && !word_layer(0, part.model))) {
             // The top text pass also draws backdrop meshes; omit only glyphs.
             system.cpu.regs[15] += 4;
             return;
@@ -1120,10 +1122,11 @@ fn top_word(system: &mut System, step: usize) -> TopWord {
     let Some(mouse) = system.aim_mouse.as_ref() else { return TopWord::Other };
     let Some((screen, ..)) = mouse.menu_top.active else { return TopWord::Other };
     let Some(part) = mouse.menu_top.part(step / 8).filter(|part| part.top) else { return TopWord::Other };
-    let (words, leftover, base) = (word_layer(screen, part.model), part.backdrop, part.place);
-    let hint = is_hint(part) && screen_rows(super::screen_transform::TOP_SPLITS, screen).any(|(parent, _)| parent == super::screen_transform::HINT);
+    let file_select = mouse.menu_top.file_select();
+    let (words, leftover, base) = (word_layer(screen, part.model), part.backdrop || (file_select && part.model.is_none()), part.place);
+    let hint = !file_select && is_hint(part) && screen_rows(super::screen_transform::TOP_SPLITS, screen).any(|(parent, _)| parent == super::screen_transform::HINT);
     if !words && !hint && !(leftover && (top_words(screen).next().is_some() || log::log_enabled!(log::Level::Debug))) { return TopWord::Other; }
-    let native_words = hint || hint_word(screen, part.model);
+    let native_words = file_select || hint || hint_word(screen, part.model);
     let at = system.cpu.regs[0] + 0x2C;
     let anchor = [f32::from_bits(read_word(system, at)), f32::from_bits(read_word(system, at + 4))];
     // the hint and its words replay through the native projection, the
@@ -1436,14 +1439,24 @@ pub(super) fn draw_part(system: &mut System, top: u32, next: usize) -> bool {
     let mut batch_end = next + 1;
     if system.aim_mouse.as_ref().unwrap().menu_top.file_select() {
         let mut top_batch = Vec::new();
-        if part.top && part.model.is_some() && !part.dialog {
+        let is_word = part.top && word_layer(index, part.model);
+        if is_word {
+            let menu_top = &system.aim_mouse.as_ref().unwrap().menu_top;
+            while let Some(other) = menu_top.part(batch_end) {
+                if other.top && word_layer(index, other.model) {
+                    batch_end += 1;
+                    continue;
+                }
+                break;
+            }
+        } else if part.top && part.model.is_some() && !part.dialog {
             let menu_top = &system.aim_mouse.as_ref().unwrap().menu_top;
             if let Some(first) = part.model {
                 top_batch.push(first);
                 while let Some(other) = menu_top.part(batch_end) {
                     let other_place = menu_top.tile_places.get(batch_end).copied().flatten()
                         .map_or(other.place, |to| Placement { from: other.place.from, to });
-                    if other.top && !other.dialog && same_placement(part.place, other_place) {
+                    if other.top && !other.dialog && !word_layer(index, other.model) && same_placement(part.place, other_place) {
                         if let Some(model) = other.model {
                             top_batch.push(model);
                             batch_end += 1;
@@ -1455,7 +1468,7 @@ pub(super) fn draw_part(system: &mut System, top: u32, next: usize) -> bool {
             }
         }
         let kept = file_models(system, drawing, Some(&part), &top_batch, &mut moved);
-        if !kept && !(part.top && part.model.is_none()) {
+        if !kept && !is_word && !(part.top && part.model.is_none()) {
             put_back(system, &moved);
             return draw_part(system, top, batch_end);
         }

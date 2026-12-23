@@ -195,13 +195,7 @@ impl AimMouse {
         if !self.editing_scripted() { return Vec::new(); }
         self.menu_top.parts.iter().enumerate().map(|(index, part)| {
             let name = if self.menu_top.file_select() {
-                match index {
-                    0 => "Book I", 1 => "Book II", 2 => "Book III", 3 => "Back",
-                    4 => "How to Play", 5 => "HOME hint", 6 => "Player information Board", 7 => "Bottom-screen background",
-                    8 => "Paper background", 9 => "Coloured ribbons", 10 => "Top-left decoration",
-                    11 => "Bottom-left decoration", 12 => "Bottom-right decoration", 13 => "Right-edge decoration",
-                    14 => "Feather decoration", _ => "Coloured crest",
-                }.to_owned()
+                FILE_SELECT_NAMES.get(index).copied().unwrap_or("Dialog").to_owned()
             } else if part.dialog {
                 "Dialog".to_owned()
             } else if part.backdrop {

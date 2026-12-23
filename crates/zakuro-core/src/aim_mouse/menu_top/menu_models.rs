@@ -55,7 +55,8 @@ const UNOWNED: &[(u8, &str, &[&str])] = &[
     (44, CHOICE_BOX_LAYER, &["MenCmnWindowBt0000"]),
     (44, UNREVIEWED, &["MenColVisionBt0004", "MenColVisionUp0001", "MenColVisionUp0004"]),
     (45, BOTTOM_BACKGROUND, &["MenSelnameBt0000"]),
-    (46, UNREVIEWED, &["EnmOctos00", "maru_kage"]),
+    (46, "unused enemy model in the menu file; live idols load as Dol* models", &["EnmOctos00"]),
+    (46, "draws nothing on Idols; the floor shadow is CircleShadow", &["maru_kage"]),
     (48, UNREVIEWED, &["MenColGifBt0005", "MenColGifUp0001"]),
     (51, UNREVIEWED, &["MenContinueBt0002", "MenContinueBt0006", "MenContinueBt0007", "MenCmnScbar", "MenContinueBt0008", "MenContinueBt0009", "MenContinueUp0002", "MenContinueUp0003"]),
 ];

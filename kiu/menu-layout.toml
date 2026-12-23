@@ -1,4 +1,4 @@
-splits = 6
+splits = 7
 
 [[screens]]
 screen = "File Select"
@@ -19,6 +19,10 @@ collapsed = true
 name = "File card"
 parts = [
     "player-information-board",
+    "words:play-time",
+    "words:player-name",
+    "words:completion",
+    "words:current-chapter",
 ]
 linked = false
 collapsed = true
@@ -115,6 +119,62 @@ visible = false
 
 [[screens.layers]]
 key = "player-information-board"
+role = "Information"
+anchor = "share:0.055555552-share:0.5781711"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    287.0,
+    162.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "words:play-time"
+role = "Information"
+anchor = "share:0.055555552-share:0.5781711"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    287.0,
+    162.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "words:player-name"
+role = "Information"
+anchor = "share:0.055555552-share:0.5781711"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    287.0,
+    162.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "words:completion"
+role = "Information"
+anchor = "share:0.055555552-share:0.5781711"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    287.0,
+    162.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "words:current-chapter"
 role = "Information"
 anchor = "share:0.055555552-share:0.5781711"
 offset = [
@@ -11839,6 +11899,10 @@ collapsed = true
 name = "Portrait"
 parts = [
     "MenColPazUp0000:NN_U1101",
+    "MenColPazUp0000:NN_U1101@frame-right",
+    "MenColPazUp0000:NN_U1101@frame-top",
+    "MenColPazUp0000:NN_U1101@frame-bottom",
+    "MenColPazUp0000:NN_U1101@green-board",
     "MenColPazUp0000:NN_U1102",
     "MenColPazUp0000",
 ]

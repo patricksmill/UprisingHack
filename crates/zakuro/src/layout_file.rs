@@ -512,10 +512,11 @@ struct Split {
 /// for the pieces the game side names (`scripted_split_layers`), 3 for those
 /// of `SPLIT_AT_3` too, 4 for words placed with the art they lie on
 /// (`scripted_word_bases`), 5 for `SPLIT_AT_5` (the Options family), 6 for
-/// `SPLIT_AT_6` (the hubs). Add one
+/// `SPLIT_AT_6` (the hubs), 7 for `SPLIT_AT_7` (File Select and Power
+/// Portrait). Add one
 /// when a later split needs an older file's edits carried over, and have
 /// `inherit_splits` pass over what the file's number already covers.
-pub const SPLITS_KNOWN: u32 = 6;
+pub const SPLITS_KNOWN: u32 = 7;
 /// the Screens whose pieces came after a file numbered 2.
 const SPLIT_AT_3: [&str; 2] = ["Profile Yes/No", "Birthday Entry"];
 /// the Screens whose pieces came after a file numbered 4.
@@ -525,6 +526,10 @@ const SPLIT_AT_5: [&str; 7] = [
 /// the Screens whose pieces came after a file numbered 5.
 const SPLIT_AT_6: [&str; 5] = [
     "Solo Hub", "Arms Altar", "Practice Range", "Vault", "Armory — Gear",
+];
+/// the Screens whose pieces came after a file numbered 6.
+const SPLIT_AT_7: [&str; 2] = [
+    "File Select", "Power Portrait",
 ];
 
 /// Each outlined Control's top picture, until then the leftover's.
@@ -577,12 +582,13 @@ pub fn inherit_splits(edits: &mut [SavedScreen], port: &[SavedScreen], known: u3
     if known < 4 {
         for edit in edits.iter_mut() { words_follow(edit, port, known); }
     }
-    if known < 6 {
+    if known < 7 {
         for edit in edits.iter_mut().filter(|edit| {
             known < 2
                 || (known < 3 && SPLIT_AT_3.contains(&edit.screen.as_str()))
                 || (known < 5 && SPLIT_AT_5.contains(&edit.screen.as_str()))
-                || SPLIT_AT_6.contains(&edit.screen.as_str())
+                || (known < 6 && SPLIT_AT_6.contains(&edit.screen.as_str()))
+                || SPLIT_AT_7.contains(&edit.screen.as_str())
         }) {
             let Some(screen) = scripted_screen_named(&edit.screen) else { continue };
             let mut parents: Vec<(String, Vec<String>)> = Vec::new();
@@ -1090,5 +1096,54 @@ mod tests {
         let again = from_runtime(&scripted, &missing);
         assert_eq!(again, saved, "the missing key and Screen were written again");
         let _ = first;
+    }
+
+    #[test]
+    fn rest_splits_carry_edits_from_a_splits_6_file_only_for_split_at_7() {
+        let mut edits = vec![
+            SavedScreen {
+                screen: "File Select".to_owned(),
+                layers: vec![SavedLayerEntry {
+                    key: "player-information-board".to_owned(),
+                    visible: Some(false),
+                    ..SavedLayerEntry::default()
+                }],
+                ..SavedScreen::default()
+            },
+            SavedScreen {
+                screen: "Power Portrait".to_owned(),
+                layers: vec![SavedLayerEntry {
+                    key: "MenColPazUp0000:NN_U1101".to_owned(),
+                    visible: Some(false),
+                    ..SavedLayerEntry::default()
+                }],
+                ..SavedScreen::default()
+            },
+            SavedScreen {
+                screen: "Vault".to_owned(),
+                layers: vec![SavedLayerEntry {
+                    key: "MenCollectionTopUp0000".to_owned(),
+                    visible: Some(false),
+                    ..SavedLayerEntry::default()
+                }],
+                ..SavedScreen::default()
+            },
+        ];
+        inherit_splits(&mut edits, &[], 6);
+        let keys = |name: &str| -> Vec<&str> {
+            edits.iter().find(|s| s.screen == name).unwrap().layers.iter().map(|e| e.key.as_str()).collect()
+        };
+        for piece in ["words:play-time", "words:player-name", "words:completion", "words:current-chapter"] {
+            assert!(keys("File Select").contains(&piece), "File Select inherited {piece}");
+        }
+        for piece in [
+            "MenColPazUp0000:NN_U1101@frame-right",
+            "MenColPazUp0000:NN_U1101@frame-top",
+            "MenColPazUp0000:NN_U1101@frame-bottom",
+            "MenColPazUp0000:NN_U1101@green-board",
+        ] {
+            assert!(keys("Power Portrait").contains(&piece), "Power Portrait inherited {piece}");
+        }
+        assert_eq!(keys("Vault"), vec!["MenCollectionTopUp0000"], "other screens are not touched at known=6");
     }
 }

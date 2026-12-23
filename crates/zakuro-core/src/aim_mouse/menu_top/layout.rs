@@ -246,10 +246,11 @@ pub(super) fn unseat_axis(at: f32, shown: f32, from: f32, to: f32, scale: f32) -
 }
 
 /// File Select's layers, by index, as the editor names them.
-pub(super) const FILE_SELECT_NAMES: [&str; 16] = [
+pub(super) const FILE_SELECT_NAMES: [&str; 20] = [
     "Book I", "Book II", "Book III", "Back", "How to Play", "HOME hint", "Player information Board", "Bottom-screen background",
     "Paper background", "Coloured ribbons", "Top-left decoration", "Bottom-left decoration", "Bottom-right decoration",
     "Right-edge decoration", "Feather decoration", "Coloured crest",
+    "Play time", "Player name", "Completion", "Current chapter",
 ];
 
 /// a name as a key's words: lower case, spaces as dashes.
@@ -346,10 +347,12 @@ pub fn scripted_layer_keys(screen: usize) -> Vec<String> {
 pub fn scripted_split_layers(screen: usize) -> Vec<(String, String)> {
     let parts = layout(screen, 400.0).1;
     let keys = scripted_layer_keys(screen);
+    let file_select = screen < ScreenTransform::scripted_len() && matches!(ScreenTransform::scripted(screen).layout, LayoutKind::FileSelect);
     let key = |name: &str| parts.iter().position(|part| part.top
         && match name {
             super::screen_transform::LEFTOVER => part.backdrop,
             super::screen_transform::HINT => is_hint(part),
+            "Player information Board" if file_select => part.model.is_none(),
             name => part.model == Some(name),
         }).map(|at| keys[at].clone());
     screen_rows(super::screen_transform::TOP_SPLITS, screen)
@@ -420,7 +423,7 @@ pub(super) fn part_role(screen: usize, index: usize, part: &Part) -> Role {
     }
     let file_select = screen < ScreenTransform::scripted_len() && matches!(ScreenTransform::scripted(screen).layout, LayoutKind::FileSelect);
     if file_select {
-        return match index { 0..=4 => Role::Control, 5 => Role::Hint, 6 => Role::Information, 7 | 8 => Role::Background, _ => Role::Decoration };
+        return match index { 0..=4 => Role::Control, 5 => Role::Hint, 6 | 16..=19 => Role::Information, 7 | 8 => Role::Background, _ => Role::Decoration };
     }
     // a bottom-screen part drawn over most of the screen is the panel the
     // Controls sit on, not one of them; the weapon list is one all the same
@@ -592,7 +595,7 @@ pub(super) fn layout(index: usize, width: f32) -> (Placement, Vec<Part>) {
     }
     let mut parts = Vec::new();
     if matches!(kind, Some(LayoutKind::FileSelect)) {
-        parts.reserve(16);
+        parts.reserve(20);
         let mut board = fitted([0.0, 0.0, 320.0, 240.0], controls);
         for axis in 0..2 {
             board.to[axis] += board.to[axis + 2] * (1.0 - CONTROL_SCALE) * 0.5;
@@ -608,6 +611,9 @@ pub(super) fn layout(index: usize, width: f32) -> (Placement, Vec<Part>) {
         parts.push(Part { visible: true, backdrop: false, chapter: false, dialog: false, idol: None, top: false, model: None, place: board });
         for model in ["NN_U0000", "NN_U0004", "NN_U0005", "NN_U0003", "NN_U0006", "NN_U0007_1", "NN_U0007", "NN_U0009"] {
             parts.push(Part { visible: true, backdrop: false, chapter: false, dialog: false, idol: None, top: true, model: Some(model), place: native });
+        }
+        for (name, _) in top_words(index) {
+            parts.push(Part { visible: true, backdrop: false, chapter: false, dialog: false, idol: None, top: true, model: Some(name), place: native });
         }
         return (native, parts);
     }
