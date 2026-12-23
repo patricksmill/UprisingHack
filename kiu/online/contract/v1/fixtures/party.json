@@ -1,0 +1,114 @@
+{
+  "operation": "Party",
+  "method": "POST",
+  "path": "/v1/seat/party",
+  "authorization": "seat, connected",
+  "cases": [
+    {
+      "name": "first_time",
+      "request": {},
+      "status": 200,
+      "response": {
+        "party_id": "g_synthetic_party",
+        "humans": 2,
+        "capacity": 6,
+        "joinable": true,
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      }
+    },
+    {
+      "name": "keeps_the_one_it_has",
+      "request": {
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      },
+      "status": 200,
+      "response": {
+        "party_id": "g_synthetic_party",
+        "humans": 2,
+        "capacity": 6,
+        "joinable": true,
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      }
+    },
+    {
+      "name": "the_one_it_had_ended",
+      "request": {
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      },
+      "status": 200,
+      "response": {
+        "party_id": "g_synthetic_party",
+        "humans": 2,
+        "capacity": 6,
+        "joinable": true,
+        "secret": "kiup1.s_synthetic_service.QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ"
+      }
+    },
+    {
+      "name": "full",
+      "request": {
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      },
+      "status": 200,
+      "response": {
+        "party_id": "g_synthetic_party",
+        "humans": 6,
+        "capacity": 6,
+        "joinable": false,
+        "why_not": "full",
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      }
+    },
+    {
+      "name": "locked",
+      "request": {
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      },
+      "status": 200,
+      "response": {
+        "party_id": "g_synthetic_party",
+        "humans": 2,
+        "capacity": 6,
+        "joinable": false,
+        "why_not": "locked"
+      }
+    },
+    {
+      "name": "only_the_host_invites",
+      "request": {},
+      "status": 200,
+      "response": {
+        "party_id": "g_synthetic_party",
+        "humans": 2,
+        "capacity": 6,
+        "joinable": false,
+        "why_not": "not_host"
+      }
+    },
+    {
+      "name": "appears_offline",
+      "request": {},
+      "status": 200,
+      "response": {
+        "party_id": "g_synthetic_party",
+        "humans": 2,
+        "capacity": 6,
+        "joinable": false,
+        "why_not": "appear_offline"
+      }
+    },
+    {
+      "name": "not_connected",
+      "request": {},
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "not_connected",
+          "message": "connect to the room first"
+        }
+      }
+    }
+  ],
+  "status": "addition"
+}

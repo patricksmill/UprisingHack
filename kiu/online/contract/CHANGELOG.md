@@ -5,6 +5,14 @@ the previous state would get wrong takes a new version and a new folder beside `
 Change the schema, the fixtures and `src/lib.rs` together, and agree on it with
 the client's side first.
 
+## Joining from Discord, added 2026-12-23
+
+The owner wants it in the first release. Additions only, see [PUBLIC.md](PUBLIC.md#joining-from-discord).
+
+- Operations `Party` (`POST /v1/seat/party`) and `ResolveParty` (`POST /v1/parties/resolve`), both in `features`.
+- `reserve` takes `{"party_secret": ...}`. New reasons `party` (with `expired`), `not_friends`, `not_connected`.
+- `room_settings` takes `members_invite`, and `Room` has it when it is on.
+
 ## Not offered, decided 2026-12-23
 
 Nothing in the schema or the fixtures changed.

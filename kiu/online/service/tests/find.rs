@@ -10,6 +10,7 @@ use uprising_service::Fail;
 
 fn settings(world: &World, host: &Seat, locked: Option<bool>, password: Option<&str>) -> Room {
     let request = RoomSettingsRequest {
+        members_invite: None,
         locked,
         password: password.map(Into::into),
     };
@@ -455,6 +456,7 @@ fn locking_keeps_out_everybody_new() {
     let taken = world.enter(&member, &room).unwrap().seat;
     world.connect(&taken, "again");
     let request = RoomSettingsRequest {
+        members_invite: None,
         locked: Some(false),
         password: None,
     };

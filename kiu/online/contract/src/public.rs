@@ -160,6 +160,53 @@ pub struct RoomSettingsRequest {
     /// empty takes it away
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<String>,
+    /// in a room that isn't public, whether every member may invite with a party
+    /// secret, or only the host
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members_invite: Option<bool>,
+}
+
+/// For joining from Discord.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartyRequest {
+    /// the one there is already, to keep it if it still works
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartyResponse {
+    /// the same for everybody in the room, and lets nobody in
+    pub party_id: String,
+    pub humans: u32,
+    pub capacity: u32,
+    pub joinable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why_not: Option<NotJoinable>,
+    /// only for a member who may invite
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotJoinable {
+    NotHost,
+    Locked,
+    AppearOffline,
+    Full,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolvePartyRequest {
+    pub secret: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvePartyResponse {
+    pub room: RoomSummary,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

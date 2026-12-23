@@ -21,6 +21,8 @@ pub const ROOM_ALPN: &str = "uprising-room/1";
 pub const SESSION_PREFIX: &str = "kius_";
 pub const SEAT_PREFIX: &str = "kiut_";
 pub const GRANT_PREFIX: &str = "kiug_";
+/// Version 1 of a party secret, then the service's ID, a dot and the secret part.
+pub const PARTY_PREFIX: &str = "kiup1.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -96,6 +98,9 @@ pub struct Room {
     #[serde(flatten)]
     pub summary: RoomSummary,
     pub members: Vec<Member>,
+    /// every member may invite with a party secret
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub members_invite: bool,
     /// what is being played, or was last
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub round: Option<Round>,
@@ -185,6 +190,8 @@ pub enum Target {
     InviteCode(String),
     /// an invitation somebody sent to this account
     InvitationId(String),
+    /// what Discord handed the client
+    PartySecret(String),
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

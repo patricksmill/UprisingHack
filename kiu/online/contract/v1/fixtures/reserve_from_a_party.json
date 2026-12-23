@@ -1,0 +1,264 @@
+{
+  "operation": "Reserve",
+  "method": "POST",
+  "path": "/v1/reservations",
+  "authorization": "session or none for a guest",
+  "cases": [
+    {
+      "name": "guest_from_discord",
+      "request": {
+        "target": {
+          "party_secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 2,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 4,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            },
+            {
+              "player_id": "p_synthetic_magnus",
+              "nickname": "Magnus",
+              "guest": true,
+              "connected": false
+            }
+          ]
+        },
+        "seat": {
+          "player_id": "p_synthetic_magnus",
+          "seat_token": "kiut_MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+          "nickname": "Magnus",
+          "expires_in_ms": 30000
+        }
+      }
+    },
+    {
+      "name": "ended_or_unknown",
+      "request": {
+        "target": {
+          "party_secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 410,
+      "response": {
+        "error": {
+          "code": "expired",
+          "reason": "party",
+          "message": "that invitation is over"
+        }
+      }
+    },
+    {
+      "name": "full",
+      "request": {
+        "target": {
+          "party_secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "full",
+          "reason": "room",
+          "message": "the room is full"
+        }
+      }
+    },
+    {
+      "name": "locked",
+      "request": {
+        "target": {
+          "party_secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "locked",
+          "message": "the room is locked"
+        }
+      }
+    },
+    {
+      "name": "incompatible",
+      "request": {
+        "target": {
+          "party_secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-eur-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "incompatible",
+          "reason": "profile",
+          "message": "the room plays with another setup",
+          "expected": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          }
+        }
+      }
+    },
+    {
+      "name": "guest_at_a_public_room",
+      "request": {
+        "target": {
+          "party_secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "account_required",
+          "message": "this room needs a signed-in account"
+        }
+      }
+    },
+    {
+      "name": "not_a_friend_of_the_host",
+      "request": {
+        "target": {
+          "party_secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_friends",
+          "message": "this room is for friends of its host"
+        }
+      }
+    },
+    {
+      "name": "removed_before",
+      "request": {
+        "target": {
+          "party_secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "removed",
+          "message": "the host removed you"
+        }
+      }
+    },
+    {
+      "name": "password_required",
+      "request": {
+        "target": {
+          "party_secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "password_required",
+          "message": "the room has a password"
+        }
+      }
+    },
+    {
+      "name": "unavailable",
+      "request": {
+        "target": {
+          "party_secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+        },
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0001"
+      },
+      "status": 503,
+      "response": {
+        "error": {
+          "code": "unavailable",
+          "reason": "busy",
+          "message": "too busy, try again"
+        }
+      }
+    }
+  ],
+  "status": "addition"
+}

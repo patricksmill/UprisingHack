@@ -1,0 +1,76 @@
+{
+  "operation": "ResolveParty",
+  "method": "POST",
+  "path": "/v1/parties/resolve",
+  "authorization": "session or none for a guest",
+  "cases": [
+    {
+      "name": "room",
+      "request": {
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 1,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 4
+        }
+      }
+    },
+    {
+      "name": "ended_or_unknown",
+      "request": {
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      },
+      "status": 410,
+      "response": {
+        "error": {
+          "code": "expired",
+          "reason": "party",
+          "message": "that invitation is over"
+        }
+      }
+    },
+    {
+      "name": "guest_at_a_public_room",
+      "request": {
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "account_required",
+          "message": "this room needs a signed-in account"
+        }
+      }
+    },
+    {
+      "name": "not_a_friend_of_the_host",
+      "request": {
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_friends",
+          "message": "this room is for friends of its host"
+        }
+      }
+    }
+  ],
+  "status": "addition"
+}

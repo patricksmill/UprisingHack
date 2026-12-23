@@ -41,7 +41,9 @@
     "DecideAppeal",
     "ModFlags",
     "SetRole",
-    "Audit"
+    "Audit",
+    "Party",
+    "ResolveParty"
   ],
   "description": "Bodies of the operations in README.md, under $defs. Clients ignore fields they do not know, the service refuses them.",
   "$defs": {
@@ -277,6 +279,10 @@
         },
         "round": {
           "$ref": "#/$defs/Round"
+        },
+        "members_invite": {
+          "type": "boolean",
+          "description": "Added for joining from Discord. Every member may invite with a party secret. Absent is false."
         }
       },
       "required": [
@@ -623,6 +629,21 @@
               },
               "required": [
                 "invitation_id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "party_secret": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "Added for joining from Discord. What Discord handed the client."
+                }
+              },
+              "required": [
+                "party_secret"
               ],
               "additionalProperties": false
             }
@@ -1590,6 +1611,10 @@
           "minLength": 0,
           "maxLength": 64,
           "description": "Empty takes it away."
+        },
+        "members_invite": {
+          "type": "boolean",
+          "description": "Added for joining from Discord. Whether every member gets a party secret in a room that is not public, or only the host."
         }
       },
       "required": [],
@@ -3028,6 +3053,89 @@
       },
       "required": [
         "entries"
+      ]
+    },
+    "PartyRequest": {
+      "type": "object",
+      "properties": {
+        "secret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The one the client has from an earlier answer for this seat, to keep it. Without it, or if it ended, there is a new one and the last one ends."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "PartyResponse": {
+      "type": "object",
+      "properties": {
+        "party_id": {
+          "$ref": "#/$defs/Id",
+          "description": "The same for everybody in the room. Not the room's ID, and it lets nobody in."
+        },
+        "humans": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6
+        },
+        "capacity": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 6
+        },
+        "joinable": {
+          "type": "boolean",
+          "description": "Whether to show others that they can join. Never true without a secret."
+        },
+        "why_not": {
+          "enum": [
+            "not_host",
+            "locked",
+            "appear_offline",
+            "full"
+          ],
+          "description": "Only if not joinable. Expect new ones."
+        },
+        "secret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^kiup1\\.[A-Za-z0-9_-]{1,64}\\.[A-Za-z0-9_-]{43}$",
+          "description": "This member's own party secret. The middle part is the service_id. Absent if they may not invite: then publish none."
+        }
+      },
+      "required": [
+        "party_id",
+        "humans",
+        "capacity",
+        "joinable"
+      ]
+    },
+    "ResolvePartyRequest": {
+      "type": "object",
+      "properties": {
+        "secret": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "secret"
+      ],
+      "additionalProperties": false
+    },
+    "ResolvePartyResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/RoomSummary"
+        }
+      },
+      "required": [
+        "room"
       ]
     }
   }

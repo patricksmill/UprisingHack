@@ -246,6 +246,7 @@ impl Table<'_> {
         Ok(Room {
             summary: self.summary(),
             members: members.collect(),
+            members_invite: false,
             round: round.map(|round| Round {
                 open: round.counted.is_none(),
                 round_id: round.id,
@@ -736,6 +737,7 @@ impl<S: Store> Service<S> {
                     vouched = invitation.vouched;
                     table
                 }
+                Target::PartySecret(_) => return party_over(),
                 Target::RoomId(id) => self.by_id(rows, id, account_id.as_deref(), now)?,
             };
             let who = Newcomer {
@@ -1015,6 +1017,11 @@ pub(crate) fn no_invitation<T>() -> Result<T, Fail> {
         "invitation",
         "there is no such invitation",
     )
+}
+
+/// Never said more precisely: it isn't for whoever has it to know why.
+pub(crate) fn party_over<T>() -> Result<T, Fail> {
+    told(ErrorCode::Expired, "party", "that invitation is over")
 }
 
 pub(crate) fn no_member<T>() -> Result<T, Fail> {

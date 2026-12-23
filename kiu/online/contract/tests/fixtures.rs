@@ -111,6 +111,8 @@ fn every_fixture_fits_its_type() {
                 "QuickJoin" => types!(QuickJoinRequest, QuickJoinResponse),
                 "ReserveGroup" => types!(ReserveGroupRequest, GroupResponse),
                 "RoomSettings" => types!(RoomSettingsRequest, RoomResponse),
+                "Party" => types!(PartyRequest, PartyResponse),
+                "ResolveParty" => types!(ResolvePartyRequest, ResolvePartyResponse),
                 "ListInvites" => types!(Done, ListInvitesResponse),
                 "RotateInvite" => types!(RevokeInviteRequest, CreateInviteResponse),
                 "InviteFriend" => types!(FriendRequest, SentInvitation),
@@ -185,8 +187,8 @@ fn additions_are_marked() {
         .filter(|fixture| fixture["status"] == "addition")
         .map(|fixture| fixture["operation"].clone())
         .collect();
-    // two that were there before say more now
-    added.extend(["Join".to_owned(), "SeatRoom".to_owned()]);
+    // three that were there before say more now
+    added.extend(["Join", "SeatRoom", "Reserve"].map(str::to_owned));
     assert_eq!(added, strings(&marked));
     assert_eq!(fixtures.len() - marked.len(), 17, "the agreed ones");
 }
@@ -211,6 +213,25 @@ fn only_tls_leads_to_another_host() {
     validate(&schema, "Endpoint", &plain).unwrap();
     plain["host"] = json!("relay.example");
     assert!(validate(&schema, "Endpoint", &plain).is_err());
+}
+
+/// Discord takes 2 to 128 characters for each.
+#[test]
+fn what_discord_gets_fits_and_names_no_address() {
+    let schema = load(folder().join("schema.json"));
+    let longest = format!("{PARTY_PREFIX}{}.{}", "s".repeat(64), "x".repeat(43));
+    assert!(longest.len() <= 128);
+    let mut party =
+        json!({ "party_id": "g".repeat(64), "humans": 1, "capacity": 6, "joinable": true });
+    party["secret"] = json!(longest);
+    validate(&schema, "PartyResponse", &party).unwrap();
+    for wrong in ["https://rooms.example/x", "kiup1.rooms.example.x", "kiug_x"] {
+        party["secret"] = json!(wrong);
+        assert!(
+            validate(&schema, "PartyResponse", &party).is_err(),
+            "{wrong}"
+        );
+    }
 }
 
 /// The check itself works: a wrong body doesn't pass.

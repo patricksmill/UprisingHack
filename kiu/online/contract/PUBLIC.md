@@ -60,6 +60,42 @@ blocked one. A block doesn't remove anybody either. The one who blocked is warne
 
 What can't be hidden: somebody blocked can compare with a second account, or come as a guest with a code they were given.
 
+## Joining from Discord
+
+For Discord's Join and Ask to Join buttons and its game invitations. The service never talks to Discord about any of this: the client
+puts what `party` answers into the player's presence, and Discord hands the secret to the client of whoever is accepted,
+maybe as that client starts.
+
+**Publishing.** `party`, with the seat token of a connected member, says what to publish:
+
+- `party_id` as Discord's party ID, the same for the whole room. It isn't the room's ID, and knowing it lets nobody in.
+- `humans` and `capacity` as the party's size.
+- `secret` as the join secret, this member's own. Publish one **only when it is there**, and no joinable presence otherwise.
+  A client whose player **appears offline publishes no joinable presence at all**; the service gives it no secret either.
+- Ask once connected, and again when the room's `revision` changes or the player's settings did. Send the `secret` you have, and the
+  same one comes back as long as it works. Without it the answer has a new one, and the last one ends. Keep it in memory, never in a log.
+- Clear the presence on leaving, on being removed, and when the seat is lost. While reconnecting, leave it as it is.
+
+**Who gets one.** In public rooms every member. In others only the host, unless the host sets `members_invite` in `room_settings`, which is off at first.
+
+**What it is.** `kiup1.<service_id>.<43 characters>`, 128 characters at most, random and kept only as a hash. It is no grant, token,
+room ID or password. The middle part is the `service_id` from `service`: a client looks it up **among the services it already knows**, and
+for any other says that this community isn't set up here. It never contains an address, and a client never connects anywhere because a secret said so.
+A version it doesn't know (`kiup2.`) needs a newer game.
+
+**How long.** For any number of people while the member it belongs to holds their seat, so also while they reconnect. It ends for good when they leave
+or are removed, when the room is locked or closes, when a code is revoked or rotated, and when they may not invite any more: another host in a
+room where only the host invites, or `members_invite` turned off. It doesn't work while they appear offline.
+Unknown and ended ones get the same answer, `expired` with reason `party`.
+
+**Using it.** `resolve_party` shows the room, and `reserve` with `{"party_secret": ...}` takes a seat. From there it is `join` as always, which
+gives the one short-lived grant. Everything that holds for a code holds here: capacity, compatibility, lock, password, suspension, being removed, blocks with their
+warning before the grant, and the rate limits. Guests get into invite-only rooms, never into others (`account_required`). A friends-only
+room takes confirmed friends of the **host**, others hear `not_friends`, whoever invited them.
+
+**What to know.** A party secret can be passed on: whoever has it can use it, like a code. The service doesn't know or ask who it went to on Discord, and the
+one who comes needs no Discord sign-in. Lock the room to end all of them at once.
+
 ## Rounds
 
 All of this is optional and apart from playing. Nothing about joining, being ready, a rematch or who is host waits for
