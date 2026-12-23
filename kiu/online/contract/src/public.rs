@@ -1,5 +1,5 @@
 //! What S3 adds to version 1: finding rooms and people, moderation, statistics.
-//! Proposed, see the change log.
+//! See `PUBLIC.md`.
 
 use serde::{Deserialize, Serialize};
 
@@ -194,6 +194,15 @@ pub struct SentInvitation {
 
 // Rounds
 
+/// To join after being told that somebody blocked is in the room.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JoinRequest {
+    /// the revision of the room the player was shown and agreed to
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen_revision: Option<u64>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Round {
     pub round_id: String,
@@ -212,13 +221,20 @@ pub enum Outcome {
     Left,
 }
 
+/// What isn't known is left out. It is never sent as 0.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PlayerResult {
     pub player_id: String,
-    pub outcome: Outcome,
-    pub kills: u32,
-    pub deaths: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<Outcome>,
+    /// 1 to 6 among people and CPUs, for who finished a free-for-all
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kills: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deaths: Option<u32>,
     /// the client's name for it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub weapon: Option<String>,
@@ -230,10 +246,12 @@ pub struct PlayerResult {
 pub struct ReportRoundRequest {
     pub round_id: String,
     pub mode: Mode,
-    pub lasted_ms: u64,
     /// `false` if it was broken off
     pub completed: bool,
-    pub cpus: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lasted_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cpus: Option<u32>,
     /// everybody who was there when it started, in any order
     pub players: Vec<PlayerResult>,
 }
@@ -249,7 +267,7 @@ pub enum RoundState {
     /// for the others' results
     Waiting,
     Counted,
-    /// the results didn't agree, or something about them was odd
+    /// broken off, no agreement, not enough results, or something was odd
     NotCounted,
 }
 
@@ -596,19 +614,33 @@ pub struct StatisticsConsentRequest {
 pub struct StatisticsResponse {
     pub consent: bool,
     pub modes: Vec<ModeStatistics>,
+    /// rounds without a known weapon are in none of these
     pub weapons: Vec<WeaponStatistics>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ModeStatistics {
     pub mode: Mode,
+    /// played to the end and agreed on
     pub rounds: u64,
-    pub completed: u64,
     pub won: u64,
     pub lost: u64,
-    pub kills: u64,
-    pub deaths: u64,
-    pub playtime_ms: u64,
+    pub drew: u64,
+    pub left: u64,
+    /// how many of the rounds have a known outcome, the four above add up to it
+    pub outcome_rounds: u64,
+    pub place: Figure,
+    pub kills: Figure,
+    pub deaths: Figure,
+    pub playtime_ms: Figure,
+}
+
+/// A sum over the rounds that had the number. The average is `total / rounds`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Figure {
+    /// none if no round had it, that isn't 0
+    pub total: Option<u64>,
+    pub rounds: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

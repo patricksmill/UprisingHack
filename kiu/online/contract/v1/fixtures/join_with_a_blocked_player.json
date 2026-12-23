@@ -1,0 +1,35 @@
+{
+  "operation": "Join",
+  "method": "POST",
+  "path": "/v1/seat/join",
+  "authorization": "seat",
+  "cases": [
+    {
+      "name": "not_shown_yet",
+      "request": {},
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "blocked_player",
+          "message": "somebody you blocked is in the room, look at it again before joining"
+        }
+      }
+    },
+    {
+      "name": "changed_since",
+      "request": {
+        "seen_revision": 5
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "blocked_player",
+          "message": "somebody you blocked is in the room, look at it again before joining"
+        }
+      }
+    }
+  ],
+  "status": "addition"
+}

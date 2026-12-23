@@ -94,7 +94,8 @@ fn every_fixture_fits_its_type() {
                 "List" => types!(Done, ListResponse),
                 "ResolveInvite" => types!(ResolveInviteRequest, ResolveInviteResponse),
                 "Reserve" => types!(ReserveRequest, ReserveResponse),
-                "Join" | "Reconnect" => types!(Done, AdmissionResponse),
+                "Join" => types!(JoinRequest, AdmissionResponse),
+                "Reconnect" => types!(Done, AdmissionResponse),
                 "Leave" | "SignOut" => types!(Done, Done),
                 "SeatRoom" => types!(Done, RoomResponse),
                 "CreateInvite" => types!(CreateInviteRequest, CreateInviteResponse),
@@ -173,18 +174,20 @@ fn the_cases_that_matter_are_covered() {
     );
 }
 
-/// What isn't agreed yet says so, and every operation has its fixtures.
+/// Every operation that was added has its fixtures, apart from the first ones.
 #[test]
 fn additions_are_marked() {
     let schema = load(folder().join("schema.json"));
-    let proposed: BTreeSet<_> = strings(schema["proposed"].as_array().unwrap());
+    let mut added: BTreeSet<_> = strings(schema["additions"].as_array().unwrap());
     let fixtures = fixtures();
     let marked: Vec<_> = fixtures
         .iter()
-        .filter(|fixture| fixture["status"] == "proposed")
+        .filter(|fixture| fixture["status"] == "addition")
         .map(|fixture| fixture["operation"].clone())
         .collect();
-    assert_eq!(proposed, strings(&marked));
+    // two that were there before say more now
+    added.extend(["Join".to_owned(), "SeatRoom".to_owned()]);
+    assert_eq!(added, strings(&marked));
     assert_eq!(fixtures.len() - marked.len(), 17, "the agreed ones");
 }
 

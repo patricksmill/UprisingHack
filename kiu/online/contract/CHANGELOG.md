@@ -5,6 +5,15 @@ the previous state would get wrong takes a new version and a new folder beside `
 Change the schema, the fixtures and `src/lib.rs` together, and agree on it with
 the client's side first.
 
+## v1 additions, approved 2026-12-23
+
+Changes to what was proposed:
+
+- A result needs only `completed` and the players, everything else can be unknown. `place` for free-for-all.
+- Statistics have the number of rounds behind each figure, and `drew` and `left`. `completed` is gone, only completed rounds count.
+- `join` takes `seen_revision`, needed when somebody the player blocked is in the room.
+- Quick join says `no_vanilla_profiles` while the operator has listed none.
+
 ## v1 additions, proposed 2026-12-22
 
 Public services, all in [PUBLIC.md](PUBLIC.md). Nothing that was agreed changed.

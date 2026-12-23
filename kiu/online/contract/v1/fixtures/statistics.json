@@ -24,22 +24,37 @@
           {
             "mode": "light_vs_dark",
             "rounds": 3,
-            "completed": 3,
-            "won": 2,
+            "won": 1,
             "lost": 1,
-            "kills": 14,
-            "deaths": 9,
-            "playtime_ms": 540000
+            "drew": 0,
+            "left": 0,
+            "outcome_rounds": 2,
+            "place": {
+              "total": null,
+              "rounds": 0
+            },
+            "kills": {
+              "total": 14,
+              "rounds": 2
+            },
+            "deaths": {
+              "total": 0,
+              "rounds": 1
+            },
+            "playtime_ms": {
+              "total": 540000,
+              "rounds": 3
+            }
           }
         ],
         "weapons": [
           {
             "weapon": "first_blade",
-            "rounds": 3
+            "rounds": 2
           }
         ]
       }
     }
   ],
-  "status": "proposed"
+  "status": "addition"
 }

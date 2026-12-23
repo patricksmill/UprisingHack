@@ -92,6 +92,113 @@
       }
     },
     {
+      "name": "hardly_anything_known",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "light_vs_dark",
+        "completed": false,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit"
+          },
+          {
+            "player_id": "p_synthetic_magnus",
+            "outcome": "left"
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "state": "waiting"
+      }
+    },
+    {
+      "name": "with_places",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "free_for_all",
+        "lasted_ms": 180000,
+        "completed": true,
+        "cpus": 4,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit",
+            "outcome": "lost",
+            "place": 2
+          },
+          {
+            "player_id": "p_synthetic_magnus",
+            "outcome": "lost",
+            "place": 5
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "state": "waiting"
+      }
+    },
+    {
+      "name": "place_in_a_team_battle",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "light_vs_dark",
+        "lasted_ms": 180000,
+        "completed": true,
+        "cpus": 4,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit",
+            "place": 1
+          },
+          {
+            "player_id": "p_synthetic_magnus"
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "error": {
+          "code": "invalid_request",
+          "reason": "place",
+          "message": "place is for who finished a free-for-all"
+        }
+      }
+    },
+    {
+      "name": "started_without_you",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "light_vs_dark",
+        "lasted_ms": 180000,
+        "completed": true,
+        "cpus": 4,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit",
+            "outcome": "won",
+            "kills": 5,
+            "deaths": 2,
+            "weapon": "first_blade"
+          },
+          {
+            "player_id": "p_synthetic_magnus",
+            "outcome": "lost",
+            "kills": 2,
+            "deaths": 5
+          }
+        ]
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_in_round",
+          "message": "the round started without you"
+        }
+      }
+    },
+    {
       "name": "another_result_before",
       "request": {
         "round_id": "m_synthetic_one",
@@ -224,5 +331,5 @@
       }
     }
   ],
-  "status": "proposed"
+  "status": "addition"
 }

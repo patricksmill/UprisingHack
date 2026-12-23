@@ -218,6 +218,32 @@
       }
     },
     {
+      "name": "nothing_certified",
+      "request": {
+        "mode": "light_vs_dark",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "nickname": "Magnus",
+        "latencies": [
+          {
+            "region": "us-east",
+            "latency_ms": 38
+          }
+        ],
+        "request_id": "synthetic-request-0002"
+      },
+      "status": 503,
+      "response": {
+        "error": {
+          "code": "unavailable",
+          "reason": "no_vanilla_profiles",
+          "message": "no version of the game is approved for quick join here yet"
+        }
+      }
+    },
+    {
       "name": "not_a_friend",
       "request": {
         "mode": "light_vs_dark",
@@ -247,5 +273,5 @@
       }
     }
   ],
-  "status": "proposed"
+  "status": "addition"
 }

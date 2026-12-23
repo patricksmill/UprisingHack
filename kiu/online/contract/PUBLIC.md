@@ -1,8 +1,9 @@
 # Public services, additions to contract v1
 
-**Proposed on 2026-12-22, not agreed yet.** They add operations and optional fields. A client that knows only
-the agreed v1 keeps working: its fixtures are unchanged, and what it doesn't know it ignores. The schema lists
-the new operations under `proposed`, their fixtures say `"status": "proposed"`, and a new field says so in its description.
+**Proposed on 2026-12-22, approved with changes by Patrick Mill on 2026-12-23**, after Codex's review for the client
+(`75949a44`). They add operations and optional fields. A client that knows only the first v1 keeps working: its fixtures
+are unchanged, and what it doesn't know it ignores. The schema lists the new operations under `additions`, their fixtures
+say `"status": "addition"`, and a new field says so in its description.
 
 ## New fields on what there was
 
@@ -24,10 +25,11 @@ the new operations under `proposed`, their fixtures say `"status": "proposed"`, 
   can't read `profile`, so for `profile` compare the two to say whether it is the game region, timing or mods.
 - **Quick join** takes public rooms with the same mode and compatibility, no lock and no password. Lowest latency first (in steps
   of 25 ms, so a slightly nearer room doesn't beat a fuller one), then the fullest, then the oldest. If none fits, `offer` is what to `create`.
-  The operator can list the profiles that count as vanilla; others are refused as `not_vanilla`. CPUs are the client's business, `humans` counts people only.
+  It only takes setups (`protocol` and `profile`) the operator listed as vanilla, others are refused as `not_vanilla`. The list
+  comes with a release of the game client and is empty until one is certified, then the answer is `no_vanilla_profiles`. CPUs are the client's business, `humans` counts people only.
 - **Latency**: time a TCP connection to the `relay` of each region from `service`, before asking.
 - **Groups**: `reserve_group`, or `friend_ids` in quick join, takes a seat for the one who asks and keeps one for each friend for
-  60 s, all or none. Each friend finds an invitation with `seat_for_ms` and takes the seat with `reserve`. Everybody is checked on their own; a leader can't bring somebody the room wouldn't let in.
+  60 s, all or none. Each friend finds an invitation with `seat_for_ms` and takes the seat with `reserve`, or declines, which frees it at once. Everybody is checked on their own; a leader can't bring somebody the room wouldn't let in.
 - **Lock** keeps everybody new out, invited or not, and gives up kept seats. **Password** applies to everybody new except friends the host invited by name.
   Neither touches members and their reconnects.
 - **Removing** somebody bars their account from the room and ends the code they came with, for everybody who hasn't used it yet. Inviting
@@ -46,18 +48,38 @@ the new operations under `proposed`, their fixtures say `"status": "proposed"`, 
 
 - directory and `friends`, if the other is the host: the room answers as if it didn't exist, by ID, code or invitation;
 - requests: one sent to somebody who blocked you looks sent and stays unanswered;
-- quick join: it never puts the two together.
+- quick join: it never puts the two together, nor two friends who come with somebody.
 
-In **somebody else's room** they can meet. A block gives nobody a say over another host's room, and refusing would tell the blocked one. The one who blocked is warned:
-`blocked_player` in the listing, `blocked` on the member. The blocked one sees nothing. A block doesn't remove anybody who is already in a room.
+In **somebody else's room** they can meet. A block gives nobody a say over another host's room, and refusing would tell the
+blocked one. A block doesn't remove anybody either. The one who blocked is warned, and the blocked one sees nothing:
+
+- `blocked_player` in the listing, and `blocked` on the member in every answer that has the room, `reserve` first of all. No path skips `reserve` or what stands in for it.
+- The first `join` with such a seat is refused as `blocked_player` unless `seen_revision` is the room's revision, so there is no grant before
+  the player was shown who is there and agreed. If somebody came in between, look again. The client asks, with Cancel as the default, and Cancel is `leave`.
+- If the blocked one comes later, `seat_room` says so at the next poll, and the client can offer to leave. Reconnecting isn't held up.
+
 What can't be hidden: somebody blocked can compare with a second account, or come as a guest with a code they were given.
 
 ## Rounds
 
-1. The host says `start_round` as the game starts one. The service notes who is connected. Everybody sees it in `room.round`.
+All of this is optional and apart from playing. Nothing about joining, being ready, a rematch or who is host waits for
+a round or fails because of one. A client that can't tell when a round starts leaves it out, and rooms work the same.
+
+1. The host says `start_round` as the game starts one. The service notes who is connected, nobody is added later. `room.round` tells the others.
 2. When it ends, each client sends what it saw. One result per seat and round, the same again is fine.
-3. When all who are still connected have answered, or 30 s after the first, it is over. More than half of the people who
-   started it have to agree for it to count, once.
+3. It is over when all who are still connected have answered, 30 s after the first result, 30 s after the next round starts, or after an hour.
+
+**Unknown is left out**, never sent as 0. Only `completed` and the list of players are needed. A result is `won`, `lost`, `drew` or `left`.
+`place`, 1 to 6, is for somebody who finished a free-for-all. CPUs have places too, so those of the people may have gaps and need not start at 1, and
+two can share one. If a CPU won, nobody here `won`. With `light_vs_dark`, `left` or a round that was broken off, a `place` is refused.
+
+What counts, from the results that came:
+
+- Lengths may differ by 5 s from the one in the middle (`timing.round_tolerance_ms`). A result further off, or without the same `completed`, isn't part of the agreement.
+- More than half of the people who started have to be part of it, and to say the same about each `outcome` and `place`. What fewer say stays unknown. If they contradict each other and no side has
+  more than half, the round isn't counted.
+- `kills`, `deaths` and `weapon` go by more than half of those who gave one for that player.
+- A round that was broken off is never counted, whatever came with it.
 
 The service checks what it can see: the round is this room's and open, the sender and exactly these players started it, the mode is the room's,
 and it didn't last longer than it could have. **It can't check anything that happened in the game**: a relay forwards packets it doesn't
@@ -65,17 +87,21 @@ understand, and clients that agree can agree on something false. So nothing here
 for a moderator. Rules about the game itself are Codex's, see `service/rules/README.md` once the code is there.
 
 **Statistics** are off until the player turns them on. Only sums are kept, only for that player to read. Turning them off deletes them at once.
+Each figure has its own number of `rounds`, those that had it, for an average that doesn't count unknown as 0. `total` is null without any.
 
 ## Moderation
 
 A report goes to the service the players met on, and no other; `report` says its name. Suspended accounts can sign in, see why, appeal once,
 and delete the account. They can't use rooms as that account, friends or reports. A suspension is by one service and means nothing to another, or to anything offline.
 
-## Questions for Codex
+## Decisions
 
-1. Which profiles are vanilla? The operator needs the list for each release.
-2. Can the client tell, at the same moment for everybody, that a round started and ended, and for each human the outcome, kills and deaths? Which names do weapons get (`^[a-z0-9_]+$`)?
-3. Is "won, lost, drew, left" enough for both modes, or does free-for-all need a place?
-4. Is 60 s enough for a friend to answer an invitation with a seat, with the game running?
-5. Is `why_not` with the compatibility in the listing enough for the "specific reason" on the Screen?
-6. Should the one who blocked be asked before joining a room with `blocked_player`? The service leaves it to the client.
+1. Codex owns the vanilla list. None is certified, so it is empty. Synthetic profiles are for tests and the local setup only.
+2. Round boundaries, kills, deaths and weapon names aren't known to be available, so all are optional.
+3. `place` for free-for-all, beside the four outcomes.
+4. A friend's seat is kept for 60 s and freed when they decline.
+5. `why_not` with the compatibility is enough for the Screen.
+6. The client asks before joining a room with somebody the player blocked.
+
+`seen_revision` is how the service does its part of the sixth, and the client's side hasn't seen it yet. Codex also asked for the vanilla list on creating
+and entering every public room. That isn't part of what was approved, so only quick join has it.

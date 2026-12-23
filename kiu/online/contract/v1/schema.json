@@ -3,7 +3,7 @@
   "title": "UprisingHack service contract",
   "version": 1,
   "status": "agreed",
-  "proposed": [
+  "additions": [
     "Service",
     "Communities",
     "Directory",
@@ -155,11 +155,11 @@
         },
         "locked": {
           "type": "boolean",
-          "description": "Proposed. Nobody new gets in. Absent is false."
+          "description": "Added for public services. Nobody new gets in. Absent is false."
         },
         "password": {
           "type": "boolean",
-          "description": "Proposed. A new seat takes the password. Absent is false."
+          "description": "Added for public services. A new seat takes the password. Absent is false."
         }
       },
       "required": [
@@ -193,7 +193,7 @@
         },
         "blocked": {
           "type": "boolean",
-          "description": "Proposed. The one who asks has blocked them. Nobody else is told."
+          "description": "Added for public services. The one who asks has blocked them. Nobody else is told."
         }
       },
       "required": [
@@ -269,11 +269,11 @@
         },
         "locked": {
           "type": "boolean",
-          "description": "Proposed. Nobody new gets in. Absent is false."
+          "description": "Added for public services. Nobody new gets in. Absent is false."
         },
         "password": {
           "type": "boolean",
-          "description": "Proposed. A new seat takes the password. Absent is false."
+          "description": "Added for public services. A new seat takes the password. Absent is false."
         },
         "round": {
           "$ref": "#/$defs/Round"
@@ -618,7 +618,7 @@
               "properties": {
                 "invitation_id": {
                   "$ref": "#/$defs/Id",
-                  "description": "Proposed. One sent to this account."
+                  "description": "Added for public services. One sent to this account."
                 }
               },
               "required": [
@@ -644,7 +644,7 @@
           "type": "string",
           "minLength": 0,
           "maxLength": 64,
-          "description": "Proposed. For a room that has one."
+          "description": "Added for public services. For a room that has one."
         }
       },
       "required": [
@@ -657,7 +657,13 @@
     },
     "JoinRequest": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "seen_revision": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Added for public services. The revision of the room the player was shown and agreed to join."
+        }
+      },
       "required": [],
       "additionalProperties": false
     },
@@ -1205,6 +1211,12 @@
             "left"
           ]
         },
+        "place": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "description": "Among people and CPUs, for who finished a free-for-all."
+        },
         "kills": {
           "type": "integer",
           "minimum": 0,
@@ -1223,10 +1235,7 @@
         }
       },
       "required": [
-        "player_id",
-        "outcome",
-        "kills",
-        "deaths"
+        "player_id"
       ],
       "additionalProperties": false
     },
@@ -1720,18 +1729,8 @@
         "mode": {
           "$ref": "#/$defs/Mode"
         },
-        "lasted_ms": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 86400000
-        },
         "completed": {
           "type": "boolean"
-        },
-        "cpus": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 5
         },
         "players": {
           "type": "array",
@@ -1740,14 +1739,22 @@
           },
           "minItems": 1,
           "maxItems": 6
+        },
+        "lasted_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "cpus": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
         }
       },
       "required": [
         "round_id",
         "mode",
-        "lasted_ms",
         "completed",
-        "cpus",
         "players"
       ],
       "additionalProperties": false
@@ -2264,11 +2271,6 @@
                 "minimum": 0,
                 "maximum": 9007199254740992
               },
-              "completed": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740992
-              },
               "won": {
                 "type": "integer",
                 "minimum": 0,
@@ -2279,28 +2281,139 @@
                 "minimum": 0,
                 "maximum": 9007199254740992
               },
-              "kills": {
+              "drew": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740992
+              },
+              "left": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "outcome_rounds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "place": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740992
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null if no round had it."
+                  },
+                  "rounds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740992
+                  }
+                },
+                "required": [
+                  "total",
+                  "rounds"
+                ]
+              },
+              "kills": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740992
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null if no round had it."
+                  },
+                  "rounds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740992
+                  }
+                },
+                "required": [
+                  "total",
+                  "rounds"
+                ]
               },
               "deaths": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740992
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740992
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null if no round had it."
+                  },
+                  "rounds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740992
+                  }
+                },
+                "required": [
+                  "total",
+                  "rounds"
+                ]
               },
               "playtime_ms": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740992
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740992
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null if no round had it."
+                  },
+                  "rounds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740992
+                  }
+                },
+                "required": [
+                  "total",
+                  "rounds"
+                ]
               }
             },
             "required": [
               "mode",
               "rounds",
-              "completed",
               "won",
               "lost",
+              "drew",
+              "left",
+              "outcome_rounds",
+              "place",
               "kills",
               "deaths",
               "playtime_ms"
@@ -2369,11 +2482,6 @@
                 "minimum": 0,
                 "maximum": 9007199254740992
               },
-              "completed": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740992
-              },
               "won": {
                 "type": "integer",
                 "minimum": 0,
@@ -2384,28 +2492,139 @@
                 "minimum": 0,
                 "maximum": 9007199254740992
               },
-              "kills": {
+              "drew": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740992
+              },
+              "left": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "outcome_rounds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "place": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740992
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null if no round had it."
+                  },
+                  "rounds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740992
+                  }
+                },
+                "required": [
+                  "total",
+                  "rounds"
+                ]
+              },
+              "kills": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740992
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null if no round had it."
+                  },
+                  "rounds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740992
+                  }
+                },
+                "required": [
+                  "total",
+                  "rounds"
+                ]
               },
               "deaths": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740992
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740992
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null if no round had it."
+                  },
+                  "rounds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740992
+                  }
+                },
+                "required": [
+                  "total",
+                  "rounds"
+                ]
               },
               "playtime_ms": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740992
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740992
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Null if no round had it."
+                  },
+                  "rounds": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740992
+                  }
+                },
+                "required": [
+                  "total",
+                  "rounds"
+                ]
               }
             },
             "required": [
               "mode",
               "rounds",
-              "completed",
               "won",
               "lost",
+              "drew",
+              "left",
+              "outcome_rounds",
+              "place",
               "kills",
               "deaths",
               "playtime_ms"
