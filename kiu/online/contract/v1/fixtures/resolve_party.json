@@ -70,6 +70,34 @@
           "message": "this room is for friends of its host"
         }
       }
+    },
+    {
+      "name": "locked",
+      "request": {
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "locked",
+          "message": "the room is locked"
+        }
+      }
+    },
+    {
+      "name": "removed_before",
+      "request": {
+        "secret": "kiup1.s_synthetic_service.PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "removed",
+          "message": "the host removed you"
+        }
+      }
     }
   ],
   "status": "addition"

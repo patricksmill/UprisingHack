@@ -84,7 +84,8 @@ for any other says that this community isn't set up here. It never contains an a
 A version it doesn't know (`kiup2.`) needs a newer game.
 
 **How long.** For any number of people while the member it belongs to holds their seat, so also while they reconnect. It ends for good when they leave
-or are removed, when the room is locked or closes, when a code is revoked or rotated, and when they may not invite any more: another host in a
+or are removed, when the room is locked or closes, when a code is revoked or rotated, when the host
+removes somebody who came with it, and when they may not invite any more: another host in a
 room where only the host invites, or `members_invite` turned off. It doesn't work while they appear offline.
 Unknown and ended ones get the same answer, `expired` with reason `party`.
 
