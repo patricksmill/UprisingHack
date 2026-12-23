@@ -1,0 +1,33 @@
+{
+  "operation": "Lift",
+  "method": "POST",
+  "path": "/v1/moderation/lift",
+  "authorization": "session of a moderator",
+  "cases": [
+    {
+      "name": "lifted",
+      "request": {
+        "suspension_id": "u_synthetic_one",
+        "note": "Synthetic decision"
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "over",
+      "request": {
+        "suspension_id": "u_synthetic_one",
+        "note": "Synthetic decision"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "suspension",
+          "message": "there is no such suspension"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

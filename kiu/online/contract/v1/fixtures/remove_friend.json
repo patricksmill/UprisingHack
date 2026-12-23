@@ -1,0 +1,31 @@
+{
+  "operation": "RemoveFriend",
+  "method": "POST",
+  "path": "/v1/friends/remove",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "removed",
+      "request": {
+        "friend_id": "a_synthetic_two"
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "unknown",
+      "request": {
+        "friend_id": "a_synthetic_two"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "friend",
+          "message": "there is no such friend"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

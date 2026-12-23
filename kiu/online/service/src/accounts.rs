@@ -48,6 +48,7 @@ fn account(rows: &dyn Rows, account_id: &str) -> Result<Account, Fail> {
     Ok(Account {
         account_id: account_id.into(),
         identities: identities.collect(),
+        profile: None,
     })
 }
 

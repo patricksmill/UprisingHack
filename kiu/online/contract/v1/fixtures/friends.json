@@ -1,0 +1,87 @@
+{
+  "operation": "Friends",
+  "method": "GET",
+  "path": "/v1/friends",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "all_kinds",
+      "request": null,
+      "status": 200,
+      "response": {
+        "friends": [
+          {
+            "friend_id": "a_synthetic_two",
+            "name": "Magnus",
+            "avatar_url": null,
+            "presence": "in_room",
+            "room": {
+              "room_id": "r_synthetic_public",
+              "name": "Synthetic Skyworld",
+              "visibility": "public",
+              "mode": "light_vs_dark",
+              "region": "us-east",
+              "compatibility": {
+                "protocol": 1,
+                "profile": "synthetic-usa-60"
+              },
+              "humans": 1,
+              "capacity": 6,
+              "host_id": "p_synthetic_pit",
+              "host_epoch": 1,
+              "revision": 2
+            }
+          },
+          {
+            "friend_id": "a_synthetic_three",
+            "name": "Viridi",
+            "avatar_url": "http://127.0.0.1:24911/avatars/3.png",
+            "presence": "offline"
+          },
+          {
+            "friend_id": "a_synthetic_four",
+            "name": "Palutena",
+            "avatar_url": null,
+            "presence": "in_room"
+          }
+        ],
+        "incoming": [
+          {
+            "request_id": "q_synthetic_one",
+            "name": "Dark Pit",
+            "avatar_url": null
+          }
+        ],
+        "outgoing": [
+          {
+            "request_id": "q_synthetic_two",
+            "friend_code": "SYNT-HET1-FR2D"
+          }
+        ]
+      }
+    },
+    {
+      "name": "nobody",
+      "request": null,
+      "status": 200,
+      "response": {
+        "friends": [],
+        "incoming": [],
+        "outgoing": []
+      }
+    },
+    {
+      "name": "signed_out",
+      "request": null,
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "session_invalid",
+          "message": "sign in first"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

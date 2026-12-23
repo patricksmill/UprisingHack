@@ -5,6 +5,13 @@
 
 use serde::{Deserialize, Serialize};
 
+mod public;
+pub use public::*;
+
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
 pub const CONTRACT_VERSION: u32 = 1;
 
 /// The ALPN protocol of the room protocol inside TLS.
@@ -63,6 +70,12 @@ pub struct RoomSummary {
     pub host_epoch: u64,
     /// goes up with every change to the room
     pub revision: u64,
+    /// nobody new gets in
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub locked: bool,
+    /// a new seat takes the room's password
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub password: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +85,9 @@ pub struct Member {
     pub guest: bool,
     /// `false` while joining or away
     pub connected: bool,
+    /// the one who asks has blocked them, nobody else is told
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub blocked: bool,
 }
 
 /// A room as its own members see it.
@@ -80,6 +96,9 @@ pub struct Room {
     #[serde(flatten)]
     pub summary: RoomSummary,
     pub members: Vec<Member>,
+    /// what is being played, or was last
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round: Option<Round>,
 }
 
 /// A place in a room. The token is all it takes to use it.
@@ -164,6 +183,8 @@ pub struct ResolveInviteResponse {
 pub enum Target {
     RoomId(String),
     InviteCode(String),
+    /// an invitation somebody sent to this account
+    InvitationId(String),
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -175,6 +196,9 @@ pub struct ReserveRequest {
     /// Random and secret. Asking again with the same one gives the same seat
     /// and a new token, so a lost answer doesn't cost a second seat.
     pub request_id: String,
+    /// for a room that has one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -284,6 +308,8 @@ pub struct FinishSignInResponse {
 pub struct Account {
     pub account_id: String,
     pub identities: Vec<LinkedIdentity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<Profile>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

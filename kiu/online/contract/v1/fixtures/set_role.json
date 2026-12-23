@@ -1,0 +1,33 @@
+{
+  "operation": "SetRole",
+  "method": "POST",
+  "path": "/v1/moderation/roles",
+  "authorization": "session of an admin",
+  "cases": [
+    {
+      "name": "given",
+      "request": {
+        "account_id": "a_synthetic_two",
+        "role": "moderator"
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "not_admin",
+      "request": {
+        "account_id": "a_synthetic_two",
+        "role": "moderator"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_admin",
+          "message": "only an admin can do that"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

@@ -1,0 +1,40 @@
+{
+  "operation": "Service",
+  "method": "GET",
+  "path": "/v1/service",
+  "authorization": "none",
+  "cases": [
+    {
+      "name": "local",
+      "request": null,
+      "status": 200,
+      "response": {
+        "service_id": "s_synthetic_one",
+        "name": "Synthetic community",
+        "contract": 1,
+        "features": [
+          "Directory",
+          "QuickJoin"
+        ],
+        "sign_in": [
+          "steam",
+          "discord"
+        ],
+        "regions": [
+          {
+            "region": "us-east",
+            "relay": {
+              "transport": "tls",
+              "host": "relay.example",
+              "port": 24904,
+              "server_name": "relay.example"
+            }
+          }
+        ],
+        "rules_url": null,
+        "contact": "moderators@community.example"
+      }
+    }
+  ],
+  "status": "proposed"
+}

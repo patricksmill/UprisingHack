@@ -220,6 +220,7 @@ impl Client {
             nickname: nickname.into(),
             compatibility: compatibility(),
             request_id: format!("synthetic-request-{nickname:-<20}"),
+            password: None,
         };
         self.post("/v1/reservations", None, &request)
     }

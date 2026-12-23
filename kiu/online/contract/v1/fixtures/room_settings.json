@@ -1,0 +1,124 @@
+{
+  "operation": "RoomSettings",
+  "method": "POST",
+  "path": "/v1/seat/settings",
+  "authorization": "seat of the host",
+  "cases": [
+    {
+      "name": "locked",
+      "request": {
+        "locked": true
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 1,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 5,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            }
+          ],
+          "locked": true
+        }
+      }
+    },
+    {
+      "name": "password_set",
+      "request": {
+        "password": "synthetic-room-password"
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 1,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 5,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            }
+          ],
+          "password": true
+        }
+      }
+    },
+    {
+      "name": "password_gone",
+      "request": {
+        "password": ""
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 1,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 5,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "not_host",
+      "request": {
+        "locked": true
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_host",
+          "message": "only the host can do that"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

@@ -1,0 +1,69 @@
+{
+  "operation": "Suspend",
+  "method": "POST",
+  "path": "/v1/moderation/suspend",
+  "authorization": "session of a moderator",
+  "cases": [
+    {
+      "name": "for_a_day",
+      "request": {
+        "account_id": "a_synthetic_two",
+        "reason": "Synthetic reason",
+        "lasts_ms": 86400000
+      },
+      "status": 200,
+      "response": {
+        "suspension_id": "u_synthetic_one"
+      }
+    },
+    {
+      "name": "another_moderator",
+      "request": {
+        "account_id": "a_synthetic_two",
+        "reason": "Synthetic reason",
+        "lasts_ms": 86400000
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_admin",
+          "message": "only an admin can do that"
+        }
+      }
+    },
+    {
+      "name": "already",
+      "request": {
+        "account_id": "a_synthetic_two",
+        "reason": "Synthetic reason",
+        "lasts_ms": 86400000
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "already_suspended",
+          "message": "the account is suspended already"
+        }
+      }
+    },
+    {
+      "name": "not_moderator",
+      "request": {
+        "account_id": "a_synthetic_two",
+        "reason": "Synthetic reason",
+        "lasts_ms": 86400000
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_moderator",
+          "message": "only a moderator can do that"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

@@ -1,0 +1,31 @@
+{
+  "operation": "DeleteAccount",
+  "method": "POST",
+  "path": "/v1/account/delete",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "deleted",
+      "request": {
+        "confirm": "delete my account"
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "old_session",
+      "request": {
+        "confirm": "delete my account"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "sign_in_again",
+          "message": "sign in again to change the account"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

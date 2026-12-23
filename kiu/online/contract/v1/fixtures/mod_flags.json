@@ -1,0 +1,24 @@
+{
+  "operation": "ModFlags",
+  "method": "GET",
+  "path": "/v1/moderation/flags",
+  "authorization": "session of a moderator",
+  "cases": [
+    {
+      "name": "one",
+      "request": null,
+      "status": 200,
+      "response": {
+        "flags": [
+          {
+            "round_id": "m_synthetic_one",
+            "account_id": "a_synthetic_two",
+            "flag": "differs_from_most",
+            "age_ms": 5000
+          }
+        ]
+      }
+    }
+  ],
+  "status": "proposed"
+}

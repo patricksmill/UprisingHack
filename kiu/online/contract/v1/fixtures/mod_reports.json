@@ -1,0 +1,40 @@
+{
+  "operation": "ModReports",
+  "method": "GET",
+  "path": "/v1/moderation/reports",
+  "authorization": "session of a moderator",
+  "cases": [
+    {
+      "name": "one",
+      "request": null,
+      "status": 200,
+      "response": {
+        "reports": [
+          {
+            "report_id": "o_synthetic_one",
+            "kind": "name",
+            "note": "Synthetic note",
+            "account_id": "a_synthetic_two",
+            "nickname": "Magnus",
+            "reporter_id": "a_synthetic_one",
+            "room_id": "r_synthetic_public",
+            "age_ms": 60000
+          }
+        ]
+      }
+    },
+    {
+      "name": "not_moderator",
+      "request": null,
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_moderator",
+          "message": "only a moderator can do that"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

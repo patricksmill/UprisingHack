@@ -104,6 +104,44 @@ fn every_fixture_fits_its_type() {
                 "FinishSignIn" => types!(FinishSignInRequest, FinishSignInResponse),
                 "Account" => types!(Done, AccountResponse),
                 "Unlink" => types!(UnlinkRequest, AccountResponse),
+                "Service" => types!(Done, ServiceResponse),
+                "Communities" => types!(Done, CommunitiesResponse),
+                "Directory" => types!(DirectoryRequest, DirectoryResponse),
+                "QuickJoin" => types!(QuickJoinRequest, QuickJoinResponse),
+                "ReserveGroup" => types!(ReserveGroupRequest, GroupResponse),
+                "RoomSettings" => types!(RoomSettingsRequest, RoomResponse),
+                "ListInvites" => types!(Done, ListInvitesResponse),
+                "RotateInvite" => types!(RevokeInviteRequest, CreateInviteResponse),
+                "InviteFriend" => types!(FriendRequest, SentInvitation),
+                "StartRound" => types!(Done, RoomResponse),
+                "ReportRound" => types!(ReportRoundRequest, ReportRoundResponse),
+                "Friends" => types!(Done, FriendsResponse),
+                "RequestFriend" => types!(RequestFriendRequest, RequestFriendResponse),
+                "AnswerFriend" => types!(AnswerFriendRequest, Done),
+                "RemoveFriend" => types!(FriendRequest, Done),
+                "DiscoverFriends" => types!(DiscoverFriendsRequest, DiscoverFriendsResponse),
+                "Presence" => types!(Done, Done),
+                "Invitations" => types!(Done, InvitationsResponse),
+                "DeclineInvitation" => types!(DeclineInvitationRequest, Done),
+                "Blocks" => types!(Done, BlocksResponse),
+                "Block" => types!(BlockRequest, Blocked),
+                "Unblock" => types!(UnblockRequest, Done),
+                "Settings" => types!(SettingsRequest, AccountResponse),
+                "DeleteAccount" => types!(DeleteAccountRequest, Done),
+                "Standing" => types!(Done, StandingResponse),
+                "Appeal" => types!(AppealRequest, Done),
+                "Statistics" => types!(Done, StatisticsResponse),
+                "StatisticsConsent" => types!(StatisticsConsentRequest, StatisticsResponse),
+                "Report" => types!(ReportRequest, ReportResponse),
+                "ModReports" => types!(Done, ModReportsResponse),
+                "CloseReport" => types!(CloseReportRequest, Done),
+                "Suspend" => types!(SuspendRequest, SuspendResponse),
+                "Lift" => types!(LiftRequest, Done),
+                "ModAppeals" => types!(Done, ModAppealsResponse),
+                "DecideAppeal" => types!(DecideAppealRequest, Done),
+                "ModFlags" => types!(Done, ModFlagsResponse),
+                "SetRole" => types!(SetRoleRequest, Done),
+                "Audit" => types!(Done, AuditResponse),
                 other => panic!("no types for {other}"),
             }
         }
@@ -133,6 +171,28 @@ fn the_cases_that_matter_are_covered() {
         granting.into_iter().collect::<Vec<_>>(),
         ["Join", "Reconnect"]
     );
+}
+
+/// What isn't agreed yet says so, and every operation has its fixtures.
+#[test]
+fn additions_are_marked() {
+    let schema = load(folder().join("schema.json"));
+    let proposed: BTreeSet<_> = strings(schema["proposed"].as_array().unwrap());
+    let fixtures = fixtures();
+    let marked: Vec<_> = fixtures
+        .iter()
+        .filter(|fixture| fixture["status"] == "proposed")
+        .map(|fixture| fixture["operation"].clone())
+        .collect();
+    assert_eq!(proposed, strings(&marked));
+    assert_eq!(fixtures.len() - marked.len(), 17, "the agreed ones");
+}
+
+fn strings(values: &[Value]) -> BTreeSet<String> {
+    let texts = values
+        .iter()
+        .map(|value| value.as_str().unwrap().to_owned());
+    texts.collect()
 }
 
 /// Plain TCP never leaves the computer.

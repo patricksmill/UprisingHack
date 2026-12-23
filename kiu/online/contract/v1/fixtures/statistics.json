@@ -1,0 +1,45 @@
+{
+  "operation": "Statistics",
+  "method": "GET",
+  "path": "/v1/account/statistics",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "off",
+      "request": null,
+      "status": 200,
+      "response": {
+        "consent": false,
+        "modes": [],
+        "weapons": []
+      }
+    },
+    {
+      "name": "on",
+      "request": null,
+      "status": 200,
+      "response": {
+        "consent": true,
+        "modes": [
+          {
+            "mode": "light_vs_dark",
+            "rounds": 3,
+            "completed": 3,
+            "won": 2,
+            "lost": 1,
+            "kills": 14,
+            "deaths": 9,
+            "playtime_ms": 540000
+          }
+        ],
+        "weapons": [
+          {
+            "weapon": "first_blade",
+            "rounds": 3
+          }
+        ]
+      }
+    }
+  ],
+  "status": "proposed"
+}

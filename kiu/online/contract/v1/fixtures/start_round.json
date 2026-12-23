@@ -1,0 +1,63 @@
+{
+  "operation": "StartRound",
+  "method": "POST",
+  "path": "/v1/seat/rounds/start",
+  "authorization": "seat of the host",
+  "cases": [
+    {
+      "name": "started",
+      "request": {},
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_one",
+          "name": "Synthetic Skyworld",
+          "visibility": "invite",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 2,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 7,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            },
+            {
+              "player_id": "p_synthetic_magnus",
+              "nickname": "Magnus",
+              "guest": true,
+              "connected": true
+            }
+          ],
+          "round": {
+            "round_id": "m_synthetic_one",
+            "number": 1,
+            "open": true
+          }
+        }
+      }
+    },
+    {
+      "name": "not_host",
+      "request": {},
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_host",
+          "message": "only the host can do that"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

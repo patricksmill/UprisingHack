@@ -1,0 +1,117 @@
+{
+  "operation": "ReserveGroup",
+  "method": "POST",
+  "path": "/v1/reservations/group",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "seats_for_all",
+      "request": {
+        "room_id": "r_synthetic_public",
+        "friend_ids": [
+          "a_synthetic_two"
+        ],
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0002"
+      },
+      "status": 200,
+      "response": {
+        "room": {
+          "room_id": "r_synthetic_public",
+          "name": "Synthetic Skyworld",
+          "visibility": "public",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "humans": 2,
+          "capacity": 6,
+          "host_id": "p_synthetic_pit",
+          "host_epoch": 1,
+          "revision": 4,
+          "members": [
+            {
+              "player_id": "p_synthetic_pit",
+              "nickname": "Pit",
+              "guest": false,
+              "connected": true
+            },
+            {
+              "player_id": "p_synthetic_magnus",
+              "nickname": "Magnus",
+              "guest": false,
+              "connected": false
+            }
+          ]
+        },
+        "seat": {
+          "player_id": "p_synthetic_magnus",
+          "seat_token": "kiut_MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+          "nickname": "Magnus",
+          "expires_in_ms": 30000
+        },
+        "invitations": [
+          {
+            "invitation_id": "n_synthetic_one",
+            "friend_id": "a_synthetic_two",
+            "expires_in_ms": 600000,
+            "seat_for_ms": 60000
+          }
+        ]
+      }
+    },
+    {
+      "name": "not_enough_seats",
+      "request": {
+        "room_id": "r_synthetic_public",
+        "friend_ids": [
+          "a_synthetic_two"
+        ],
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0002"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "full",
+          "reason": "room",
+          "message": "the room is full"
+        }
+      }
+    },
+    {
+      "name": "guest",
+      "request": {
+        "room_id": "r_synthetic_public",
+        "friend_ids": [
+          "a_synthetic_two"
+        ],
+        "nickname": "Magnus",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "request_id": "synthetic-request-0002"
+      },
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "session_invalid",
+          "message": "sign in first"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

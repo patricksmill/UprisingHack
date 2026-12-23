@@ -1,0 +1,50 @@
+{
+  "operation": "RotateInvite",
+  "method": "POST",
+  "path": "/v1/seat/invites/rotate",
+  "authorization": "seat of the host",
+  "cases": [
+    {
+      "name": "new_code",
+      "request": {
+        "invite_id": "i_synthetic_one"
+      },
+      "status": 200,
+      "response": {
+        "invite_id": "i_synthetic_one",
+        "code": "SYNT-HET2-C0DE",
+        "uses": 4,
+        "expires_in_ms": 3000000
+      }
+    },
+    {
+      "name": "revoked",
+      "request": {
+        "invite_id": "i_synthetic_one"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "invite_revoked",
+          "message": "the invitation was withdrawn"
+        }
+      }
+    },
+    {
+      "name": "not_host",
+      "request": {
+        "invite_id": "i_synthetic_one"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_host",
+          "message": "only the host can do that"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

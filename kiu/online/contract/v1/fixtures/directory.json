@@ -1,0 +1,298 @@
+{
+  "operation": "Directory",
+  "method": "POST",
+  "path": "/v1/directory",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "can_be_joined",
+      "request": {
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "mode": "light_vs_dark"
+      },
+      "status": 200,
+      "response": {
+        "listings": [
+          {
+            "room": {
+              "room_id": "r_synthetic_public",
+              "name": "Synthetic Skyworld",
+              "visibility": "public",
+              "mode": "light_vs_dark",
+              "region": "us-east",
+              "compatibility": {
+                "protocol": 1,
+                "profile": "synthetic-usa-60"
+              },
+              "humans": 1,
+              "capacity": 6,
+              "host_id": "p_synthetic_pit",
+              "host_epoch": 1,
+              "revision": 2
+            },
+            "free": 5,
+            "why_not": null,
+            "age_ms": 400,
+            "fresh_for_ms": 14600
+          }
+        ]
+      }
+    },
+    {
+      "name": "cannot_be_joined",
+      "request": {
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-eur-60"
+        }
+      },
+      "status": 200,
+      "response": {
+        "listings": [
+          {
+            "room": {
+              "room_id": "r_synthetic_public",
+              "name": "Synthetic Skyworld",
+              "visibility": "public",
+              "mode": "light_vs_dark",
+              "region": "us-east",
+              "compatibility": {
+                "protocol": 1,
+                "profile": "synthetic-usa-60"
+              },
+              "humans": 1,
+              "capacity": 6,
+              "host_id": "p_synthetic_pit",
+              "host_epoch": 1,
+              "revision": 2
+            },
+            "free": 5,
+            "why_not": "profile",
+            "age_ms": 400,
+            "fresh_for_ms": 14600
+          },
+          {
+            "room": {
+              "room_id": "r_synthetic_public",
+              "name": "Synthetic Skyworld",
+              "visibility": "public",
+              "mode": "light_vs_dark",
+              "region": "us-east",
+              "compatibility": {
+                "protocol": 1,
+                "profile": "synthetic-usa-60"
+              },
+              "humans": 1,
+              "capacity": 6,
+              "host_id": "p_synthetic_pit",
+              "host_epoch": 1,
+              "revision": 2
+            },
+            "free": 0,
+            "why_not": "full",
+            "age_ms": 400,
+            "fresh_for_ms": 14600
+          },
+          {
+            "room": {
+              "room_id": "r_synthetic_public",
+              "name": "Synthetic Skyworld",
+              "visibility": "public",
+              "mode": "light_vs_dark",
+              "region": "us-east",
+              "compatibility": {
+                "protocol": 1,
+                "profile": "synthetic-usa-60"
+              },
+              "humans": 1,
+              "capacity": 6,
+              "host_id": "p_synthetic_pit",
+              "host_epoch": 1,
+              "revision": 2,
+              "locked": true
+            },
+            "free": 5,
+            "why_not": "locked",
+            "age_ms": 400,
+            "fresh_for_ms": 14600
+          },
+          {
+            "room": {
+              "room_id": "r_synthetic_public",
+              "name": "Synthetic Skyworld",
+              "visibility": "public",
+              "mode": "light_vs_dark",
+              "region": "us-east",
+              "compatibility": {
+                "protocol": 1,
+                "profile": "synthetic-usa-60"
+              },
+              "humans": 1,
+              "capacity": 6,
+              "host_id": "p_synthetic_pit",
+              "host_epoch": 1,
+              "revision": 2
+            },
+            "free": 5,
+            "why_not": "removed",
+            "age_ms": 400,
+            "fresh_for_ms": 14600
+          },
+          {
+            "room": {
+              "room_id": "r_synthetic_public",
+              "name": "Synthetic Skyworld",
+              "visibility": "public",
+              "mode": "light_vs_dark",
+              "region": "us-east",
+              "compatibility": {
+                "protocol": 1,
+                "profile": "synthetic-usa-60"
+              },
+              "humans": 1,
+              "capacity": 6,
+              "host_id": "p_synthetic_pit",
+              "host_epoch": 1,
+              "revision": 2
+            },
+            "free": 5,
+            "why_not": "protocol",
+            "age_ms": 400,
+            "fresh_for_ms": 14600
+          }
+        ]
+      }
+    },
+    {
+      "name": "with_a_password",
+      "request": {
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "mode": "light_vs_dark"
+      },
+      "status": 200,
+      "response": {
+        "listings": [
+          {
+            "room": {
+              "room_id": "r_synthetic_public",
+              "name": "Synthetic Skyworld",
+              "visibility": "public",
+              "mode": "light_vs_dark",
+              "region": "us-east",
+              "compatibility": {
+                "protocol": 1,
+                "profile": "synthetic-usa-60"
+              },
+              "humans": 1,
+              "capacity": 6,
+              "host_id": "p_synthetic_pit",
+              "host_epoch": 1,
+              "revision": 2,
+              "password": true
+            },
+            "free": 5,
+            "why_not": null,
+            "age_ms": 400,
+            "fresh_for_ms": 14600
+          }
+        ]
+      }
+    },
+    {
+      "name": "with_somebody_you_blocked",
+      "request": {
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "mode": "light_vs_dark"
+      },
+      "status": 200,
+      "response": {
+        "listings": [
+          {
+            "room": {
+              "room_id": "r_synthetic_public",
+              "name": "Synthetic Skyworld",
+              "visibility": "public",
+              "mode": "light_vs_dark",
+              "region": "us-east",
+              "compatibility": {
+                "protocol": 1,
+                "profile": "synthetic-usa-60"
+              },
+              "humans": 1,
+              "capacity": 6,
+              "host_id": "p_synthetic_pit",
+              "host_epoch": 1,
+              "revision": 2
+            },
+            "free": 5,
+            "why_not": null,
+            "age_ms": 400,
+            "fresh_for_ms": 14600,
+            "blocked_player": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "none",
+      "request": {
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "mode": "light_vs_dark"
+      },
+      "status": 200,
+      "response": {
+        "listings": []
+      }
+    },
+    {
+      "name": "signed_out",
+      "request": {
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "mode": "light_vs_dark"
+      },
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "session_invalid",
+          "message": "sign in first"
+        }
+      }
+    },
+    {
+      "name": "suspended",
+      "request": {
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "mode": "light_vs_dark"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "suspended",
+          "message": "this account is suspended here",
+          "retry_after_ms": 3600000
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

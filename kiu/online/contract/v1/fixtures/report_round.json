@@ -1,0 +1,228 @@
+{
+  "operation": "ReportRound",
+  "method": "POST",
+  "path": "/v1/seat/rounds/result",
+  "authorization": "seat",
+  "cases": [
+    {
+      "name": "first",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "light_vs_dark",
+        "lasted_ms": 180000,
+        "completed": true,
+        "cpus": 4,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit",
+            "outcome": "won",
+            "kills": 5,
+            "deaths": 2,
+            "weapon": "first_blade"
+          },
+          {
+            "player_id": "p_synthetic_magnus",
+            "outcome": "lost",
+            "kills": 2,
+            "deaths": 5
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "state": "waiting"
+      }
+    },
+    {
+      "name": "all_agree",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "light_vs_dark",
+        "lasted_ms": 180000,
+        "completed": true,
+        "cpus": 4,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit",
+            "outcome": "won",
+            "kills": 5,
+            "deaths": 2,
+            "weapon": "first_blade"
+          },
+          {
+            "player_id": "p_synthetic_magnus",
+            "outcome": "lost",
+            "kills": 2,
+            "deaths": 5
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "state": "counted"
+      }
+    },
+    {
+      "name": "they_differ",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "light_vs_dark",
+        "lasted_ms": 180000,
+        "completed": true,
+        "cpus": 4,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit",
+            "outcome": "won",
+            "kills": 5,
+            "deaths": 2,
+            "weapon": "first_blade"
+          },
+          {
+            "player_id": "p_synthetic_magnus",
+            "outcome": "lost",
+            "kills": 2,
+            "deaths": 5
+          }
+        ]
+      },
+      "status": 200,
+      "response": {
+        "state": "not_counted"
+      }
+    },
+    {
+      "name": "another_result_before",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "light_vs_dark",
+        "lasted_ms": 180000,
+        "completed": true,
+        "cpus": 4,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit",
+            "outcome": "won",
+            "kills": 5,
+            "deaths": 2,
+            "weapon": "first_blade"
+          },
+          {
+            "player_id": "p_synthetic_magnus",
+            "outcome": "lost",
+            "kills": 2,
+            "deaths": 5
+          }
+        ]
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "already_reported",
+          "message": "this seat reported another result"
+        }
+      }
+    },
+    {
+      "name": "too_late",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "light_vs_dark",
+        "lasted_ms": 180000,
+        "completed": true,
+        "cpus": 4,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit",
+            "outcome": "won",
+            "kills": 5,
+            "deaths": 2,
+            "weapon": "first_blade"
+          },
+          {
+            "player_id": "p_synthetic_magnus",
+            "outcome": "lost",
+            "kills": 2,
+            "deaths": 5
+          }
+        ]
+      },
+      "status": 410,
+      "response": {
+        "error": {
+          "code": "expired",
+          "reason": "round",
+          "message": "results are no longer taken"
+        }
+      }
+    },
+    {
+      "name": "not_the_players",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "light_vs_dark",
+        "lasted_ms": 180000,
+        "completed": true,
+        "cpus": 4,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit",
+            "outcome": "won",
+            "kills": 5,
+            "deaths": 2,
+            "weapon": "first_blade"
+          },
+          {
+            "player_id": "p_synthetic_magnus",
+            "outcome": "lost",
+            "kills": 2,
+            "deaths": 5
+          }
+        ]
+      },
+      "status": 400,
+      "response": {
+        "error": {
+          "code": "invalid_request",
+          "reason": "players",
+          "message": "these are not the players of the round"
+        }
+      }
+    },
+    {
+      "name": "unknown_round",
+      "request": {
+        "round_id": "m_synthetic_one",
+        "mode": "light_vs_dark",
+        "lasted_ms": 180000,
+        "completed": true,
+        "cpus": 4,
+        "players": [
+          {
+            "player_id": "p_synthetic_pit",
+            "outcome": "won",
+            "kills": 5,
+            "deaths": 2,
+            "weapon": "first_blade"
+          },
+          {
+            "player_id": "p_synthetic_magnus",
+            "outcome": "lost",
+            "kills": 2,
+            "deaths": 5
+          }
+        ]
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "round",
+          "message": "there is no such round"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

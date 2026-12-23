@@ -1,0 +1,45 @@
+{
+  "operation": "Appeal",
+  "method": "POST",
+  "path": "/v1/account/appeal",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "sent",
+      "request": {
+        "text": "Synthetic appeal"
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "not_suspended",
+      "request": {
+        "text": "Synthetic appeal"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "not_suspended",
+          "message": "the account is not suspended"
+        }
+      }
+    },
+    {
+      "name": "second_time",
+      "request": {
+        "text": "Synthetic appeal"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "already_appealed",
+          "message": "there was an appeal already"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

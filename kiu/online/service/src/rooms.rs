@@ -162,6 +162,8 @@ impl Table<'_> {
             host_id: room.host_id.clone(),
             host_epoch: room.host_epoch,
             revision: room.revision,
+            locked: false,
+            password: false,
         }
     }
 
@@ -171,10 +173,12 @@ impl Table<'_> {
             nickname: seat.nickname.clone(),
             guest: seat.account_id.is_none(),
             connected: seat.connection.is_some(),
+            blocked: false,
         });
         Room {
             summary: self.summary(),
             members: members.collect(),
+            round: None,
         }
     }
 
@@ -462,6 +466,13 @@ impl<S: Store> Service<S> {
                 Target::InviteCode(code) => {
                     let (table, invite) = self.invited(rows, code, now)?;
                     (table, Some(invite))
+                }
+                Target::InvitationId(_) => {
+                    return told(
+                        ErrorCode::NotFound,
+                        "invitation",
+                        "there is no such invitation",
+                    );
                 }
                 Target::RoomId(id) => {
                     let table = settle(rows, &self.timing, id, now)?

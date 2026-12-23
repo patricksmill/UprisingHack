@@ -1,0 +1,85 @@
+{
+  "operation": "RequestFriend",
+  "method": "POST",
+  "path": "/v1/friends/request",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "sent",
+      "request": {
+        "friend_code": "SYNT-HET1-FR2D"
+      },
+      "status": 200,
+      "response": {
+        "friends": false
+      }
+    },
+    {
+      "name": "both_asked",
+      "request": {
+        "friend_code": "SYNT-HET1-FR2D"
+      },
+      "status": 200,
+      "response": {
+        "friends": true
+      }
+    },
+    {
+      "name": "unknown",
+      "request": {
+        "friend_code": "SYNT-HET1-FR2D"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "friend_code",
+          "message": "there is no such friend code"
+        }
+      }
+    },
+    {
+      "name": "already_friends",
+      "request": {
+        "friend_code": "SYNT-HET1-FR2D"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "already_friends",
+          "message": "you are friends already"
+        }
+      }
+    },
+    {
+      "name": "blocked_by_you",
+      "request": {
+        "friend_code": "SYNT-HET1-FR2D"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "blocked_by_you",
+          "message": "you have blocked them"
+        }
+      }
+    },
+    {
+      "name": "own_code",
+      "request": {
+        "friend_code": "SYNT-HET1-FR2D"
+      },
+      "status": 400,
+      "response": {
+        "error": {
+          "code": "invalid_request",
+          "reason": "friend_code",
+          "message": "that is your own code"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

@@ -1,0 +1,22 @@
+{
+  "operation": "Blocks",
+  "method": "GET",
+  "path": "/v1/blocks",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "one",
+      "request": null,
+      "status": 200,
+      "response": {
+        "blocks": [
+          {
+            "block_id": "b_synthetic_one",
+            "name": "Magnus"
+          }
+        ]
+      }
+    }
+  ],
+  "status": "proposed"
+}

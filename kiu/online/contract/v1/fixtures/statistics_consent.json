@@ -1,0 +1,33 @@
+{
+  "operation": "StatisticsConsent",
+  "method": "POST",
+  "path": "/v1/account/statistics",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "given",
+      "request": {
+        "consent": true
+      },
+      "status": 200,
+      "response": {
+        "consent": true,
+        "modes": [],
+        "weapons": []
+      }
+    },
+    {
+      "name": "withdrawn",
+      "request": {
+        "consent": false
+      },
+      "status": 200,
+      "response": {
+        "consent": false,
+        "modes": [],
+        "weapons": []
+      }
+    }
+  ],
+  "status": "proposed"
+}

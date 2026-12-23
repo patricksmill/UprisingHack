@@ -3,6 +3,46 @@
   "title": "UprisingHack service contract",
   "version": 1,
   "status": "agreed",
+  "proposed": [
+    "Service",
+    "Communities",
+    "Directory",
+    "QuickJoin",
+    "ReserveGroup",
+    "RoomSettings",
+    "ListInvites",
+    "RotateInvite",
+    "InviteFriend",
+    "StartRound",
+    "ReportRound",
+    "Friends",
+    "RequestFriend",
+    "AnswerFriend",
+    "RemoveFriend",
+    "DiscoverFriends",
+    "Presence",
+    "Invitations",
+    "DeclineInvitation",
+    "Blocks",
+    "Block",
+    "Unblock",
+    "Settings",
+    "DeleteAccount",
+    "Standing",
+    "Appeal",
+    "Statistics",
+    "StatisticsConsent",
+    "Report",
+    "ModReports",
+    "CloseReport",
+    "Suspend",
+    "Lift",
+    "ModAppeals",
+    "DecideAppeal",
+    "ModFlags",
+    "SetRole",
+    "Audit"
+  ],
   "description": "Bodies of the operations in README.md, under $defs. Clients ignore fields they do not know, the service refuses them.",
   "$defs": {
     "Id": {
@@ -112,6 +152,14 @@
           "type": "integer",
           "minimum": 1,
           "description": "More with every change to the room."
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Proposed. Nobody new gets in. Absent is false."
+        },
+        "password": {
+          "type": "boolean",
+          "description": "Proposed. A new seat takes the password. Absent is false."
         }
       },
       "required": [
@@ -142,6 +190,10 @@
         },
         "connected": {
           "type": "boolean"
+        },
+        "blocked": {
+          "type": "boolean",
+          "description": "Proposed. The one who asks has blocked them. Nobody else is told."
         }
       },
       "required": [
@@ -214,6 +266,17 @@
             "$ref": "#/$defs/Member"
           },
           "maxItems": 6
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Proposed. Nobody new gets in. Absent is false."
+        },
+        "password": {
+          "type": "boolean",
+          "description": "Proposed. A new seat takes the password. Absent is false."
+        },
+        "round": {
+          "$ref": "#/$defs/Round"
         }
       },
       "required": [
@@ -393,6 +456,9 @@
               "avatar_url"
             ]
           }
+        },
+        "profile": {
+          "$ref": "#/$defs/Profile"
         }
       },
       "required": [
@@ -546,6 +612,19 @@
                 "invite_code"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "invitation_id": {
+                  "$ref": "#/$defs/Id",
+                  "description": "Proposed. One sent to this account."
+                }
+              },
+              "required": [
+                "invitation_id"
+              ],
+              "additionalProperties": false
             }
           ]
         },
@@ -560,6 +639,12 @@
           "minLength": 22,
           "maxLength": 64,
           "description": "Random, at least 128 bits, kept secret. The same one again gives the same seat with a new token."
+        },
+        "password": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "description": "Proposed. For a room that has one."
         }
       },
       "required": [
@@ -931,6 +1016,1799 @@
       },
       "required": [
         "error"
+      ]
+    },
+    "Profile": {
+      "type": "object",
+      "properties": {
+        "friend_code": {
+          "type": "string",
+          "minLength": 14,
+          "maxLength": 14,
+          "pattern": "^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$",
+          "description": "Permanent. For others to type."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "appear_offline": {
+          "type": "boolean"
+        },
+        "discoverable": {
+          "type": "boolean"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        }
+      },
+      "required": [
+        "friend_code",
+        "name",
+        "appear_offline",
+        "discoverable",
+        "role"
+      ]
+    },
+    "Role": {
+      "enum": [
+        "player",
+        "moderator",
+        "admin"
+      ]
+    },
+    "Round": {
+      "type": "object",
+      "properties": {
+        "round_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "number": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "open": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "round_id",
+        "number",
+        "open"
+      ]
+    },
+    "Suspension": {
+      "type": "object",
+      "properties": {
+        "suspension_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "expires_in_ms": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Milliseconds"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "appeal": {
+          "anyOf": [
+            {
+              "enum": [
+                "waiting",
+                "turned_down"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "suspension_id",
+        "reason",
+        "expires_in_ms",
+        "appeal"
+      ]
+    },
+    "SentInvitation": {
+      "type": "object",
+      "properties": {
+        "invitation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "friend_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "expires_in_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "seat_for_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        }
+      },
+      "required": [
+        "invitation_id",
+        "friend_id",
+        "expires_in_ms",
+        "seat_for_ms"
+      ]
+    },
+    "Listing": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/RoomSummary"
+        },
+        "free": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 6
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "enum": [
+                "protocol",
+                "profile",
+                "removed",
+                "locked",
+                "full"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "fresh_for_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "After this it must not be shown as live."
+        },
+        "blocked_player": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "room",
+        "free",
+        "why_not",
+        "age_ms",
+        "fresh_for_ms"
+      ]
+    },
+    "PlayerResult": {
+      "type": "object",
+      "properties": {
+        "player_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "outcome": {
+          "enum": [
+            "won",
+            "lost",
+            "drew",
+            "left"
+          ]
+        },
+        "kills": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "deaths": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999
+        },
+        "weapon": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-z0-9_]+$"
+        }
+      },
+      "required": [
+        "player_id",
+        "outcome",
+        "kills",
+        "deaths"
+      ],
+      "additionalProperties": false
+    },
+    "ServiceResponse": {
+      "type": "object",
+      "properties": {
+        "service_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "contract": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sign_in": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Provider"
+          }
+        },
+        "regions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "region": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "relay": {
+                "$ref": "#/$defs/Endpoint"
+              }
+            },
+            "required": [
+              "region",
+              "relay"
+            ]
+          }
+        },
+        "rules_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contact": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "service_id",
+        "name",
+        "contract",
+        "features",
+        "sign_in",
+        "regions",
+        "rules_url",
+        "contact"
+      ]
+    },
+    "CommunitiesResponse": {
+      "type": "object",
+      "properties": {
+        "communities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "url"
+            ]
+          }
+        }
+      },
+      "required": [
+        "communities"
+      ]
+    },
+    "DirectoryRequest": {
+      "type": "object",
+      "properties": {
+        "compatibility": {
+          "$ref": "#/$defs/Compatibility"
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      },
+      "required": [
+        "compatibility"
+      ],
+      "additionalProperties": false
+    },
+    "DirectoryResponse": {
+      "type": "object",
+      "properties": {
+        "listings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Listing"
+          },
+          "maxItems": 100
+        }
+      },
+      "required": [
+        "listings"
+      ]
+    },
+    "QuickJoinRequest": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "compatibility": {
+          "$ref": "#/$defs/Compatibility"
+        },
+        "nickname": {
+          "$ref": "#/$defs/Nickname"
+        },
+        "latencies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "region": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "latency_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 60000
+              }
+            },
+            "required": [
+              "region",
+              "latency_ms"
+            ],
+            "additionalProperties": false
+          },
+          "maxItems": 32
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 22,
+          "maxLength": 64
+        },
+        "friend_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 0,
+          "maxItems": 5,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "mode",
+        "compatibility",
+        "nickname",
+        "latencies",
+        "request_id"
+      ],
+      "additionalProperties": false
+    },
+    "QuickJoinResponse": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "joined": {
+              "type": "object",
+              "properties": {
+                "room": {
+                  "$ref": "#/$defs/Room"
+                },
+                "seat": {
+                  "$ref": "#/$defs/Seat"
+                },
+                "invitations": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/SentInvitation"
+                  },
+                  "maxItems": 5
+                }
+              },
+              "required": [
+                "room",
+                "seat",
+                "invitations"
+              ]
+            }
+          },
+          "required": [
+            "joined"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "offer": {
+              "type": "object",
+              "properties": {
+                "visibility": {
+                  "const": "public"
+                },
+                "mode": {
+                  "$ref": "#/$defs/Mode"
+                },
+                "region": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "compatibility": {
+                  "$ref": "#/$defs/Compatibility"
+                },
+                "capacity": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 6
+                }
+              },
+              "required": [
+                "visibility",
+                "mode",
+                "region",
+                "compatibility",
+                "capacity"
+              ]
+            }
+          },
+          "required": [
+            "offer"
+          ]
+        }
+      ]
+    },
+    "ReserveGroupRequest": {
+      "type": "object",
+      "properties": {
+        "room_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "friend_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Id"
+          },
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true
+        },
+        "nickname": {
+          "$ref": "#/$defs/Nickname"
+        },
+        "compatibility": {
+          "$ref": "#/$defs/Compatibility"
+        },
+        "request_id": {
+          "type": "string",
+          "minLength": 22,
+          "maxLength": 64
+        },
+        "password": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "room_id",
+        "friend_ids",
+        "nickname",
+        "compatibility",
+        "request_id"
+      ],
+      "additionalProperties": false
+    },
+    "ReserveGroupResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        },
+        "seat": {
+          "$ref": "#/$defs/Seat"
+        },
+        "invitations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SentInvitation"
+          },
+          "maxItems": 5
+        }
+      },
+      "required": [
+        "room",
+        "seat",
+        "invitations"
+      ]
+    },
+    "RoomSettingsRequest": {
+      "type": "object",
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        },
+        "password": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64,
+          "description": "Empty takes it away."
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "RoomSettingsResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        }
+      },
+      "required": [
+        "room"
+      ]
+    },
+    "ListInvitesResponse": {
+      "type": "object",
+      "properties": {
+        "invites": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "invite_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "uses": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 16
+              },
+              "used": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 16
+              },
+              "revoked": {
+                "type": "boolean"
+              },
+              "expires_in_ms": {
+                "$ref": "#/$defs/Milliseconds"
+              }
+            },
+            "required": [
+              "invite_id",
+              "uses",
+              "used",
+              "revoked",
+              "expires_in_ms"
+            ]
+          }
+        }
+      },
+      "required": [
+        "invites"
+      ]
+    },
+    "RotateInviteRequest": {
+      "type": "object",
+      "properties": {
+        "invite_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "invite_id"
+      ],
+      "additionalProperties": false
+    },
+    "RotateInviteResponse": {
+      "type": "object",
+      "properties": {
+        "invite_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 14,
+          "maxLength": 14,
+          "pattern": "^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$"
+        },
+        "uses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "expires_in_ms": {
+          "$ref": "#/$defs/Milliseconds"
+        }
+      },
+      "required": [
+        "invite_id",
+        "code",
+        "uses",
+        "expires_in_ms"
+      ]
+    },
+    "InviteFriendRequest": {
+      "type": "object",
+      "properties": {
+        "friend_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "friend_id"
+      ],
+      "additionalProperties": false
+    },
+    "InviteFriendResponse": {
+      "$ref": "#/$defs/SentInvitation"
+    },
+    "StartRoundRequest": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "StartRoundResponse": {
+      "type": "object",
+      "properties": {
+        "room": {
+          "$ref": "#/$defs/Room"
+        }
+      },
+      "required": [
+        "room"
+      ]
+    },
+    "ReportRoundRequest": {
+      "type": "object",
+      "properties": {
+        "round_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "mode": {
+          "$ref": "#/$defs/Mode"
+        },
+        "lasted_ms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400000
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "cpus": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5
+        },
+        "players": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PlayerResult"
+          },
+          "minItems": 1,
+          "maxItems": 6
+        }
+      },
+      "required": [
+        "round_id",
+        "mode",
+        "lasted_ms",
+        "completed",
+        "cpus",
+        "players"
+      ],
+      "additionalProperties": false
+    },
+    "ReportRoundResponse": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "enum": [
+            "waiting",
+            "counted",
+            "not_counted"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ]
+    },
+    "FriendsResponse": {
+      "type": "object",
+      "properties": {
+        "friends": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "friend_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "presence": {
+                "enum": [
+                  "offline",
+                  "online",
+                  "in_room"
+                ]
+              },
+              "room": {
+                "$ref": "#/$defs/RoomSummary"
+              }
+            },
+            "required": [
+              "friend_id",
+              "name",
+              "avatar_url",
+              "presence"
+            ]
+          }
+        },
+        "incoming": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "request_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "request_id",
+              "name",
+              "avatar_url"
+            ]
+          }
+        },
+        "outgoing": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "request_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "friend_code": {
+                "type": "string",
+                "minLength": 14,
+                "maxLength": 14
+              }
+            },
+            "required": [
+              "request_id",
+              "friend_code"
+            ]
+          }
+        }
+      },
+      "required": [
+        "friends",
+        "incoming",
+        "outgoing"
+      ]
+    },
+    "RequestFriendRequest": {
+      "type": "object",
+      "properties": {
+        "friend_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "description": "Case, spaces and dashes do not matter."
+        }
+      },
+      "required": [
+        "friend_code"
+      ],
+      "additionalProperties": false
+    },
+    "RequestFriendResponse": {
+      "type": "object",
+      "properties": {
+        "friends": {
+          "type": "boolean",
+          "description": "True when the other had asked first."
+        }
+      },
+      "required": [
+        "friends"
+      ]
+    },
+    "AnswerFriendRequest": {
+      "type": "object",
+      "properties": {
+        "request_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "accept": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "request_id",
+        "accept"
+      ],
+      "additionalProperties": false
+    },
+    "AnswerFriendResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "RemoveFriendRequest": {
+      "type": "object",
+      "properties": {
+        "friend_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "friend_id"
+      ],
+      "additionalProperties": false
+    },
+    "RemoveFriendResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "DiscoverFriendsRequest": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        }
+      },
+      "required": [
+        "provider"
+      ],
+      "additionalProperties": false
+    },
+    "DiscoverFriendsResponse": {
+      "type": "object",
+      "properties": {
+        "people": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "friend_code": {
+                "type": "string",
+                "minLength": 14,
+                "maxLength": 14
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "avatar_url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "friend_code",
+              "name",
+              "avatar_url"
+            ]
+          }
+        }
+      },
+      "required": [
+        "people"
+      ]
+    },
+    "PresenceRequest": {
+      "type": "object",
+      "properties": {},
+      "required": [],
+      "additionalProperties": false
+    },
+    "PresenceResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "InvitationsResponse": {
+      "type": "object",
+      "properties": {
+        "invitations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "invitation_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "friend_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "room": {
+                "$ref": "#/$defs/RoomSummary"
+              },
+              "expires_in_ms": {
+                "$ref": "#/$defs/Milliseconds"
+              },
+              "seat_for_ms": {
+                "$ref": "#/$defs/Milliseconds"
+              }
+            },
+            "required": [
+              "invitation_id",
+              "friend_id",
+              "name",
+              "room",
+              "expires_in_ms",
+              "seat_for_ms"
+            ]
+          }
+        }
+      },
+      "required": [
+        "invitations"
+      ]
+    },
+    "DeclineInvitationRequest": {
+      "type": "object",
+      "properties": {
+        "invitation_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "invitation_id"
+      ],
+      "additionalProperties": false
+    },
+    "DeclineInvitationResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "BlocksResponse": {
+      "type": "object",
+      "properties": {
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "block_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            },
+            "required": [
+              "block_id",
+              "name"
+            ]
+          }
+        }
+      },
+      "required": [
+        "blocks"
+      ]
+    },
+    "BlockRequest": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "friend_id": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "friend_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "player_id": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "player_id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "request_id": {
+              "$ref": "#/$defs/Id"
+            }
+          },
+          "required": [
+            "request_id"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "BlockResponse": {
+      "type": "object",
+      "properties": {
+        "block_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        }
+      },
+      "required": [
+        "block_id",
+        "name"
+      ]
+    },
+    "UnblockRequest": {
+      "type": "object",
+      "properties": {
+        "block_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "block_id"
+      ],
+      "additionalProperties": false
+    },
+    "UnblockResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "SettingsRequest": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "appear_offline": {
+          "type": "boolean"
+        },
+        "discoverable": {
+          "type": "boolean"
+        }
+      },
+      "required": [],
+      "additionalProperties": false
+    },
+    "SettingsResponse": {
+      "type": "object",
+      "properties": {
+        "account": {
+          "$ref": "#/$defs/Account"
+        }
+      },
+      "required": [
+        "account"
+      ]
+    },
+    "DeleteAccountRequest": {
+      "type": "object",
+      "properties": {
+        "confirm": {
+          "const": "delete my account"
+        }
+      },
+      "required": [
+        "confirm"
+      ],
+      "additionalProperties": false
+    },
+    "DeleteAccountResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "StandingResponse": {
+      "type": "object",
+      "properties": {
+        "suspension": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Suspension"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "suspension"
+      ]
+    },
+    "AppealRequest": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "AppealResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "StatisticsResponse": {
+      "type": "object",
+      "properties": {
+        "consent": {
+          "type": "boolean"
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "$ref": "#/$defs/Mode"
+              },
+              "rounds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "completed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "won": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "lost": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "kills": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "deaths": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "playtime_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              }
+            },
+            "required": [
+              "mode",
+              "rounds",
+              "completed",
+              "won",
+              "lost",
+              "kills",
+              "deaths",
+              "playtime_ms"
+            ]
+          },
+          "maxItems": 2
+        },
+        "weapons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "weapon": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "rounds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              }
+            },
+            "required": [
+              "weapon",
+              "rounds"
+            ]
+          }
+        }
+      },
+      "required": [
+        "consent",
+        "modes",
+        "weapons"
+      ]
+    },
+    "StatisticsConsentRequest": {
+      "type": "object",
+      "properties": {
+        "consent": {
+          "type": "boolean",
+          "description": "False deletes what there is."
+        }
+      },
+      "required": [
+        "consent"
+      ],
+      "additionalProperties": false
+    },
+    "StatisticsConsentResponse": {
+      "type": "object",
+      "properties": {
+        "consent": {
+          "type": "boolean"
+        },
+        "modes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "$ref": "#/$defs/Mode"
+              },
+              "rounds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "completed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "won": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "lost": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "kills": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "deaths": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              },
+              "playtime_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              }
+            },
+            "required": [
+              "mode",
+              "rounds",
+              "completed",
+              "won",
+              "lost",
+              "kills",
+              "deaths",
+              "playtime_ms"
+            ]
+          },
+          "maxItems": 2
+        },
+        "weapons": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "weapon": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "rounds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740992
+              }
+            },
+            "required": [
+              "weapon",
+              "rounds"
+            ]
+          }
+        }
+      },
+      "required": [
+        "consent",
+        "modes",
+        "weapons"
+      ]
+    },
+    "ReportRequest": {
+      "type": "object",
+      "properties": {
+        "player_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "kind": {
+          "enum": [
+            "cheating",
+            "harassment",
+            "name",
+            "other"
+          ]
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "player_id",
+        "kind",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    "ReportResponse": {
+      "type": "object",
+      "properties": {
+        "report_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "service": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "report_id",
+        "service"
+      ]
+    },
+    "ModReportsResponse": {
+      "type": "object",
+      "properties": {
+        "reports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "report_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "kind": {
+                "enum": [
+                  "cheating",
+                  "harassment",
+                  "name",
+                  "other"
+                ]
+              },
+              "note": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 500
+              },
+              "account_id": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "nickname": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 32
+              },
+              "reporter_id": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "room_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "age_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "report_id",
+              "kind",
+              "note",
+              "account_id",
+              "nickname",
+              "reporter_id",
+              "room_id",
+              "age_ms"
+            ]
+          }
+        }
+      },
+      "required": [
+        "reports"
+      ]
+    },
+    "CloseReportRequest": {
+      "type": "object",
+      "properties": {
+        "report_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "report_id",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    "CloseReportResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "SuspendRequest": {
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "lasts_ms": {
+          "type": "integer",
+          "minimum": 60000,
+          "maximum": 31536000000
+        }
+      },
+      "required": [
+        "account_id",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "SuspendResponse": {
+      "type": "object",
+      "properties": {
+        "suspension_id": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "suspension_id"
+      ]
+    },
+    "LiftRequest": {
+      "type": "object",
+      "properties": {
+        "suspension_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "suspension_id",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    "LiftResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "ModAppealsResponse": {
+      "type": "object",
+      "properties": {
+        "appeals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "suspension_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "account_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "age_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "suspension_id",
+              "account_id",
+              "reason",
+              "text",
+              "age_ms"
+            ]
+          }
+        }
+      },
+      "required": [
+        "appeals"
+      ]
+    },
+    "DecideAppealRequest": {
+      "type": "object",
+      "properties": {
+        "suspension_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "accept": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "suspension_id",
+        "accept",
+        "note"
+      ],
+      "additionalProperties": false
+    },
+    "DecideAppealResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "ModFlagsResponse": {
+      "type": "object",
+      "properties": {
+        "flags": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "round_id": {
+                "$ref": "#/$defs/Id"
+              },
+              "account_id": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Id"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "flag": {
+                "type": "string"
+              },
+              "age_ms": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "round_id",
+              "account_id",
+              "flag",
+              "age_ms"
+            ]
+          }
+        }
+      },
+      "required": [
+        "flags"
+      ]
+    },
+    "SetRoleRequest": {
+      "type": "object",
+      "properties": {
+        "account_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "role": {
+          "$ref": "#/$defs/Role"
+        }
+      },
+      "required": [
+        "account_id",
+        "role"
+      ],
+      "additionalProperties": false
+    },
+    "SetRoleResponse": {
+      "type": "object",
+      "properties": {},
+      "required": []
+    },
+    "AuditResponse": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "at_ms": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "actor": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "at_ms",
+              "actor",
+              "action",
+              "target",
+              "note"
+            ]
+          },
+          "maxItems": 200
+        }
+      },
+      "required": [
+        "entries"
       ]
     }
   }

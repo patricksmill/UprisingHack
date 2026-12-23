@@ -5,6 +5,15 @@ the previous state would get wrong takes a new version and a new folder beside `
 Change the schema, the fixtures and `src/lib.rs` together, and agree on it with
 the client's side first.
 
+## v1 additions, proposed 2026-12-22
+
+Public services, all in [PUBLIC.md](PUBLIC.md). Nothing that was agreed changed.
+
+- 38 operations: directory, quick join, groups, room settings, rounds, friends, presence, invitations, blocks,
+  settings, account deletion, statistics, reports, moderation, and what a service says about itself.
+- Optional fields on rooms, members, accounts and `reserve`.
+- `create` with visibility `friends` works. Its fixture `friends_not_yet` stays, a service without this still says it.
+
 ## v1, agreed 2026-12-22
 
 Changed since the proposal:

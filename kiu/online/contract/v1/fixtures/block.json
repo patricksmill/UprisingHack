@@ -1,0 +1,70 @@
+{
+  "operation": "Block",
+  "method": "POST",
+  "path": "/v1/blocks",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "friend",
+      "request": {
+        "friend_id": "a_synthetic_two"
+      },
+      "status": 200,
+      "response": {
+        "block_id": "b_synthetic_one",
+        "name": "Magnus"
+      }
+    },
+    {
+      "name": "met_in_a_room",
+      "request": {
+        "player_id": "p_synthetic_magnus"
+      },
+      "status": 200,
+      "response": {
+        "block_id": "b_synthetic_one",
+        "name": "Magnus"
+      }
+    },
+    {
+      "name": "sent_a_request",
+      "request": {
+        "request_id": "q_synthetic_one"
+      },
+      "status": 200,
+      "response": {
+        "block_id": "b_synthetic_one",
+        "name": "Magnus"
+      }
+    },
+    {
+      "name": "guest",
+      "request": {
+        "player_id": "p_synthetic_magnus"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "guest",
+          "message": "guests have no account to block"
+        }
+      }
+    },
+    {
+      "name": "never_met",
+      "request": {
+        "player_id": "p_synthetic_magnus"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "player",
+          "message": "there is no such player"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

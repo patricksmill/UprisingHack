@@ -1,0 +1,49 @@
+{
+  "operation": "Invitations",
+  "method": "GET",
+  "path": "/v1/invitations",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "one_with_a_seat",
+      "request": null,
+      "status": 200,
+      "response": {
+        "invitations": [
+          {
+            "invitation_id": "n_synthetic_one",
+            "friend_id": "a_synthetic_two",
+            "name": "Magnus",
+            "room": {
+              "room_id": "r_synthetic_public",
+              "name": "Synthetic Skyworld",
+              "visibility": "public",
+              "mode": "light_vs_dark",
+              "region": "us-east",
+              "compatibility": {
+                "protocol": 1,
+                "profile": "synthetic-usa-60"
+              },
+              "humans": 1,
+              "capacity": 6,
+              "host_id": "p_synthetic_pit",
+              "host_epoch": 1,
+              "revision": 2
+            },
+            "expires_in_ms": 590000,
+            "seat_for_ms": 50000
+          }
+        ]
+      }
+    },
+    {
+      "name": "none",
+      "request": null,
+      "status": 200,
+      "response": {
+        "invitations": []
+      }
+    }
+  ],
+  "status": "proposed"
+}

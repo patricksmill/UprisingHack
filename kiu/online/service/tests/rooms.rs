@@ -300,6 +300,7 @@ fn another_setup_is_refused_and_named() {
             profile: "synthetic-eur-60".into(),
         },
         request_id: "synthetic-request-000001".into(),
+        password: None,
     };
     let Err(uprising_service::Fail::Told(error)) = world.service.reserve(None, &request) else {
         panic!("should be refused")

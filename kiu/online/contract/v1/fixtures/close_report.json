@@ -1,0 +1,48 @@
+{
+  "operation": "CloseReport",
+  "method": "POST",
+  "path": "/v1/moderation/reports/close",
+  "authorization": "session of a moderator",
+  "cases": [
+    {
+      "name": "closed",
+      "request": {
+        "report_id": "o_synthetic_one",
+        "note": "Synthetic decision"
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "unknown",
+      "request": {
+        "report_id": "o_synthetic_one",
+        "note": "Synthetic decision"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "report",
+          "message": "there is no such open report"
+        }
+      }
+    },
+    {
+      "name": "not_moderator",
+      "request": {
+        "report_id": "o_synthetic_one",
+        "note": "Synthetic decision"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_moderator",
+          "message": "only a moderator can do that"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

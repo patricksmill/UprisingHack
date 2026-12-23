@@ -1,0 +1,251 @@
+{
+  "operation": "QuickJoin",
+  "method": "POST",
+  "path": "/v1/quick-join",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "joined",
+      "request": {
+        "mode": "light_vs_dark",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "nickname": "Magnus",
+        "latencies": [
+          {
+            "region": "us-east",
+            "latency_ms": 38
+          }
+        ],
+        "request_id": "synthetic-request-0002"
+      },
+      "status": 200,
+      "response": {
+        "joined": {
+          "room": {
+            "room_id": "r_synthetic_public",
+            "name": "Synthetic Skyworld",
+            "visibility": "public",
+            "mode": "light_vs_dark",
+            "region": "us-east",
+            "compatibility": {
+              "protocol": 1,
+              "profile": "synthetic-usa-60"
+            },
+            "humans": 2,
+            "capacity": 6,
+            "host_id": "p_synthetic_pit",
+            "host_epoch": 1,
+            "revision": 4,
+            "members": [
+              {
+                "player_id": "p_synthetic_pit",
+                "nickname": "Pit",
+                "guest": false,
+                "connected": true
+              },
+              {
+                "player_id": "p_synthetic_magnus",
+                "nickname": "Magnus",
+                "guest": false,
+                "connected": false
+              }
+            ]
+          },
+          "seat": {
+            "player_id": "p_synthetic_magnus",
+            "seat_token": "kiut_MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+            "nickname": "Magnus",
+            "expires_in_ms": 30000
+          },
+          "invitations": []
+        }
+      }
+    },
+    {
+      "name": "joined_with_a_friend",
+      "request": {
+        "mode": "light_vs_dark",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "nickname": "Magnus",
+        "latencies": [
+          {
+            "region": "us-east",
+            "latency_ms": 38
+          }
+        ],
+        "request_id": "synthetic-request-0002",
+        "friend_ids": [
+          "a_synthetic_two"
+        ]
+      },
+      "status": 200,
+      "response": {
+        "joined": {
+          "room": {
+            "room_id": "r_synthetic_public",
+            "name": "Synthetic Skyworld",
+            "visibility": "public",
+            "mode": "light_vs_dark",
+            "region": "us-east",
+            "compatibility": {
+              "protocol": 1,
+              "profile": "synthetic-usa-60"
+            },
+            "humans": 2,
+            "capacity": 6,
+            "host_id": "p_synthetic_pit",
+            "host_epoch": 1,
+            "revision": 4,
+            "members": [
+              {
+                "player_id": "p_synthetic_pit",
+                "nickname": "Pit",
+                "guest": false,
+                "connected": true
+              },
+              {
+                "player_id": "p_synthetic_magnus",
+                "nickname": "Magnus",
+                "guest": false,
+                "connected": false
+              }
+            ]
+          },
+          "seat": {
+            "player_id": "p_synthetic_magnus",
+            "seat_token": "kiut_MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM",
+            "nickname": "Magnus",
+            "expires_in_ms": 30000
+          },
+          "invitations": [
+            {
+              "invitation_id": "n_synthetic_one",
+              "friend_id": "a_synthetic_two",
+              "expires_in_ms": 600000,
+              "seat_for_ms": 60000
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "no_room_fits",
+      "request": {
+        "mode": "light_vs_dark",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "nickname": "Magnus",
+        "latencies": [
+          {
+            "region": "us-east",
+            "latency_ms": 38
+          }
+        ],
+        "request_id": "synthetic-request-0002"
+      },
+      "status": 200,
+      "response": {
+        "offer": {
+          "visibility": "public",
+          "mode": "light_vs_dark",
+          "region": "us-east",
+          "compatibility": {
+            "protocol": 1,
+            "profile": "synthetic-usa-60"
+          },
+          "capacity": 6
+        }
+      }
+    },
+    {
+      "name": "guest",
+      "request": {
+        "mode": "light_vs_dark",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "nickname": "Magnus",
+        "latencies": [
+          {
+            "region": "us-east",
+            "latency_ms": 38
+          }
+        ],
+        "request_id": "synthetic-request-0002"
+      },
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "session_invalid",
+          "message": "sign in first"
+        }
+      }
+    },
+    {
+      "name": "not_vanilla",
+      "request": {
+        "mode": "light_vs_dark",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-eur-60"
+        },
+        "nickname": "Magnus",
+        "latencies": [
+          {
+            "region": "us-east",
+            "latency_ms": 38
+          }
+        ],
+        "request_id": "synthetic-request-0002"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_vanilla",
+          "message": "quick join takes the original gameplay only"
+        }
+      }
+    },
+    {
+      "name": "not_a_friend",
+      "request": {
+        "mode": "light_vs_dark",
+        "compatibility": {
+          "protocol": 1,
+          "profile": "synthetic-usa-60"
+        },
+        "nickname": "Magnus",
+        "latencies": [
+          {
+            "region": "us-east",
+            "latency_ms": 38
+          }
+        ],
+        "request_id": "synthetic-request-0002",
+        "friend_ids": [
+          "a_other"
+        ]
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "friend",
+          "message": "there is no such friend"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

@@ -1,0 +1,42 @@
+{
+  "operation": "AnswerFriend",
+  "method": "POST",
+  "path": "/v1/friends/answer",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "accepted",
+      "request": {
+        "request_id": "q_synthetic_one",
+        "accept": true
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "turned_down_or_taken_back",
+      "request": {
+        "request_id": "q_synthetic_one",
+        "accept": false
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "gone",
+      "request": {
+        "request_id": "q_synthetic_one",
+        "accept": true
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "request",
+          "message": "there is no such request"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

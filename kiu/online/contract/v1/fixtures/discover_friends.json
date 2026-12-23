@@ -1,0 +1,77 @@
+{
+  "operation": "DiscoverFriends",
+  "method": "POST",
+  "path": "/v1/friends/discover",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "found",
+      "request": {
+        "provider": "steam"
+      },
+      "status": 200,
+      "response": {
+        "people": [
+          {
+            "friend_code": "SYNT-HET1-FR2D",
+            "name": "Magnus",
+            "avatar_url": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "nobody",
+      "request": {
+        "provider": "steam"
+      },
+      "status": 200,
+      "response": {
+        "people": []
+      }
+    },
+    {
+      "name": "not_on",
+      "request": {
+        "provider": "steam"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_discoverable",
+          "message": "turn on being found first"
+        }
+      }
+    },
+    {
+      "name": "list_is_private",
+      "request": {
+        "provider": "steam"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "provider_private",
+          "message": "the friends list is private there"
+        }
+      }
+    },
+    {
+      "name": "not_possible",
+      "request": {
+        "provider": "discord"
+      },
+      "status": 503,
+      "response": {
+        "error": {
+          "code": "unavailable",
+          "reason": "not_supported",
+          "message": "friends of that provider are not available here"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

@@ -1,0 +1,27 @@
+{
+  "operation": "Presence",
+  "method": "POST",
+  "path": "/v1/presence",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "noted",
+      "request": {},
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "signed_out",
+      "request": {},
+      "status": 401,
+      "response": {
+        "error": {
+          "code": "unauthenticated",
+          "reason": "session_invalid",
+          "message": "sign in first"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

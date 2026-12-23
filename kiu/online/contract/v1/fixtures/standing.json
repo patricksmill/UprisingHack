@@ -1,0 +1,43 @@
+{
+  "operation": "Standing",
+  "method": "GET",
+  "path": "/v1/account/standing",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "fine",
+      "request": null,
+      "status": 200,
+      "response": {
+        "suspension": null
+      }
+    },
+    {
+      "name": "suspended",
+      "request": null,
+      "status": 200,
+      "response": {
+        "suspension": {
+          "suspension_id": "u_synthetic_one",
+          "reason": "Synthetic reason",
+          "expires_in_ms": 86400000,
+          "appeal": null
+        }
+      }
+    },
+    {
+      "name": "appealed",
+      "request": null,
+      "status": 200,
+      "response": {
+        "suspension": {
+          "suspension_id": "u_synthetic_one",
+          "reason": "Synthetic reason",
+          "expires_in_ms": null,
+          "appeal": "waiting"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

@@ -1,0 +1,54 @@
+{
+  "operation": "Report",
+  "method": "POST",
+  "path": "/v1/reports",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "received",
+      "request": {
+        "player_id": "p_synthetic_magnus",
+        "kind": "name",
+        "note": "Synthetic note"
+      },
+      "status": 200,
+      "response": {
+        "report_id": "o_synthetic_one",
+        "service": "http://127.0.0.1:24910"
+      }
+    },
+    {
+      "name": "never_met",
+      "request": {
+        "player_id": "p_synthetic_magnus",
+        "kind": "name",
+        "note": "Synthetic note"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "player",
+          "message": "there is no such player"
+        }
+      }
+    },
+    {
+      "name": "guest",
+      "request": {
+        "player_id": "p_synthetic_magnus",
+        "kind": "name",
+        "note": "Synthetic note"
+      },
+      "status": 409,
+      "response": {
+        "error": {
+          "code": "conflict",
+          "reason": "guest",
+          "message": "guests have no account to report"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

@@ -1,7 +1,8 @@
 # Service contract v1
 
 What the game client and the room service say to each other. Agreed on 2026-12-22, the
-decisions are at the end. Change log: [CHANGELOG.md](CHANGELOG.md).
+decisions are at the end. Change log: [CHANGELOG.md](CHANGELOG.md). Additions for public
+services are proposed in [PUBLIC.md](PUBLIC.md).
 
 - `v1/schema.json`: JSON Schema of every body, `<Operation>Request`, `<Operation>Response` and `Error`.
 - `v1/fixtures/*.json`: per operation the method, path, authorization and synthetic
@@ -102,7 +103,8 @@ tests and development builds only. Never turn the check off.
 ## Not used yet
 
 Clients should handle these, no answer has them today: the code `rate_limited`, and `expired`
-with reason `room`. Rooms with visibility `friends` are refused as `not_supported`.
+with reason `room`. A service without the
+proposed additions refuses rooms with visibility `friends` as `not_supported`.
 
 ## Decisions
 

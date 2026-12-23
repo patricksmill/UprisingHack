@@ -1,0 +1,31 @@
+{
+  "operation": "DeclineInvitation",
+  "method": "POST",
+  "path": "/v1/invitations/decline",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "declined",
+      "request": {
+        "invitation_id": "n_synthetic_one"
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "gone",
+      "request": {
+        "invitation_id": "n_synthetic_one"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "invitation",
+          "message": "there is no such invitation"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

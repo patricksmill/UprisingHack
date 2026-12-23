@@ -1,0 +1,31 @@
+{
+  "operation": "Unblock",
+  "method": "POST",
+  "path": "/v1/blocks/remove",
+  "authorization": "session",
+  "cases": [
+    {
+      "name": "unblocked",
+      "request": {
+        "block_id": "b_synthetic_one"
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "unknown",
+      "request": {
+        "block_id": "b_other"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "block",
+          "message": "there is no such block"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

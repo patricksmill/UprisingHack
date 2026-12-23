@@ -1,0 +1,45 @@
+{
+  "operation": "DecideAppeal",
+  "method": "POST",
+  "path": "/v1/moderation/appeals/decide",
+  "authorization": "session of a moderator",
+  "cases": [
+    {
+      "name": "accepted",
+      "request": {
+        "suspension_id": "u_synthetic_one",
+        "note": "Synthetic decision",
+        "accept": true
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "turned_down",
+      "request": {
+        "suspension_id": "u_synthetic_one",
+        "note": "Synthetic decision",
+        "accept": false
+      },
+      "status": 200,
+      "response": {}
+    },
+    {
+      "name": "none",
+      "request": {
+        "suspension_id": "u_synthetic_one",
+        "note": "Synthetic decision",
+        "accept": true
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "appeal",
+          "message": "there is no such appeal"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

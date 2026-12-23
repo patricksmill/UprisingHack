@@ -1,0 +1,44 @@
+{
+  "operation": "ListInvites",
+  "method": "GET",
+  "path": "/v1/seat/invites",
+  "authorization": "seat of the host",
+  "cases": [
+    {
+      "name": "one_good_one_not",
+      "request": null,
+      "status": 200,
+      "response": {
+        "invites": [
+          {
+            "invite_id": "i_synthetic_one",
+            "uses": 4,
+            "used": 1,
+            "revoked": false,
+            "expires_in_ms": 3000000
+          },
+          {
+            "invite_id": "i_synthetic_two",
+            "uses": 1,
+            "used": 1,
+            "revoked": true,
+            "expires_in_ms": 0
+          }
+        ]
+      }
+    },
+    {
+      "name": "not_host",
+      "request": null,
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_host",
+          "message": "only the host can do that"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

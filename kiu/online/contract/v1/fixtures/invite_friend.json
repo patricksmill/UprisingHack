@@ -1,0 +1,50 @@
+{
+  "operation": "InviteFriend",
+  "method": "POST",
+  "path": "/v1/seat/invite-friend",
+  "authorization": "seat of the host; in a public room, of any account",
+  "cases": [
+    {
+      "name": "sent",
+      "request": {
+        "friend_id": "a_synthetic_two"
+      },
+      "status": 200,
+      "response": {
+        "invitation_id": "n_synthetic_one",
+        "friend_id": "a_synthetic_two",
+        "expires_in_ms": 600000,
+        "seat_for_ms": 0
+      }
+    },
+    {
+      "name": "not_a_friend",
+      "request": {
+        "friend_id": "a_synthetic_two"
+      },
+      "status": 404,
+      "response": {
+        "error": {
+          "code": "not_found",
+          "reason": "friend",
+          "message": "there is no such friend"
+        }
+      }
+    },
+    {
+      "name": "not_host",
+      "request": {
+        "friend_id": "a_synthetic_two"
+      },
+      "status": 403,
+      "response": {
+        "error": {
+          "code": "denied",
+          "reason": "not_host",
+          "message": "only the host can do that"
+        }
+      }
+    }
+  ],
+  "status": "proposed"
+}

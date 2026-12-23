@@ -1,0 +1,22 @@
+{
+  "operation": "Communities",
+  "method": "GET",
+  "path": "/v1/communities",
+  "authorization": "none",
+  "cases": [
+    {
+      "name": "one",
+      "request": null,
+      "status": 200,
+      "response": {
+        "communities": [
+          {
+            "name": "Another synthetic community",
+            "url": "https://other.example"
+          }
+        ]
+      }
+    }
+  ],
+  "status": "proposed"
+}
