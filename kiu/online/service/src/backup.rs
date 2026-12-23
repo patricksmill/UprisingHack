@@ -68,6 +68,12 @@ pub fn backup(database: &Path, to: &Path) -> Result<(), String> {
     if !database.exists() {
         return Err(format!("there is no {}", database.display()));
     }
+    // Only our own folder is made. A missing one elsewhere may be a disk that isn't mounted.
+    let folder = database.with_file_name(FOLDER);
+    if to.parent() == Some(folder.as_path()) {
+        std::fs::create_dir_all(&folder)
+            .map_err(|error| format!("could not make {}, {error}", folder.display()))?;
+    }
     let partial = to.with_extension("partial");
     let could_not = |error| format!("could not write {}, {error}", partial.display());
     // there first and empty, so nobody else can read it at any time

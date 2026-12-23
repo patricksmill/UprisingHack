@@ -71,6 +71,22 @@ fn a_backup_made_in_use_is_whole_and_can_be_put_back() {
 }
 
 #[test]
+fn the_first_backup_makes_the_services_own_folder_and_no_other() {
+    let data = folder("first");
+    let before = world(&data);
+    let database = data.join(DATABASE);
+    let own = data.join("backups");
+    assert!(!own.exists());
+    backup(&database, &own.join("first.sqlite")).unwrap();
+    check(&own.join("first.sqlite")).unwrap();
+    // it may be a disk that isn't there now
+    let elsewhere = data.join("elsewhere");
+    assert!(backup(&database, &elsewhere.join("first.sqlite")).is_err());
+    assert!(!elsewhere.exists());
+    drop(before);
+}
+
+#[test]
 fn nothing_is_restored_under_a_service_or_from_something_else() {
     let data = folder("refused");
     let copy = data.join("copy.sqlite");
