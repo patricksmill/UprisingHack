@@ -1,8 +1,8 @@
 # Running the room service and its relay
 
-**The live deployment is not done.** No server, domain, certificate or provider registration exists. The images
-were never built where this was written, there is no Docker there: [`verify.sh`](verify.sh) does that on a clean
-Linux machine, and until it passed somewhere, treat this guide as untested.
+**The live deployment is not done.** No server, domain, certificate or provider registration exists. [`verify.sh`](verify.sh)
+passed on Linux with made-up certificates and sign-ins. What needs a real server, such as renewing certificates
+from an authority, is untested.
 
 Two programs, each in its own image and released on its own:
 

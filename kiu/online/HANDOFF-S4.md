@@ -2,8 +2,8 @@
 
 Limits, backups, packaging and measurements on top of [S3](HANDOFF-S3.md), and the service's part of joining a game from Discord.
 
-**The live deployment is not done**, nothing was published, and no real provider or game was involved. The images were **never built**:
-this PC has no Docker. [`deploy/verify.sh`](deploy/verify.sh) builds and checks them on a clean Linux machine, and that is the next step.
+**The live deployment is not done**, nothing was published, and no real provider or game was involved. The images were built
+and checked on Linux with [`deploy/verify.sh`](deploy/verify.sh), all 20 steps, on throwaway secrets: [see below](#on-linux-in-containers).
 
 | Commit | |
 |---|---|
@@ -12,8 +12,10 @@ this PC has no Docker. [`deploy/verify.sh`](deploy/verify.sh) builds and checks 
 | `124aaf62` | **Contract: joining from Discord** |
 | `12878ceb` | Contract: two more refusals in the fixtures, one more reason for a secret to end |
 | `87833997` | The service's part of it |
+| `8cfba039` | Two fixes from the Linux run: the first backup makes its folder, and a setting for the open file limit |
+| `f5e58a6c` | A check that asked too often no longer runs into the limits |
 
-All on the local branch `claude/multiplayer-services`, not pushed. Codex builds against `12878ceb`.
+All on the branch `claude/multiplayer-services`. Codex builds against `12878ceb`.
 
 ## On a clean Linux machine
 
@@ -23,6 +25,7 @@ kiu/online/deploy/verify.sh
 
 Behind an HTTPS proxy with a root of its own: `HTTPS_PROXY=http://proxy:3128 BUILD_CA_FILE=/path/root.pem kiu/online/deploy/verify.sh`. Docker's daemon
 pulls the two base images itself and needs both in its own settings. For a proxy on the machine's own loopback add `BUILD_NETWORK=host`. `--keep` leaves everything there to look at.
+If Docker may not set the open file limit ("error setting rlimits"), set a lower `UPRISING_OPEN_FILES`.
 
 It has 20 steps with PASS or FAIL each: images, walkthrough with a join as from Discord, two rooms of six, service and relay restarts, backup, a lost
 database, a new key, stopping, and a relay by itself. [OPERATIONS.md](deploy/OPERATIONS.md) is the guide, [CI.md](deploy/CI.md) has the commands for the workflows Codex owns.
@@ -58,6 +61,23 @@ Failed on the way, and fixed:
 - The test that every operation is used expected `DiscoverFriends`. It is now the one named exception, with a test of its own that it is refused.
 - A relay test sends several MB at once, far more than a console does, and ran into the new bandwidth limit. That test and the one with a stalled member run without that limit; it has its own tests.
 
+### On Linux, in containers
+
+2026-12-23, x86-64 Ubuntu 24.04 with Docker 29.10.1 and Compose 5.8.1, from a fresh clone, behind a proxy, with
+`UPRISING_OPEN_FILES=20000` because that machine allows no more:
+
+| What | Result |
+|---|---|
+| `cargo test --locked` for the workspace, on `8cfba039`, not in a container of ours | 233 passed, 0 failed, 1 ignored |
+| `cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, same commit | clean |
+| `verify.sh` on `f5e58a6c`, three times | 20 of 20 each time, `RESULT: PASS` |
+
+What earlier runs of `verify.sh` found:
+
+- **A real fault:** on a new deployment `--backup /data/backups/…` failed, because nothing had made the folder. The service makes its own folder now, and no other, with a test.
+- The default open file limit of 65536 can't be set everywhere. It is a setting now.
+- Once, the service restart step failed on the invitation limit. The check made a new code every 20 ms while the relay noticed the service again. It uses one code now; the limit is unchanged.
+
 ## Measurements
 
 Release programs on one PC (Ryzen 5 5600, 32 GB, Windows 11), everything over loopback, so without any real network. Service over HTTPS, relay over TLS 1.3, the game's
@@ -80,7 +100,7 @@ So the relay adds well under a millisecond, and the distance to it is what playe
 
 ## Not run, or not known
 
-- **Docker, Compose and Linux.** None of it. The Unix-only lines, such as file permissions, were never compiled.
+- **A real server.** The Linux run was on one machine with made-up certificates and sign-ins. macOS and ARM were not tried.
 - **The real Discord, Steam and game.** The join from Discord was tested from the secret on, not with Discord's app.
 - **More than 24 players**, a real network, and hours of running. How many rooms a server takes is not known beyond that.
 - A flood that fills the line is for the hosting provider. If Docker hides players' addresses, all share one address's limits; the guide says when.
