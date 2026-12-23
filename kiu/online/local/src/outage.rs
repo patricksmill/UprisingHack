@@ -72,10 +72,21 @@ pub fn of_service(client: &Client, mut say: impl FnMut(&str)) {
             let room = client.try_room(&host);
             room.is_some_and(|room| room.members.iter().filter(|it| it.connected).count() == 2)
         });
-        eventually("somebody new can come", || {
-            let code = client.invite(&host, 1).code;
-            let seat = client.redeem(&code, "Late").map(|answer| answer.seat);
-            seat.is_ok_and(|seat| client.grant("join", &seat).is_ok())
+        // one invitation and one seat, asked for again as slowly as a client would: the
+        // relay hears of the service only once a second, and the limits are real
+        let code = client.invite(&host, 1).code;
+        let mut seat = None;
+        wait("somebody new can come", || {
+            if seat.is_none() {
+                seat = client.redeem(&code, "Late").ok().map(|answer| answer.seat);
+            }
+            let came = seat
+                .as_ref()
+                .is_some_and(|seat| client.grant("join", seat).is_ok());
+            if !came {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            came
         });
         stop.store(true, Ordering::Relaxed);
         (gone, playing.join().unwrap())
