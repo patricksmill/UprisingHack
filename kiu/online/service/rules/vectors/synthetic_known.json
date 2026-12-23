@@ -1,0 +1,24 @@
+{
+  "round": {
+    "mode": "free_for_all",
+    "profile": "synthetic-usa-60",
+    "lasted_ms": 180000,
+    "cpus": 4,
+    "players": [
+      {
+        "player_id": "p_synthetic_pit",
+        "outcome": "lost",
+        "place": 2,
+        "kills": 3,
+        "deaths": 4,
+        "weapon": "synthetic_blade"
+      },
+      {
+        "player_id": "p_synthetic_magnus",
+        "outcome": "lost",
+        "place": 5
+      }
+    ]
+  },
+  "oddities": []
+}

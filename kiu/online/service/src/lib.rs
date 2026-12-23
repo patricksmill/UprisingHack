@@ -3,15 +3,22 @@
 
 mod accounts;
 pub mod config;
+mod find;
 pub mod http;
+mod invitations;
+mod moderation;
+mod people;
 pub mod program;
 pub mod providers;
 mod relay;
 mod rooms;
+mod rounds;
+pub mod rules;
 mod secret;
 mod service;
 pub mod sqlite;
 pub mod store;
 
 pub use accounts::Returned;
-pub use service::{Clock, Fail, Service, System, Timing};
+pub use moderation::make_admin;
+pub use service::{Clock, Fail, Retention, Service, Setup, System, Timing};

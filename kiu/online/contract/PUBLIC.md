@@ -84,7 +84,7 @@ What counts, from the results that came:
 The service checks what it can see: the round is this room's and open, the sender and exactly these players started it, the mode is the room's,
 and it didn't last longer than it could have. **It can't check anything that happened in the game**: a relay forwards packets it doesn't
 understand, and clients that agree can agree on something false. So nothing here gives rewards or rankings, and odd results are only flagged
-for a moderator. Rules about the game itself are Codex's, see `service/rules/README.md` once the code is there.
+for a moderator. Rules about the game itself are Codex's, see [service/rules/README.md](../service/rules/README.md).
 
 **Statistics** are off until the player turns them on. Only sums are kept, only for that player to read. Turning them off deletes them at once.
 Each figure has its own number of `rounds`, those that had it, for an average that doesn't count unknown as 0. `total` is null without any.

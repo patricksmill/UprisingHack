@@ -2,6 +2,7 @@
 //! accounts: the room service, its relay, and stand-ins for Steam and Discord.
 
 pub mod client;
+pub mod public;
 pub mod walkthrough;
 
 use std::path::Path;

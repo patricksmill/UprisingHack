@@ -6,6 +6,7 @@
 
 use uprising_contract::*;
 
+use crate::moderation::{not_suspended, suspended, suspended_until};
 use crate::providers::{Attempt, Proof, Query, Rejected};
 use crate::secret;
 use crate::service::{left, session, told, Fail, Service};
@@ -38,23 +39,32 @@ pub(crate) fn callback_path(provider: ProviderName) -> String {
     format!("/v1/auth/{}/callback", provider_text(provider))
 }
 
-fn account(rows: &dyn Rows, account_id: &str) -> Result<Account, Fail> {
-    let identities = rows.identities(account_id)?;
-    let identities = identities.into_iter().map(|identity| LinkedIdentity {
-        provider: identity.provider,
-        display_name: identity.display_name,
-        avatar_url: identity.avatar_url,
-    });
-    Ok(Account {
-        account_id: account_id.into(),
-        identities: identities.collect(),
-        profile: None,
-    })
+/// What stays of the identities of a suspended account that is deleted.
+fn identity_hash(provider: ProviderName, subject: &str) -> String {
+    secret::hash(&format!("{}:{subject}", provider_text(provider)))
 }
 
 impl<S: Store> Service<S> {
+    pub(crate) fn account_answer(
+        &self,
+        rows: &dyn Rows,
+        account_id: &str,
+    ) -> Result<Account, Fail> {
+        let identities = rows.identities(account_id)?;
+        let identities = identities.into_iter().map(|identity| LinkedIdentity {
+            provider: identity.provider,
+            display_name: identity.display_name,
+            avatar_url: identity.avatar_url,
+        });
+        Ok(Account {
+            account_id: account_id.into(),
+            identities: identities.collect(),
+            profile: Some(self.profile(rows, account_id)?),
+        })
+    }
+
     fn recent(&self, session: &Session, now: i64) -> Result<(), Fail> {
-        if now < session.signed_in_at + self.timing.recent_sign_in_ms {
+        if now < session.signed_in_at + self.setup.timing.recent_sign_in_ms {
             return Ok(());
         }
         told(
@@ -66,7 +76,7 @@ impl<S: Store> Service<S> {
 
     fn attempt(&self, provider: ProviderName, state: &str, verifier: &str) -> Attempt {
         Attempt {
-            callback: format!("{}{}", self.public_url, callback_path(provider)),
+            callback: format!("{}{}", self.setup.public_url, callback_path(provider)),
             state: state.into(),
             verifier: verifier.into(),
         }
@@ -111,7 +121,7 @@ impl<S: Store> Service<S> {
                 link_account_id,
                 verifier: verifier.clone(),
                 return_port: request.return_port,
-                expires_at: now + self.timing.sign_in_ms,
+                expires_at: now + self.setup.timing.sign_in_ms,
                 called_back: false,
                 proved: None,
             })
@@ -123,7 +133,7 @@ impl<S: Store> Service<S> {
                 &verifier,
             )),
             flow_secret: secret,
-            expires_in_ms: self.timing.sign_in_ms as u64,
+            expires_in_ms: self.setup.timing.sign_in_ms as u64,
         })
     }
 
@@ -234,6 +244,10 @@ impl<S: Store> Service<S> {
                 return invalid();
             };
             let known = rows.identity(flow.provider, &proved.subject)?;
+            let identity_hash = identity_hash(flow.provider, &proved.subject);
+            let suspension = rows
+                .suspended_identity(&identity_hash)?
+                .filter(|(_, expires)| expires.is_none_or(|expires| expires > now));
             let account_id = match &flow.link_account_id {
                 Some(account_id) => {
                     let session = session(rows, token, now)?;
@@ -257,6 +271,9 @@ impl<S: Store> Service<S> {
                             "the account already has one of these, unlink it first",
                         );
                     }
+                    if let Some((_, expires_at)) = suspension {
+                        return suspended_until(expires_at, now);
+                    }
                     // the new session takes its place
                     rows.drop_session(&session.token_hash)?;
                     account_id.clone()
@@ -266,6 +283,11 @@ impl<S: Store> Service<S> {
                     None => {
                         let account_id = secret::id("a_")?;
                         rows.put_account(&account_id, now)?;
+                        if let Some((reason, expires_at)) = suspension {
+                            // deleting the account was no way out of it
+                            self.put_suspension(rows, &account_id, &reason, expires_at)?;
+                            rows.drop_suspended_identity(&identity_hash)?;
+                        }
                         account_id
                     }
                 },
@@ -280,7 +302,7 @@ impl<S: Store> Service<S> {
             })?;
             rows.drop_flow(&secret_hash)?;
             let token = secret::token(SESSION_PREFIX)?;
-            let expires_at = now + self.timing.session_ms;
+            let expires_at = now + self.setup.timing.session_ms;
             rows.put_session(&Session {
                 token_hash: secret::hash(&token),
                 account_id: account_id.clone(),
@@ -290,7 +312,7 @@ impl<S: Store> Service<S> {
             Ok(FinishSignInResponse {
                 session_token: token,
                 expires_in_ms: left(expires_at, now),
-                account: account(rows, &account_id)?,
+                account: self.account_answer(rows, &account_id)?,
             })
         })
     }
@@ -299,7 +321,7 @@ impl<S: Store> Service<S> {
         self.store.transact(|rows| {
             let session = session(rows, token, self.clock.now())?;
             Ok(AccountResponse {
-                account: account(rows, &session.account_id)?,
+                account: self.account_answer(rows, &session.account_id)?,
             })
         })
     }
@@ -315,6 +337,8 @@ impl<S: Store> Service<S> {
             let now = self.clock.now();
             let session = session(rows, token, now)?;
             self.recent(&session, now)?;
+            // or the sign-in that is let go would start a new account
+            not_suspended(rows, &session.account_id, now)?;
             let identities = rows.identities(&session.account_id)?;
             let Some(identity) = identities
                 .iter()
@@ -336,8 +360,40 @@ impl<S: Store> Service<S> {
             rows.drop_identity(identity.provider, &identity.subject)?;
             rows.drop_other_sessions(&session.account_id, &session.token_hash)?;
             Ok(AccountResponse {
-                account: account(rows, &session.account_id)?,
+                account: self.account_answer(rows, &session.account_id)?,
             })
+        })
+    }
+
+    /// Deletes the account with everything that is only for it.
+    pub fn delete_account(
+        &self,
+        token: Option<&str>,
+        request: &DeleteAccountRequest,
+    ) -> Result<Done, Fail> {
+        self.store.transact(|rows| {
+            let now = self.clock.now();
+            let session = session(rows, token, now)?;
+            self.recent(&session, now)?;
+            if request.confirm != "delete my account" {
+                return told(
+                    ErrorCode::InvalidRequest,
+                    "confirm",
+                    "confirm takes `delete my account`",
+                );
+            }
+            let own = &session.account_id;
+            if let Some(suspension) = suspended(rows, own, now)? {
+                for identity in rows.identities(own)? {
+                    let hash = identity_hash(identity.provider, &identity.subject);
+                    let (reason, expires_at) = (&suspension.reason, suspension.expires_at);
+                    rows.put_suspended_identity(&hash, reason, expires_at)?;
+                }
+            }
+            // so rooms get another host
+            self.leave_everything(rows, own, "left", now)?;
+            rows.drop_account(own)?;
+            Ok(Done {})
         })
     }
 

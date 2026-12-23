@@ -48,10 +48,93 @@ fn check(client: &Client) -> BTreeSet<String> {
     seen
 }
 
+/// Every operation the contract has.
+fn operations() -> BTreeSet<String> {
+    let schema = include_str!("../../contract/v1/schema.json");
+    let schema: Value = serde_json::from_str(schema).unwrap();
+    let names = schema["$defs"].as_object().unwrap().keys();
+    names
+        .filter_map(|name| name.strip_suffix("Response"))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// An admin made at the computer, and everything a moderator does.
+fn moderate(world: &World) {
+    let client = &world.client;
+    let get = |path: &str, session: &str| -> Value { client.get(path, Some(session)).unwrap() };
+    let post = |path: &str, session: &str, body: Value| -> Value {
+        client.post(path, Some(session), &body).unwrap()
+    };
+    let admin = client.sign_in(ProviderName::Steam, "0");
+    let code = &admin.account.profile.as_ref().unwrap().friend_code;
+    let config = world.folder.join("service-local.toml");
+    let text = std::fs::read_to_string(&config).unwrap();
+    let read = uprising_service::config::parse(&text).unwrap();
+    // while the program runs
+    uprising_service::program::make_admin(&config, &read, code).unwrap();
+    let admin = admin.session_token;
+    let player = client.sign_in(ProviderName::Discord, "3");
+    let host = client.open(&admin, "Pit", Visibility::Public);
+    let _host = enter(client, "join", &host.seat);
+    let target = Target::RoomId(host.room.summary.room_id.clone());
+    let request = ReserveRequest {
+        target,
+        nickname: "Magnus".into(),
+        compatibility: uprising_local::client::compatibility(),
+        request_id: "synthetic-request-000001".into(),
+        password: None,
+    };
+    let seat: ReserveResponse = client
+        .post("/v1/reservations", Some(&player.session_token), &request)
+        .unwrap();
+    let link = enter(client, "join", &seat.seat);
+    let met = &seat.seat.player_id;
+    let report = json!({ "player_id": met, "kind": "name", "note": "Synthetic note" });
+    // an admin doesn't handle what is about them, so it is the admin who reports
+    let report = post("/v1/reports", &admin, report);
+    let reports = get("/v1/moderation/reports", &admin);
+    let account_id = &reports["reports"][0]["account_id"];
+    assert_eq!(account_id, &json!(player.account.account_id));
+    let suspend = json!({ "account_id": account_id, "reason": "Synthetic reason" });
+    let suspended = post("/v1/moderation/suspend", &admin, suspend);
+    let id = &suspended["suspension_id"];
+    eventually("the relay hangs up on them", || !link.open());
+    let close = json!({ "report_id": report["report_id"], "note": "" });
+    post("/v1/moderation/reports/close", &admin, close);
+    let player = player.session_token.as_str();
+    let standing = get("/v1/account/standing", player);
+    assert_eq!(&standing["suspension"]["suspension_id"], id);
+    let refused = client
+        .get::<Value>("/v1/friends", Some(player))
+        .unwrap_err();
+    assert_eq!(refused.reason, "suspended");
+    post(
+        "/v1/account/appeal",
+        player,
+        json!({ "text": "Synthetic appeal" }),
+    );
+    let appeals = get("/v1/moderation/appeals", &admin);
+    assert_eq!(appeals["appeals"].as_array().unwrap().len(), 1);
+    let decide = json!({ "suspension_id": id, "accept": false, "note": "" });
+    post("/v1/moderation/appeals/decide", &admin, decide);
+    let lift = json!({ "suspension_id": id, "note": "" });
+    post("/v1/moderation/lift", &admin, lift);
+    let role = json!({ "account_id": account_id, "role": "moderator" });
+    post("/v1/moderation/roles", &admin, role);
+    get("/v1/moderation/flags", player);
+    let audit = get("/v1/moderation/audit", &admin);
+    assert_eq!(audit["entries"].as_array().unwrap().len(), 6);
+    let done = json!({ "confirm": "delete my account" });
+    post("/v1/account/delete", player, done);
+    client.leave(&host.seat).unwrap();
+}
+
 /// Every secret that went over the wire or into a file.
 fn secrets(world: &World) -> BTreeSet<String> {
     fn collect(value: &Value, found: &mut BTreeSet<String>) {
-        const SECRET: [&str; 6] = [
+        const SECRET: [&str; 7] = [
+            "password",
             "session_token",
             "seat_token",
             "grant",
@@ -89,6 +172,9 @@ fn secrets(world: &World) -> BTreeSet<String> {
     }
     found.insert(std::fs::read_to_string(world.data().join("relay.key")).unwrap());
     found.insert(uprising_test_providers::DISCORD_CLIENT_SECRET.into());
+    found.insert(uprising_test_providers::STEAM_API_KEY.into());
+    // takes the password away
+    found.remove("");
     found
 }
 
@@ -132,8 +218,13 @@ fn a_session_from_start_to_end_keeps_the_contract_and_its_secrets() {
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::Unauthenticated);
 
+    uprising_local::public::run(&world.client, |_| {});
+    moderate(&world);
+
     let seen = check(client);
-    assert_eq!(seen.len(), 17, "every operation was used: {seen:?}");
+    let unused: Vec<_> = operations().difference(&seen).cloned().collect();
+    assert!(unused.is_empty(), "never used: {unused:?}");
+    assert_eq!(seen.len(), 55);
 
     let secrets = secrets(&world);
     assert!(secrets.len() > 30);

@@ -5,12 +5,15 @@
 //! so nothing depends on a timer being punctual. A timer calls it too, for rooms
 //! nobody asks about.
 
+use std::collections::HashSet;
+
 use unicode_normalization::UnicodeNormalization;
 use uprising_contract::*;
 
+use crate::moderation::player;
 use crate::secret;
 use crate::service::{left, session, told, Fail, Service, Timing};
-use crate::store::{Invite, Room as RoomRow, Rows, Seat as SeatRow, Store};
+use crate::store::{self, Invite, Room as RoomRow, Rows, Seat as SeatRow, Store};
 
 /// how long a seat token that ended still gets told why
 const REMEMBER_ENDED_MS: i64 = 10 * 60 * 1000;
@@ -23,11 +26,11 @@ pub(crate) struct Table<'a> {
     pub room: RoomRow,
     /// in the order they were taken
     pub seats: Vec<SeatRow>,
-    changed: bool,
+    pub changed: bool,
 }
 
 /// The room as it is now, `None` if it is gone.
-pub(crate) fn settle<'a>(
+fn settle<'a>(
     rows: &'a dyn Rows,
     timing: &'a Timing,
     room_id: &str,
@@ -131,6 +134,16 @@ impl Table<'_> {
         self.rows.drop_seat(&seat.player_id)?;
         self.rows
             .put_ended_seat(&seat.token_hash, reason, self.now + REMEMBER_ENDED_MS)?;
+        if let Some(account_id) = seat.account_id.filter(|_| seat.was_connected) {
+            self.rows.put_past_player(&store::PastPlayer {
+                player_id: seat.player_id,
+                room_id: seat.room_id,
+                account_id,
+                nickname: seat.nickname,
+                from_at: seat.reserved_at,
+                until_at: self.now,
+            })?;
+        }
         // an invitation is used by connecting, not by trying to
         if let Some(invite) = seat.invite_id.filter(|_| !seat.was_connected) {
             if let Some(mut invite) = self.rows.invite(&invite)? {
@@ -162,28 +175,90 @@ impl Table<'_> {
             host_id: room.host_id.clone(),
             host_epoch: room.host_epoch,
             revision: room.revision,
-            locked: false,
-            password: false,
+            locked: room.locked,
+            password: room.password_hash.is_some(),
         }
     }
 
-    pub fn view(&self) -> Room {
+    pub fn seat_of_account(&self, account_id: &str) -> Option<usize> {
+        let account = Some(account_id);
+        let is_it = |seat: &SeatRow| seat.account_id.as_deref() == account;
+        self.seats.iter().position(is_it)
+    }
+
+    /// none for a guest, or without a host
+    fn host_account(&self) -> Option<&str> {
+        let at = self.seat_of(self.room.host_id.as_deref()?)?;
+        self.seats[at].account_id.as_deref()
+    }
+
+    /// Whether the room doesn't exist as far as this account is told.
+    pub fn is_hidden(&self, account_id: &str) -> Result<bool, Fail> {
+        match self.host_account() {
+            Some(host) => self.rows.is_blocked(host, account_id),
+            None => Ok(false),
+        }
+    }
+
+    /// Whether this account gets to the room without being invited.
+    pub fn is_open_to(&self, account_id: &str) -> Result<bool, Fail> {
+        Ok(!self.is_hidden(account_id)?
+            && match self.room.visibility {
+                Visibility::Public => true,
+                Visibility::Invite => false,
+                Visibility::Friends => match self.host_account() {
+                    Some(host) => self.rows.are_friends(host, account_id)?,
+                    None => false,
+                },
+            })
+    }
+
+    /// Friends a seat is kept for, who don't have one yet.
+    pub fn kept_for(&self) -> Result<HashSet<String>, Fail> {
+        let invitations = self.rows.invitations_into(&self.room.id)?;
+        let kept = invitations
+            .into_iter()
+            .filter(|it| it.seat_until.is_some_and(|until| until > self.now))
+            .map(|it| it.to_id)
+            .filter(|account| self.seat_of_account(account).is_none());
+        Ok(kept.collect())
+    }
+
+    /// The room as one of its members sees it.
+    pub fn view(&self, viewer: Option<&str>) -> Result<Room, Fail> {
+        let blocked = match viewer {
+            Some(viewer) => blocked_by(self.rows, viewer)?,
+            None => HashSet::new(),
+        };
         let members = self.seats.iter().map(|seat| Member {
             player_id: seat.player_id.clone(),
             nickname: seat.nickname.clone(),
             guest: seat.account_id.is_none(),
             connected: seat.connection.is_some(),
-            blocked: false,
+            blocked: (seat.account_id.as_ref()).is_some_and(|account| blocked.contains(account)),
         });
-        Room {
+        // a room is no worse off for not knowing
+        let round = self.rows.round(&self.room.id).unwrap_or_else(|fail| {
+            log::error!("no round for a room, {fail:?}");
+            None
+        });
+        Ok(Room {
             summary: self.summary(),
             members: members.collect(),
-            round: None,
-        }
+            round: round.map(|round| Round {
+                open: round.counted.is_none(),
+                round_id: round.id,
+                number: round.number,
+            }),
+        })
+    }
+
+    pub fn view_from(&self, at: usize) -> Result<Room, Fail> {
+        self.view(self.seats[at].account_id.as_deref())
     }
 
     /// Only the host's seat may go on.
-    fn only_host(&self, at: usize) -> Result<(), Fail> {
+    pub fn only_host(&self, at: usize) -> Result<(), Fail> {
         if self.room.host_id.as_ref() == Some(&self.seats[at].player_id) {
             return Ok(());
         }
@@ -191,7 +266,13 @@ impl Table<'_> {
     }
 }
 
-fn invalid<T>(what: &str, message: &str) -> Result<T, Fail> {
+/// Whom an account has blocked.
+pub(crate) fn blocked_by(rows: &dyn Rows, account_id: &str) -> Result<HashSet<String>, Fail> {
+    let blocks = rows.blocks(account_id)?;
+    Ok(blocks.into_iter().map(|block| block.who_id).collect())
+}
+
+pub(crate) fn invalid<T>(what: &str, message: &str) -> Result<T, Fail> {
     told(ErrorCode::InvalidRequest, what, message)
 }
 
@@ -205,7 +286,7 @@ fn invisible(letter: char) -> bool {
             | '\u{FFA0}' | '\u{FFF0}'..='\u{FFFB}' | '\u{E0000}'..='\u{E0FFF}')
 }
 
-fn check_name(what: &str, name: &str, most: usize) -> Result<(), Fail> {
+pub(crate) fn check_name(what: &str, name: &str, most: usize) -> Result<(), Fail> {
     if name.is_empty()
         || name.trim() != name
         || name.chars().count() > most
@@ -220,17 +301,51 @@ fn check_name(what: &str, name: &str, most: usize) -> Result<(), Fail> {
 }
 
 /// Nicknames with the same key are the same nickname.
-fn nickname_key(nickname: &str) -> String {
+pub(crate) fn nickname_key(nickname: &str) -> String {
     let folded: String = nickname.nfkc().flat_map(char::to_lowercase).collect();
     folded.nfkc().collect()
 }
 
-fn check_compatibility(compatibility: &Compatibility) -> Result<(), Fail> {
+pub(crate) fn check_compatibility(compatibility: &Compatibility) -> Result<(), Fail> {
     let profile = compatibility.profile.chars().count();
     if compatibility.protocol == 0 || !(1..=128).contains(&profile) {
         return invalid("compatibility", "the compatibility isn't valid");
     }
     Ok(())
+}
+
+pub(crate) fn check_request_id(request_id: &str) -> Result<(), Fail> {
+    if (22..=64).contains(&request_id.len()) {
+        return Ok(());
+    }
+    invalid("request_id", "request_id takes 22 to 64 characters")
+}
+
+/// What somebody typed for a room's password, and the hash it is known to fit.
+#[derive(Default)]
+pub(crate) struct Typed<'a> {
+    password: Option<&'a str>,
+    fits: Option<String>,
+}
+
+/// Either done, or first the typed password has to be compared with this hash.
+pub(crate) enum Entry<T> {
+    Done(T),
+    Compare(String),
+}
+
+/// Somebody asking for a seat.
+pub(crate) struct Newcomer<'a> {
+    pub account_id: Option<String>,
+    pub nickname: &'a str,
+    pub compatibility: &'a Compatibility,
+    pub request_hash: String,
+    /// the code they came with
+    pub invite: Option<Invite>,
+    /// the host asked them in
+    pub vouched: bool,
+    /// how many more seats have to be free, and for whom
+    pub friend_ids: &'a [String],
 }
 
 /// What a new seat starts as.
@@ -242,6 +357,153 @@ struct NewSeat {
 }
 
 impl<S: Store> Service<S> {
+    /// The room with everything done that was due, `None` if it is gone.
+    pub(crate) fn table<'a>(
+        &'a self,
+        rows: &'a dyn Rows,
+        room_id: &str,
+        now: i64,
+    ) -> Result<Option<Table<'a>>, Fail> {
+        settle(rows, &self.setup.timing, room_id, now)
+    }
+
+    /// Runs `work`, again after comparing a password if it needs that. Comparing
+    /// is slow, so it can't happen within a transaction.
+    pub(crate) fn with_password<T>(
+        &self,
+        password: Option<&str>,
+        work: impl Fn(&dyn Rows, &Typed) -> Result<Entry<T>, Fail>,
+    ) -> Result<T, Fail> {
+        let mut typed = Typed {
+            password,
+            fits: None,
+        };
+        // once more for each time the host changes it meanwhile
+        for _ in 0..3 {
+            match self.store.transact(|rows| work(rows, &typed))? {
+                Entry::Done(done) => return Ok(done),
+                Entry::Compare(hash) => {
+                    if !secret::password_fits(password.unwrap_or_default(), &hash)? {
+                        break;
+                    }
+                    typed.fits = Some(hash);
+                }
+            }
+        }
+        told(
+            ErrorCode::Denied,
+            "password_wrong",
+            "that is not the room's password",
+        )
+    }
+
+    /// The one way to a seat, whatever led here. Whether the room may be known
+    /// to them at all is for the caller to have checked.
+    pub(crate) fn enter(
+        &self,
+        table: &mut Table,
+        who: Newcomer,
+        typed: &Typed,
+    ) -> Result<Entry<Seat>, Fail> {
+        let rows = table.rows;
+        if table.room.visibility != Visibility::Invite && who.account_id.is_none() {
+            return told(
+                ErrorCode::Denied,
+                "account_required",
+                "this room needs a signed-in account",
+            );
+        }
+        let here = |id: &String| table.seat_of_account(id).is_some();
+        let coming = who.friend_ids.iter().filter(|id| !here(id)).count();
+        let kept = table.kept_for()?;
+        let kept_for_others = kept
+            .iter()
+            .filter(|&id| Some(id) != who.account_id.as_ref() && !who.friend_ids.contains(id))
+            .count();
+        let taken = table.seats.len() + kept_for_others + coming;
+        let most = table.room.capacity as usize;
+        let full = || told(ErrorCode::Full, "room", "the room is full");
+
+        let same = table.seats.iter().position(|seat| {
+            seat.account_id == who.account_id
+                && (who.account_id.is_some()
+                    || seat.request_hash.as_ref() == Some(&who.request_hash))
+        });
+        if let Some(at) = same {
+            // the answer got lost, or the account comes from elsewhere: the
+            // same seat, and the old token ends
+            if coming > 0 && taken > most {
+                return full();
+            }
+            let token = secret::token(SEAT_PREFIX)?;
+            let seat = &mut table.seats[at];
+            seat.token_hash = secret::hash(&token);
+            seat.request_hash = Some(who.request_hash);
+            rows.put_seat(seat)?;
+            return Ok(Entry::Done(self.seat_answer(seat, token, table.now)));
+        }
+
+        if let Some(account_id) = &who.account_id {
+            if rows.is_barred(&table.room.id, account_id)? {
+                return told(ErrorCode::Denied, "removed", "the host removed you");
+            }
+        }
+        if let Some(invite) = &who.invite {
+            usable(invite, table.now)?;
+        }
+        if table.room.locked {
+            return told(ErrorCode::Denied, "locked", "the room is locked");
+        }
+        if table.room.compatibility != *who.compatibility {
+            return Err(Fail::Told(ErrorBody {
+                code: ErrorCode::Incompatible,
+                reason: "profile".into(),
+                message: "the room plays with another setup".into(),
+                expected: Some(table.room.compatibility.clone()),
+                retry_after_ms: None,
+            }));
+        }
+        if let Some(hash) = table.room.password_hash.as_ref().filter(|_| !who.vouched) {
+            if typed.password.is_none() {
+                return told(
+                    ErrorCode::Denied,
+                    "password_required",
+                    "the room has a password",
+                );
+            }
+            if typed.fits.as_ref() != Some(hash) {
+                return Ok(Entry::Compare(hash.clone()));
+            }
+        }
+        if taken >= most {
+            return full();
+        }
+        let key = nickname_key(who.nickname);
+        if table.seats.iter().any(|seat| seat.nickname_key == key) {
+            return told(
+                ErrorCode::Conflict,
+                "nickname_taken",
+                "someone in the room has that nickname",
+            );
+        }
+        let invite_id = who.invite.as_ref().map(|invite| invite.id.clone());
+        if let Some(mut invite) = who.invite {
+            invite.uses += 1;
+            rows.put_invite(&invite)?;
+        }
+        let seat = self.take_seat(
+            table,
+            NewSeat {
+                nickname: who.nickname.into(),
+                account_id: who.account_id,
+                invite_id,
+                request_hash: Some(who.request_hash),
+            },
+        )?;
+        table.finish()?;
+        Ok(Entry::Done(seat))
+    }
+
     /// Takes a seat and gives its token.
     fn take_seat(&self, table: &mut Table, new: NewSeat) -> Result<Seat, Fail> {
         let token = secret::token(SEAT_PREFIX)?;
@@ -259,9 +521,10 @@ impl<S: Store> Service<S> {
             reserved_at: now,
             hold_until: Some(
                 now + self
+                    .setup
                     .timing
                     .reservation_ms
-                    .min(self.timing.longest_reservation_ms),
+                    .min(self.setup.timing.longest_reservation_ms),
             ),
             connection: None,
             connected_at: None,
@@ -277,7 +540,7 @@ impl<S: Store> Service<S> {
     }
 
     fn seat_answer(&self, seat: &SeatRow, seat_token: String, now: i64) -> Seat {
-        let until = seat.hold_until.unwrap_or(now + self.timing.hold_ms);
+        let until = seat.hold_until.unwrap_or(now + self.setup.timing.hold_ms);
         Seat {
             player_id: seat.player_id.clone(),
             seat_token,
@@ -287,7 +550,7 @@ impl<S: Store> Service<S> {
     }
 
     /// Runs `work` on the room a seat token belongs to, with the seat's index.
-    fn with_seat<T>(
+    pub(crate) fn with_seat<T>(
         &self,
         token: Option<&str>,
         work: impl Fn(&mut Table, usize) -> Result<T, Fail>,
@@ -299,7 +562,7 @@ impl<S: Store> Service<S> {
         self.store.transact(|rows| {
             let now = self.clock.now();
             if let Some(seat) = rows.seat_by_token(&hash)? {
-                if let Some(mut table) = settle(rows, &self.timing, &seat.room_id, now)? {
+                if let Some(mut table) = self.table(rows, &seat.room_id, now)? {
                     if let Some(at) = table.seat_of(&seat.player_id) {
                         return work(&mut table, at);
                     }
@@ -314,6 +577,11 @@ impl<S: Store> Service<S> {
                     ErrorCode::Denied,
                     "invite_revoked",
                     "the invitation was withdrawn",
+                ),
+                Some("suspended") => told(
+                    ErrorCode::Denied,
+                    "suspended",
+                    "this account is suspended here",
                 ),
                 _ => told(
                     ErrorCode::Unauthenticated,
@@ -331,21 +599,14 @@ impl<S: Store> Service<S> {
     ) -> Result<CreateResponse, Fail> {
         self.store.transact(|rows| {
             let now = self.clock.now();
-            let session = session(rows, token, now)?;
+            let session = player(rows, token, now)?;
             check_name("name", &request.name, 64)?;
             check_name("nickname", &request.nickname, 32)?;
             check_compatibility(&request.compatibility)?;
             if !(2..=6).contains(&request.capacity) {
                 return invalid("capacity", "a room takes 2 to 6 people");
             }
-            if request.visibility == Visibility::Friends {
-                return told(
-                    ErrorCode::Unavailable,
-                    "not_supported",
-                    "friends-only rooms are not available yet",
-                );
-            }
-            if request.region != self.region {
+            if request.region != self.setup.region {
                 return told(
                     ErrorCode::Unavailable,
                     "region",
@@ -366,11 +627,13 @@ impl<S: Store> Service<S> {
                 revision: 1,
                 empty_since: None,
                 created_at: now,
+                locked: false,
+                password_hash: None,
             };
             rows.put_room(&room)?;
             let mut table = Table {
                 rows,
-                timing: &self.timing,
+                timing: &self.setup.timing,
                 now,
                 room,
                 seats: Vec::new(),
@@ -380,7 +643,7 @@ impl<S: Store> Service<S> {
                 &mut table,
                 NewSeat {
                     nickname: request.nickname.clone(),
-                    account_id: Some(session.account_id),
+                    account_id: Some(session.account_id.clone()),
                     invite_id: None,
                     request_hash: None,
                 },
@@ -388,26 +651,9 @@ impl<S: Store> Service<S> {
             table.room.host_id = Some(seat.player_id.clone());
             rows.put_room(&table.room)?;
             Ok(CreateResponse {
-                room: table.view(),
+                room: table.view(Some(&session.account_id))?,
                 seat,
             })
-        })
-    }
-
-    pub fn list(&self, token: Option<&str>) -> Result<ListResponse, Fail> {
-        self.store.transact(|rows| {
-            let now = self.clock.now();
-            session(rows, token, now)?;
-            let mut rooms = Vec::new();
-            for id in rows.room_ids()? {
-                if let Some(table) = settle(rows, &self.timing, &id, now)? {
-                    let public = table.room.visibility == Visibility::Public;
-                    if public && !table.seats.is_empty() {
-                        rooms.push(table.summary());
-                    }
-                }
-            }
-            Ok(ListResponse { rooms })
         })
     }
 
@@ -416,13 +662,19 @@ impl<S: Store> Service<S> {
         &'a self,
         rows: &'a dyn Rows,
         code: &str,
+        account_id: Option<&str>,
         now: i64,
     ) -> Result<(Table<'a>, Invite), Fail> {
         let hash = secret::invite_hash(code);
         if let Some(invite) = rows.invite_by_code(&hash)? {
-            if let Some(table) = settle(rows, &self.timing, &invite.room_id, now)? {
+            if let Some(table) = self.table(rows, &invite.room_id, now)? {
                 // again, settling may have given a use back
-                if let Some(invite) = rows.invite_by_code(&hash)? {
+                let invite = rows.invite_by_code(&hash)?;
+                let hidden = match account_id {
+                    Some(account_id) => table.is_hidden(account_id)?,
+                    None => false,
+                };
+                if let Some(invite) = invite.filter(|_| !hidden) {
                     return Ok((table, invite));
                 }
             }
@@ -432,11 +684,14 @@ impl<S: Store> Service<S> {
 
     pub fn resolve_invite(
         &self,
+        token: Option<&str>,
         request: &ResolveInviteRequest,
     ) -> Result<ResolveInviteResponse, Fail> {
         self.store.transact(|rows| {
             let now = self.clock.now();
-            let (table, invite) = self.invited(rows, &request.code, now)?;
+            // needs no account, but one that is there is minded
+            let account = session(rows, token, now).ok().map(|it| it.account_id);
+            let (table, invite) = self.invited(rows, &request.code, account.as_deref(), now)?;
             usable(&invite, now)?;
             Ok(ResolveInviteResponse {
                 room: table.summary(),
@@ -450,123 +705,106 @@ impl<S: Store> Service<S> {
         token: Option<&str>,
         request: &ReserveRequest,
     ) -> Result<ReserveResponse, Fail> {
-        self.store.transact(|rows| {
+        check_name("nickname", &request.nickname, 32)?;
+        check_compatibility(&request.compatibility)?;
+        check_request_id(&request.request_id)?;
+        self.with_password(request.password.as_deref(), |rows, typed| {
             let now = self.clock.now();
-            check_name("nickname", &request.nickname, 32)?;
-            check_compatibility(&request.compatibility)?;
-            if !(22..=64).contains(&request.request_id.len()) {
-                return invalid("request_id", "request_id takes 22 to 64 characters");
-            }
             // a session that isn't valid is an error, not a guest
-            let account = match token {
-                Some(_) => Some(session(rows, token, now)?.account_id),
+            let account_id = match token {
+                Some(_) => Some(player(rows, token, now)?.account_id),
                 None => None,
             };
-            let (mut table, invite) = match &request.target {
+            let mut invite = None;
+            let mut vouched = false;
+            let mut table = match &request.target {
                 Target::InviteCode(code) => {
-                    let (table, invite) = self.invited(rows, code, now)?;
-                    (table, Some(invite))
+                    let (table, found) = self.invited(rows, code, account_id.as_deref(), now)?;
+                    invite = Some(found);
+                    table
                 }
-                Target::InvitationId(_) => {
-                    return told(
-                        ErrorCode::NotFound,
-                        "invitation",
-                        "there is no such invitation",
-                    );
-                }
-                Target::RoomId(id) => {
-                    let table = settle(rows, &self.timing, id, now)?
-                        .filter(|table| table.room.visibility == Visibility::Public);
-                    let Some(table) = table else {
-                        // a private room doesn't say that it exists
-                        return told(ErrorCode::NotFound, "room", "there is no such room");
+                Target::InvitationId(id) => {
+                    let account_id = match &account_id {
+                        Some(account_id) => account_id,
+                        None => return no_invitation(),
                     };
-                    (table, None)
+                    let (table, invitation) = self.invitation(rows, id, account_id, now)?;
+                    vouched = invitation.vouched;
+                    table
                 }
+                Target::RoomId(id) => self.by_id(rows, id, account_id.as_deref(), now)?,
             };
-            if table.room.visibility == Visibility::Public && account.is_none() {
-                return told(
-                    ErrorCode::Denied,
-                    "account_required",
-                    "public rooms need a signed-in account",
-                );
-            }
-
-            let request_hash = secret::hash(&request.request_id);
-            let same = table.seats.iter().position(|seat| {
-                seat.account_id == account
-                    && (account.is_some() || seat.request_hash.as_ref() == Some(&request_hash))
-            });
-            if let Some(at) = same {
-                // the answer got lost, or the account comes from elsewhere: the
-                // same seat, and the old token ends
-                let token = secret::token(SEAT_PREFIX)?;
-                let seat = &mut table.seats[at];
-                seat.token_hash = secret::hash(&token);
-                seat.request_hash = Some(request_hash);
-                rows.put_seat(seat)?;
-                return Ok(ReserveResponse {
-                    seat: self.seat_answer(seat, token, now),
-                    room: table.view(),
-                });
-            }
-
-            if let Some(invite) = &invite {
-                usable(invite, now)?;
-            }
-            if table.room.compatibility != request.compatibility {
-                return Err(Fail::Told(ErrorBody {
-                    code: ErrorCode::Incompatible,
-                    reason: "profile".into(),
-                    message: "the room plays with another setup".into(),
-                    expected: Some(table.room.compatibility.clone()),
-                    retry_after_ms: None,
-                }));
-            }
-            if table.seats.len() >= table.room.capacity as usize {
-                return told(ErrorCode::Full, "room", "the room is full");
-            }
-            let key = nickname_key(&request.nickname);
-            if table.seats.iter().any(|seat| seat.nickname_key == key) {
-                return told(
-                    ErrorCode::Conflict,
-                    "nickname_taken",
-                    "someone in the room has that nickname",
-                );
-            }
-            let invite_id = invite.as_ref().map(|invite| invite.id.clone());
-            if let Some(mut invite) = invite {
-                invite.uses += 1;
-                rows.put_invite(&invite)?;
-            }
-            let seat = self.take_seat(
-                &mut table,
-                NewSeat {
-                    nickname: request.nickname.clone(),
-                    account_id: account,
-                    invite_id,
-                    request_hash: Some(request_hash),
-                },
-            )?;
-            table.finish()?;
-            Ok(ReserveResponse {
-                room: table.view(),
-                seat,
+            let who = Newcomer {
+                account_id: account_id.clone(),
+                nickname: &request.nickname,
+                compatibility: &request.compatibility,
+                request_hash: secret::hash(&request.request_id),
+                invite,
+                vouched,
+                friend_ids: &[],
+            };
+            Ok(match self.enter(&mut table, who, typed)? {
+                Entry::Compare(hash) => Entry::Compare(hash),
+                Entry::Done(seat) => Entry::Done(ReserveResponse {
+                    room: table.view(account_id.as_deref())?,
+                    seat,
+                }),
             })
         })
     }
 
+    /// A room somebody names. One that isn't for them doesn't say it exists.
+    pub(crate) fn by_id<'a>(
+        &'a self,
+        rows: &'a dyn Rows,
+        room_id: &str,
+        account_id: Option<&str>,
+        now: i64,
+    ) -> Result<Table<'a>, Fail> {
+        if let Some(table) = self.table(rows, room_id, now)? {
+            let public = table.room.visibility == Visibility::Public;
+            let known = match account_id {
+                // it is only told to sign in
+                None => public,
+                Some(account_id) => {
+                    let member = table.room.visibility != Visibility::Invite
+                        && table.seat_of_account(account_id).is_some();
+                    member || table.is_open_to(account_id)?
+                }
+            };
+            if known {
+                return Ok(table);
+            }
+        }
+        told(ErrorCode::NotFound, "room", "there is no such room")
+    }
+
     /// Join and reconnect: a new grant for the seat, the last one ends.
-    pub fn admission(&self, token: Option<&str>) -> Result<AdmissionResponse, Fail> {
+    pub fn admission(
+        &self,
+        token: Option<&str>,
+        request: &JoinRequest,
+    ) -> Result<AdmissionResponse, Fail> {
         self.with_seat(token, |table, at| {
             let now = table.now;
+            let room = table.view_from(at)?;
+            if !table.seats[at].was_connected
+                && room.members.iter().any(|member| member.blocked)
+                && request.seen_revision != Some(room.summary.revision)
+            {
+                return told(
+                    ErrorCode::Conflict,
+                    "blocked_player",
+                    "somebody you blocked is in the room, look at it again before joining",
+                );
+            }
             self.relay_answers(now)?;
             let grant = secret::token(GRANT_PREFIX)?;
-            let mut expires = now + self.timing.grant_ms;
+            let mut expires = now + self.setup.timing.grant_ms;
             let seat = &mut table.seats[at];
             if !seat.was_connected {
-                let last = seat.reserved_at + self.timing.longest_reservation_ms;
-                seat.hold_until = Some((now + self.timing.reservation_ms).min(last));
+                let last = seat.reserved_at + self.setup.timing.longest_reservation_ms;
+                seat.hold_until = Some((now + self.setup.timing.reservation_ms).min(last));
             }
             if let Some(until) = seat.hold_until {
                 expires = expires.min(until);
@@ -575,15 +813,12 @@ impl<S: Store> Service<S> {
             seat.grant_expires_at = Some(expires);
             table.rows.put_seat(seat)?;
             let grant = Grant {
-                relay: self.relay.clone(),
+                relay: self.setup.relay.clone(),
                 grant,
                 nickname: seat.nickname.clone(),
                 expires_in_ms: left(expires, now),
             };
-            Ok(AdmissionResponse {
-                room: table.view(),
-                grant,
-            })
+            Ok(AdmissionResponse { room, grant })
         })
     }
 
@@ -596,7 +831,11 @@ impl<S: Store> Service<S> {
     }
 
     pub fn seat_room(&self, token: Option<&str>) -> Result<RoomResponse, Fail> {
-        self.with_seat(token, |table, _| Ok(RoomResponse { room: table.view() }))
+        self.with_seat(token, |table, at| {
+            Ok(RoomResponse {
+                room: table.view_from(at)?,
+            })
+        })
     }
 
     pub fn create_invite(
@@ -611,6 +850,13 @@ impl<S: Store> Service<S> {
                     ErrorCode::Conflict,
                     "public_room",
                     "public rooms take no invitations",
+                );
+            }
+            if table.room.visibility == Visibility::Friends {
+                return told(
+                    ErrorCode::Conflict,
+                    "friends_room",
+                    "friends come without a code",
                 );
             }
             if !(1..=16).contains(&request.uses) {
@@ -648,6 +894,7 @@ impl<S: Store> Service<S> {
     ) -> Result<RoomResponse, Fail> {
         self.with_seat(token, |table, at| {
             table.only_host(at)?;
+            let own = table.seats[at].account_id.clone();
             let invite = table.rows.invite(&request.invite_id)?;
             let Some(mut invite) = invite.filter(|invite| invite.room_id == table.room.id) else {
                 return told(ErrorCode::NotFound, "invite", "there is no such invitation");
@@ -662,7 +909,9 @@ impl<S: Store> Service<S> {
                 table.end_seat(unused, "invite_revoked")?;
             }
             table.finish()?;
-            Ok(RoomResponse { room: table.view() })
+            Ok(RoomResponse {
+                room: table.view(own.as_deref())?,
+            })
         })
     }
 
@@ -673,6 +922,7 @@ impl<S: Store> Service<S> {
     ) -> Result<RoomResponse, Fail> {
         self.with_seat(token, |table, at| {
             table.only_host(at)?;
+            let own = table.seats[at].account_id.clone();
             let Some(to) = table.seat_of(&request.player_id) else {
                 return no_member();
             };
@@ -687,7 +937,9 @@ impl<S: Store> Service<S> {
                 table.give_host(request.player_id.clone());
                 table.finish()?;
             }
-            Ok(RoomResponse { room: table.view() })
+            Ok(RoomResponse {
+                room: table.view(own.as_deref())?,
+            })
         })
     }
 
@@ -698,36 +950,74 @@ impl<S: Store> Service<S> {
     ) -> Result<RoomResponse, Fail> {
         self.with_seat(token, |table, at| {
             table.only_host(at)?;
-            match table.seat_of(&request.player_id) {
+            let own = table.seats[at].account_id.clone();
+            let other = match table.seat_of(&request.player_id) {
                 None => return no_member(),
-                Some(own) if own == at => return invalid("player_id", "leave instead"),
-                Some(other) => table.end_seat(other, "removed")?,
+                Some(other) if other == at => return invalid("player_id", "leave instead"),
+                Some(other) => other,
+            };
+            let (account, invite) = {
+                let seat = &table.seats[other];
+                (seat.account_id.clone(), seat.invite_id.clone())
+            };
+            table.end_seat(other, "removed")?;
+            // a guest is nobody in particular, all there is to stop is the code,
+            // and an account could sign out and be a guest
+            if let Some(mut invite) = invite
+                .map(|id| table.rows.invite(&id))
+                .transpose()?
+                .flatten()
+            {
+                invite.revoked = true;
+                table.rows.put_invite(&invite)?;
+            }
+            if let Some(account) = account {
+                table.rows.bar(&table.room.id, &account)?;
+                for invitation in table.rows.invitations_to(&account)? {
+                    if invitation.room_id == table.room.id {
+                        table.rows.drop_invitation(&invitation.id)?;
+                    }
+                }
             }
             table.finish()?;
-            Ok(RoomResponse { room: table.view() })
+            Ok(RoomResponse {
+                room: table.view(own.as_deref())?,
+            })
         })
     }
 
     /// What is due in every room, and forgetting what is over.
     pub fn tick(&self) -> Result<(), Fail> {
         let rooms = self.store.transact(|rows| {
-            rows.purge(self.clock.now())?;
+            rows.purge(self.clock.now(), &self.setup.retention)?;
             rows.room_ids()
         })?;
         for id in rooms {
             self.store
-                .transact(|rows| settle(rows, &self.timing, &id, self.clock.now()).map(drop))?;
+                .transact(|rows| self.table(rows, &id, self.clock.now()).map(drop))?;
+            // apart, so a round can't keep a room from what is due
+            if let Err(Fail::Broken(why)) = self.end_rounds(&id) {
+                log::error!("a round could not be ended, {why}");
+            }
         }
         Ok(())
     }
 }
 
-fn no_member<T>() -> Result<T, Fail> {
+pub(crate) fn no_invitation<T>() -> Result<T, Fail> {
+    told(
+        ErrorCode::NotFound,
+        "invitation",
+        "there is no such invitation",
+    )
+}
+
+pub(crate) fn no_member<T>() -> Result<T, Fail> {
     told(ErrorCode::NotFound, "player", "there is no such member")
 }
 
 /// Whether an invitation still lets somebody new in.
-fn usable(invite: &Invite, now: i64) -> Result<(), Fail> {
+pub(crate) fn usable(invite: &Invite, now: i64) -> Result<(), Fail> {
     if invite.revoked {
         return told(
             ErrorCode::Denied,

@@ -8,13 +8,16 @@ use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, ValueRe
 use rusqlite::{params, Connection, OptionalExtension, Params, Row, ToSql, TransactionBehavior};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
-use uprising_contract::{Compatibility, ProviderName};
+use uprising_contract::{Compatibility, Figure, ModeStatistics, ProviderName, WeaponStatistics};
 
-use crate::service::Fail;
-use crate::store::{Flow, Identity, Invite, Kept, Proved, Room, Rows, Seat, Session, Store};
+use crate::service::{Fail, Retention};
+use crate::store::*;
 
 /// In order. One that has been released is never edited, a change is a new file.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_first.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_first.sql"),
+    include_str!("../migrations/0002_public.sql"),
+];
 
 pub struct Sqlite(Mutex<Connection>);
 
@@ -182,6 +185,8 @@ fn room(row: &Row) -> rusqlite::Result<Room> {
         revision: row.get("revision")?,
         empty_since: row.get("empty_since")?,
         created_at: row.get("created_at")?,
+        locked: row.get("locked")?,
+        password_hash: row.get("password_hash")?,
     })
 }
 
@@ -220,9 +225,164 @@ fn seat(row: &Row) -> rusqlite::Result<Seat> {
     })
 }
 
+fn account(row: &Row) -> rusqlite::Result<Account> {
+    Ok(Account {
+        id: row.get("id")?,
+        friend_code: row.get("friend_code")?,
+        name: row.get("name")?,
+        seen_at: row.get("seen_at")?,
+        appear_offline: row.get("appear_offline")?,
+        discoverable: row.get("discoverable")?,
+        role: row.get::<_, Text<_>>("role")?.0,
+        statistics: row.get("statistics")?,
+    })
+}
+
+fn past_player(row: &Row) -> rusqlite::Result<PastPlayer> {
+    Ok(PastPlayer {
+        player_id: row.get("player_id")?,
+        room_id: row.get("room_id")?,
+        account_id: row.get("account_id")?,
+        nickname: row.get("nickname")?,
+        from_at: row.get("from_at")?,
+        until_at: row.get("until_at")?,
+    })
+}
+
+fn friend_request(row: &Row) -> rusqlite::Result<FriendRequest> {
+    Ok(FriendRequest {
+        id: row.get("id")?,
+        from_id: row.get("from_id")?,
+        to_id: row.get("to_id")?,
+        created_at: row.get("created_at")?,
+    })
+}
+
+fn block(row: &Row) -> rusqlite::Result<Block> {
+    Ok(Block {
+        id: row.get("id")?,
+        by_id: row.get("by_id")?,
+        who_id: row.get("who_id")?,
+        name: row.get("name")?,
+        created_at: row.get("created_at")?,
+    })
+}
+
+fn invitation(row: &Row) -> rusqlite::Result<Invitation> {
+    Ok(Invitation {
+        id: row.get("id")?,
+        room_id: row.get("room_id")?,
+        from_id: row.get("from_id")?,
+        to_id: row.get("to_id")?,
+        vouched: row.get("vouched")?,
+        expires_at: row.get("expires_at")?,
+        seat_until: row.get("seat_until")?,
+    })
+}
+
+fn report(row: &Row) -> rusqlite::Result<Report> {
+    Ok(Report {
+        id: row.get("id")?,
+        reporter_id: row.get("reporter_id")?,
+        account_id: row.get("account_id")?,
+        room_id: row.get("room_id")?,
+        nickname: row.get("nickname")?,
+        kind: row.get::<_, Text<_>>("kind")?.0,
+        note: row.get("note")?,
+        created_at: row.get("created_at")?,
+        closed_at: row.get("closed_at")?,
+    })
+}
+
+fn suspension(row: &Row) -> rusqlite::Result<Suspension> {
+    Ok(Suspension {
+        id: row.get("id")?,
+        account_id: row.get("account_id")?,
+        reason: row.get("reason")?,
+        created_at: row.get("created_at")?,
+        expires_at: row.get("expires_at")?,
+        lifted: row.get("lifted")?,
+        appeal: row.get("appeal")?,
+        appeal_at: row.get("appeal_at")?,
+        appeal_turned_down: row.get("appeal_turned_down")?,
+    })
+}
+
+fn audit(row: &Row) -> rusqlite::Result<Audit> {
+    Ok(Audit {
+        at: row.get("at")?,
+        actor: row.get("actor")?,
+        action: row.get("action")?,
+        target: row.get("target")?,
+        note: row.get("note")?,
+    })
+}
+
+fn round(row: &Row) -> rusqlite::Result<Round> {
+    Ok(Round {
+        id: row.get("id")?,
+        room_id: row.get("room_id")?,
+        number: row.get("number")?,
+        started_at: row.get("started_at")?,
+        results_until: row.get("results_until")?,
+        counted: row.get("counted")?,
+    })
+}
+
+fn round_player(row: &Row) -> rusqlite::Result<RoundPlayer> {
+    Ok(RoundPlayer {
+        round_id: row.get("round_id")?,
+        player_id: row.get("player_id")?,
+        account_id: row.get("account_id")?,
+        result_hash: row.get("result_hash")?,
+        result: row.get("result")?,
+    })
+}
+
+fn round_flag(row: &Row) -> rusqlite::Result<RoundFlag> {
+    Ok(RoundFlag {
+        round_id: row.get("round_id")?,
+        account_id: row.get("account_id")?,
+        flag: row.get("flag")?,
+        at: row.get("at")?,
+    })
+}
+
+fn mode_statistics(row: &Row) -> rusqlite::Result<ModeStatistics> {
+    let figure = |name: &str| -> rusqlite::Result<Figure> {
+        Ok(Figure {
+            total: row.get(name)?,
+            rounds: row.get(format!("{name}_rounds").as_str())?,
+        })
+    };
+    Ok(ModeStatistics {
+        mode: row.get::<_, Text<_>>("mode")?.0,
+        rounds: row.get("rounds")?,
+        won: row.get("won")?,
+        lost: row.get("lost")?,
+        drew: row.get("drew")?,
+        left: row.get("left")?,
+        outcome_rounds: row.get("outcome_rounds")?,
+        place: figure("place")?,
+        kills: figure("kills")?,
+        deaths: figure("deaths")?,
+        playtime_ms: figure("playtime_ms")?,
+    })
+}
+
+fn weapon_statistics(row: &Row) -> rusqlite::Result<WeaponStatistics> {
+    Ok(WeaponStatistics {
+        weapon: row.get("weapon")?,
+        rounds: row.get("rounds")?,
+    })
+}
+
 impl Rows for Open<'_> {
     fn put_account(&self, id: &str, now: i64) -> Kept<()> {
-        self.run("INSERT INTO accounts VALUES (?, ?)", params![id, now])?;
+        self.run(
+            "INSERT INTO accounts (id, created_at) VALUES (?, ?)",
+            params![id, now],
+        )?;
         Ok(())
     }
 
@@ -371,11 +531,13 @@ impl Rows for Open<'_> {
     fn put_room(&self, room: &Room) -> Kept<()> {
         self.run(
             "INSERT INTO rooms (id, name, visibility, mode, region, protocol, profile, capacity,
-                                host_id, host_epoch, revision, empty_since, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                host_id, host_epoch, revision, empty_since, created_at, locked,
+                                password_hash)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (id) DO UPDATE SET
                  host_id = excluded.host_id, host_epoch = excluded.host_epoch,
-                 revision = excluded.revision, empty_since = excluded.empty_since",
+                 revision = excluded.revision, empty_since = excluded.empty_since,
+                 locked = excluded.locked, password_hash = excluded.password_hash",
             params![
                 room.id,
                 room.name,
@@ -389,7 +551,9 @@ impl Rows for Open<'_> {
                 room.host_epoch,
                 room.revision,
                 room.empty_since,
-                room.created_at
+                room.created_at,
+                room.locked,
+                room.password_hash
             ],
         )?;
         Ok(())
@@ -416,7 +580,8 @@ impl Rows for Open<'_> {
         self.run(
             "INSERT INTO invites (id, room_id, code_hash, most_uses, uses, expires_at, revoked)
              VALUES (?, ?, ?, ?, ?, ?, ?)
-             ON CONFLICT (id) DO UPDATE SET uses = excluded.uses, revoked = excluded.revoked",
+             ON CONFLICT (id) DO UPDATE SET uses = excluded.uses,
+                 revoked = excluded.revoked, code_hash = excluded.code_hash",
             params![
                 invite.id,
                 invite.room_id,
@@ -524,13 +689,513 @@ impl Rows for Open<'_> {
         Ok(())
     }
 
-    fn purge(&self, now: i64) -> Kept<()> {
-        self.run("DELETE FROM sessions WHERE expires_at <= ?", [now])?;
+    fn account(&self, id: &str) -> Kept<Option<Account>> {
+        self.one("SELECT * FROM accounts WHERE id = ?", [id], account)
+    }
+
+    fn account_by_code(&self, friend_code: &str) -> Kept<Option<Account>> {
+        self.one(
+            "SELECT * FROM accounts WHERE friend_code = ?",
+            [friend_code],
+            account,
+        )
+    }
+
+    fn change_account(&self, account: &Account) -> Kept<()> {
+        self.run(
+            "UPDATE accounts SET friend_code = ?, name = ?, seen_at = ?, appear_offline = ?,
+                 discoverable = ?, role = ?, statistics = ?
+             WHERE id = ?",
+            params![
+                account.friend_code,
+                account.name,
+                account.seen_at,
+                account.appear_offline,
+                account.discoverable,
+                Text(account.role),
+                account.statistics,
+                account.id
+            ],
+        )?;
+        Ok(())
+    }
+
+    fn drop_account(&self, id: &str) -> Kept<()> {
+        self.run("DELETE FROM accounts WHERE id = ?", [id])?;
+        Ok(())
+    }
+
+    fn fact(&self, name: &str, value: &str) -> Kept<String> {
+        self.run("INSERT OR IGNORE INTO facts VALUES (?, ?)", [name, value])?;
+        let there = self.one("SELECT value FROM facts WHERE name = ?", [name], |row| {
+            row.get(0)
+        })?;
+        Ok(there.unwrap_or_default())
+    }
+
+    fn seat(&self, player_id: &str) -> Kept<Option<Seat>> {
+        self.one("SELECT * FROM seats WHERE player_id = ?", [player_id], seat)
+    }
+
+    fn seats_of(&self, account_id: &str) -> Kept<Vec<Seat>> {
+        self.all(
+            "SELECT * FROM seats WHERE account_id = ? ORDER BY reserved_at",
+            [account_id],
+            seat,
+        )
+    }
+
+    fn invites(&self, room_id: &str) -> Kept<Vec<Invite>> {
+        self.all(
+            "SELECT * FROM invites WHERE room_id = ? ORDER BY expires_at, id",
+            [room_id],
+            invite,
+        )
+    }
+
+    fn bar(&self, room_id: &str, account_id: &str) -> Kept<()> {
+        self.run(
+            "INSERT OR IGNORE INTO room_bars VALUES (?, ?)",
+            [room_id, account_id],
+        )?;
+        Ok(())
+    }
+
+    fn unbar(&self, room_id: &str, account_id: &str) -> Kept<()> {
+        self.run(
+            "DELETE FROM room_bars WHERE room_id = ? AND account_id = ?",
+            [room_id, account_id],
+        )?;
+        Ok(())
+    }
+
+    fn is_barred(&self, room_id: &str, account_id: &str) -> Kept<bool> {
+        let found = self.one(
+            "SELECT 1 FROM room_bars WHERE room_id = ? AND account_id = ?",
+            [room_id, account_id],
+            |_| Ok(()),
+        )?;
+        Ok(found.is_some())
+    }
+
+    fn put_past_player(&self, it: &PastPlayer) -> Kept<()> {
+        self.run(
+            "INSERT INTO past_players (player_id, room_id, account_id, nickname, from_at, until_at) VALUES (?, ?, ?, ?, ?, ?)",
+            params![it.player_id, it.room_id, it.account_id, it.nickname, it.from_at, it.until_at],
+        )?;
+        Ok(())
+    }
+
+    fn past_player(&self, player_id: &str) -> Kept<Option<PastPlayer>> {
+        self.one(
+            "SELECT * FROM past_players WHERE player_id = ?",
+            [player_id],
+            past_player,
+        )
+    }
+
+    fn past_players(&self, room_id: &str, account_id: &str) -> Kept<Vec<PastPlayer>> {
+        self.all(
+            "SELECT * FROM past_players WHERE room_id = ? AND account_id = ?",
+            [room_id, account_id],
+            past_player,
+        )
+    }
+
+    fn friends(&self, account_id: &str) -> Kept<Vec<String>> {
+        self.all(
+            "SELECT friend_id FROM friendships WHERE account_id = ? ORDER BY friend_id",
+            [account_id],
+            |row| row.get(0),
+        )
+    }
+
+    fn are_friends(&self, one: &str, other: &str) -> Kept<bool> {
+        let found = self.one(
+            "SELECT 1 FROM friendships WHERE account_id = ? AND friend_id = ?",
+            [one, other],
+            |_| Ok(()),
+        )?;
+        Ok(found.is_some())
+    }
+
+    fn put_friends(&self, one: &str, other: &str) -> Kept<()> {
+        self.run(
+            "INSERT OR IGNORE INTO friendships VALUES (?, ?), (?, ?)",
+            [one, other, other, one],
+        )?;
+        Ok(())
+    }
+
+    fn drop_friends(&self, one: &str, other: &str) -> Kept<()> {
+        self.run(
+            "DELETE FROM friendships WHERE (account_id, friend_id) IN (VALUES (?, ?), (?, ?))",
+            [one, other, other, one],
+        )?;
+        Ok(())
+    }
+
+    fn friend_requests(&self, account_id: &str) -> Kept<Vec<FriendRequest>> {
+        self.all(
+            "SELECT * FROM friend_requests WHERE ? IN (from_id, to_id) ORDER BY created_at, id",
+            [account_id],
+            friend_request,
+        )
+    }
+
+    fn put_friend_request(&self, it: &FriendRequest) -> Kept<()> {
+        self.run(
+            "INSERT INTO friend_requests (id, from_id, to_id, created_at) VALUES (?, ?, ?, ?)",
+            params![it.id, it.from_id, it.to_id, it.created_at],
+        )?;
+        Ok(())
+    }
+
+    fn drop_friend_requests(&self, one: &str, other: &str) -> Kept<()> {
+        self.run(
+            "DELETE FROM friend_requests WHERE (from_id, to_id) IN (VALUES (?, ?), (?, ?))",
+            [one, other, other, one],
+        )?;
+        Ok(())
+    }
+
+    fn blocks(&self, by_id: &str) -> Kept<Vec<Block>> {
+        self.all(
+            "SELECT * FROM blocks WHERE by_id = ? ORDER BY created_at, id",
+            [by_id],
+            block,
+        )
+    }
+
+    fn is_blocked(&self, one: &str, other: &str) -> Kept<bool> {
+        let found = self.one(
+            "SELECT 1 FROM blocks WHERE (by_id, who_id) IN (VALUES (?, ?), (?, ?))",
+            [one, other, other, one],
+            |_| Ok(()),
+        )?;
+        Ok(found.is_some())
+    }
+
+    fn put_block(&self, it: &Block) -> Kept<()> {
+        self.run(
+            "INSERT INTO blocks (id, by_id, who_id, name, created_at) VALUES (?, ?, ?, ?, ?)",
+            params![it.id, it.by_id, it.who_id, it.name, it.created_at],
+        )?;
+        Ok(())
+    }
+
+    fn drop_block(&self, id: &str) -> Kept<()> {
+        self.run("DELETE FROM blocks WHERE id = ?", [id])?;
+        Ok(())
+    }
+
+    fn invitation(&self, id: &str) -> Kept<Option<Invitation>> {
+        self.one("SELECT * FROM invitations WHERE id = ?", [id], invitation)
+    }
+
+    fn invitations_to(&self, account_id: &str) -> Kept<Vec<Invitation>> {
+        self.all(
+            "SELECT * FROM invitations WHERE to_id = ? ORDER BY expires_at, id",
+            [account_id],
+            invitation,
+        )
+    }
+
+    fn invitations_into(&self, room_id: &str) -> Kept<Vec<Invitation>> {
+        self.all(
+            "SELECT * FROM invitations WHERE room_id = ?",
+            [room_id],
+            invitation,
+        )
+    }
+
+    fn put_invitation(&self, it: &Invitation) -> Kept<()> {
+        self.run(
+            "INSERT INTO invitations (id, room_id, from_id, to_id, vouched, expires_at, seat_until) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (room_id, to_id) DO UPDATE SET id = excluded.id, from_id = excluded.from_id, vouched = excluded.vouched, expires_at = excluded.expires_at, seat_until = excluded.seat_until",
+            params![it.id, it.room_id, it.from_id, it.to_id, it.vouched, it.expires_at, it.seat_until],
+        )?;
+        Ok(())
+    }
+
+    fn drop_invitation(&self, id: &str) -> Kept<()> {
+        self.run("DELETE FROM invitations WHERE id = ?", [id])?;
+        Ok(())
+    }
+
+    fn drop_invitations_between(&self, one: &str, other: &str) -> Kept<()> {
+        self.run(
+            "DELETE FROM invitations WHERE (from_id, to_id) IN (VALUES (?, ?), (?, ?))",
+            [one, other, other, one],
+        )?;
+        Ok(())
+    }
+
+    fn report(&self, id: &str) -> Kept<Option<Report>> {
+        self.one("SELECT * FROM reports WHERE id = ?", [id], report)
+    }
+
+    fn open_reports(&self) -> Kept<Vec<Report>> {
+        self.all(
+            "SELECT * FROM reports WHERE closed_at IS NULL ORDER BY created_at, id",
+            [],
+            report,
+        )
+    }
+
+    fn put_report(&self, it: &Report) -> Kept<()> {
+        self.run(
+            "INSERT INTO reports (id, reporter_id, account_id, room_id, nickname, kind, note, created_at, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET closed_at = excluded.closed_at",
+            params![it.id, it.reporter_id, it.account_id, it.room_id, it.nickname, Text(it.kind), it.note, it.created_at, it.closed_at],
+        )?;
+        Ok(())
+    }
+
+    fn suspension(&self, id: &str) -> Kept<Option<Suspension>> {
+        self.one("SELECT * FROM suspensions WHERE id = ?", [id], suspension)
+    }
+
+    fn suspensions_of(&self, account_id: &str) -> Kept<Vec<Suspension>> {
+        self.all(
+            "SELECT * FROM suspensions WHERE account_id = ? ORDER BY created_at, id",
+            [account_id],
+            suspension,
+        )
+    }
+
+    fn appealed(&self) -> Kept<Vec<Suspension>> {
+        self.all("SELECT * FROM suspensions WHERE appeal IS NOT NULL AND NOT appeal_turned_down AND NOT lifted ORDER BY appeal_at, id", [], suspension)
+    }
+
+    fn put_suspension(&self, it: &Suspension) -> Kept<()> {
+        self.run(
+            "INSERT INTO suspensions (id, account_id, reason, created_at, expires_at, lifted, appeal, appeal_at, appeal_turned_down) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET lifted = excluded.lifted, appeal = excluded.appeal, appeal_at = excluded.appeal_at, appeal_turned_down = excluded.appeal_turned_down",
+            params![it.id, it.account_id, it.reason, it.created_at, it.expires_at, it.lifted, it.appeal, it.appeal_at, it.appeal_turned_down],
+        )?;
+        Ok(())
+    }
+
+    fn suspended_identity(&self, hash: &str) -> Kept<Option<(String, Option<i64>)>> {
+        self.one(
+            "SELECT reason, expires_at FROM suspended_identities WHERE identity_hash = ?",
+            [hash],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+    }
+
+    fn put_suspended_identity(
+        &self,
+        hash: &str,
+        reason: &str,
+        expires_at: Option<i64>,
+    ) -> Kept<()> {
+        self.run(
+            "INSERT OR REPLACE INTO suspended_identities VALUES (?, ?, ?)",
+            params![hash, reason, expires_at],
+        )?;
+        Ok(())
+    }
+
+    fn drop_suspended_identity(&self, hash: &str) -> Kept<()> {
+        self.run(
+            "DELETE FROM suspended_identities WHERE identity_hash = ?",
+            [hash],
+        )?;
+        Ok(())
+    }
+
+    fn audit(&self) -> Kept<Vec<Audit>> {
+        self.all(
+            "SELECT * FROM audit ORDER BY number DESC LIMIT 200",
+            [],
+            audit,
+        )
+    }
+
+    fn put_audit(&self, it: &Audit) -> Kept<()> {
+        self.run(
+            "INSERT INTO audit (at, actor, action, target, note) VALUES (?, ?, ?, ?, ?)",
+            params![it.at, it.actor, it.action, it.target, it.note],
+        )?;
+        Ok(())
+    }
+
+    fn round(&self, room_id: &str) -> Kept<Option<Round>> {
+        self.one(
+            "SELECT * FROM rounds WHERE room_id = ? ORDER BY number DESC LIMIT 1",
+            [room_id],
+            round,
+        )
+    }
+
+    fn open_rounds(&self, room_id: &str) -> Kept<Vec<Round>> {
+        self.all(
+            "SELECT * FROM rounds WHERE room_id = ? AND counted IS NULL ORDER BY number",
+            [room_id],
+            round,
+        )
+    }
+
+    fn round_by_id(&self, id: &str) -> Kept<Option<Round>> {
+        self.one("SELECT * FROM rounds WHERE id = ?", [id], round)
+    }
+
+    fn put_round(&self, it: &Round) -> Kept<()> {
+        self.run(
+            "INSERT INTO rounds (id, room_id, number, started_at, results_until, counted) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET results_until = excluded.results_until, counted = excluded.counted",
+            params![it.id, it.room_id, it.number, it.started_at, it.results_until, it.counted],
+        )?;
+        Ok(())
+    }
+
+    fn round_players(&self, round_id: &str) -> Kept<Vec<RoundPlayer>> {
+        self.all(
+            "SELECT * FROM round_players WHERE round_id = ? ORDER BY player_id",
+            [round_id],
+            round_player,
+        )
+    }
+
+    fn put_round_player(&self, it: &RoundPlayer) -> Kept<()> {
+        self.run(
+            "INSERT INTO round_players (round_id, player_id, account_id, result_hash, result) VALUES (?, ?, ?, ?, ?) ON CONFLICT (round_id, player_id) DO UPDATE SET result_hash = excluded.result_hash, result = excluded.result",
+            params![it.round_id, it.player_id, it.account_id, it.result_hash, it.result],
+        )?;
+        Ok(())
+    }
+
+    fn flags(&self) -> Kept<Vec<RoundFlag>> {
+        self.all(
+            "SELECT * FROM round_flags ORDER BY at DESC LIMIT 200",
+            [],
+            round_flag,
+        )
+    }
+
+    fn put_flag(&self, it: &RoundFlag) -> Kept<()> {
+        self.run(
+            "INSERT INTO round_flags (round_id, account_id, flag, at) VALUES (?, ?, ?, ?)",
+            params![it.round_id, it.account_id, it.flag, it.at],
+        )?;
+        Ok(())
+    }
+
+    fn add_statistics(&self, account_id: &str, more: &ModeStatistics, now: i64) -> Kept<()> {
+        self.run(
+            "INSERT INTO mode_statistics
+                 (account_id, mode, rounds, won, lost, drew, \"left\", outcome_rounds,
+                  place, place_rounds, kills, kills_rounds, deaths, deaths_rounds,
+                  playtime_ms, playtime_ms_rounds, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT (account_id, mode) DO UPDATE SET
+                 rounds = rounds + excluded.rounds, won = won + excluded.won,
+                 lost = lost + excluded.lost, drew = drew + excluded.drew,
+                 \"left\" = \"left\" + excluded.\"left\",
+                 outcome_rounds = outcome_rounds + excluded.outcome_rounds,
+                 place = iif(excluded.place IS NULL, place, coalesce(place, 0) + excluded.place),
+                 place_rounds = place_rounds + excluded.place_rounds,
+                 kills = iif(excluded.kills IS NULL, kills, coalesce(kills, 0) + excluded.kills),
+                 kills_rounds = kills_rounds + excluded.kills_rounds,
+                 deaths = iif(excluded.deaths IS NULL, deaths, coalesce(deaths, 0) + excluded.deaths),
+                 deaths_rounds = deaths_rounds + excluded.deaths_rounds,
+                 playtime_ms = iif(excluded.playtime_ms IS NULL, playtime_ms, coalesce(playtime_ms, 0) + excluded.playtime_ms),
+                 playtime_ms_rounds = playtime_ms_rounds + excluded.playtime_ms_rounds,
+                 updated_at = excluded.updated_at",
+            params![
+                account_id, Text(more.mode), more.rounds, more.won, more.lost, more.drew, more.left, more.outcome_rounds,
+                more.place.total, more.place.rounds, more.kills.total, more.kills.rounds, more.deaths.total, more.deaths.rounds, more.playtime_ms.total, more.playtime_ms.rounds, now
+            ],
+        )?;
+        Ok(())
+    }
+
+    fn add_weapon(&self, account_id: &str, weapon: &str, now: i64) -> Kept<()> {
+        self.run(
+            "INSERT INTO weapon_statistics VALUES (?, ?, 1, ?)
+             ON CONFLICT (account_id, weapon) DO UPDATE SET
+                 rounds = rounds + 1, updated_at = excluded.updated_at",
+            params![account_id, weapon, now],
+        )?;
+        Ok(())
+    }
+
+    fn statistics(&self, account_id: &str) -> Kept<(Vec<ModeStatistics>, Vec<WeaponStatistics>)> {
+        Ok((
+            self.all(
+                "SELECT * FROM mode_statistics WHERE account_id = ? ORDER BY mode DESC",
+                [account_id],
+                mode_statistics,
+            )?,
+            self.all(
+                "SELECT * FROM weapon_statistics WHERE account_id = ? ORDER BY rounds DESC, weapon",
+                [account_id],
+                weapon_statistics,
+            )?,
+        ))
+    }
+
+    fn drop_statistics(&self, account_id: &str) -> Kept<()> {
+        self.run(
+            "DELETE FROM mode_statistics WHERE account_id = ?",
+            [account_id],
+        )?;
+        self.run(
+            "DELETE FROM weapon_statistics WHERE account_id = ?",
+            [account_id],
+        )?;
+        Ok(())
+    }
+
+    fn purge(&self, now: i64, retention: &Retention) -> Kept<()> {
         // later than it ends, so a late one hears that it was late
         let ended = now - 10 * 60 * 1000;
-        self.run("DELETE FROM flows WHERE expires_at <= ?", [ended])?;
-        self.run("DELETE FROM provider_nonces WHERE expires_at <= ?", [now])?;
-        self.run("DELETE FROM ended_seats WHERE forget_at <= ?", [now])?;
+        let day = |days: u32| now - i64::from(days) * 86_400_000;
+        for (sql, before) in [
+            ("DELETE FROM sessions WHERE expires_at <= ?", now),
+            ("DELETE FROM flows WHERE expires_at <= ?", ended),
+            ("DELETE FROM provider_nonces WHERE expires_at <= ?", now),
+            ("DELETE FROM ended_seats WHERE forget_at <= ?", now),
+            ("DELETE FROM invitations WHERE expires_at <= ?", now),
+            (
+                "DELETE FROM suspended_identities WHERE expires_at <= ?",
+                now,
+            ),
+            (
+                "UPDATE accounts SET seen_at = NULL WHERE seen_at <= ?",
+                day(1),
+            ),
+            (
+                "DELETE FROM past_players WHERE until_at <= ?",
+                day(retention.past_players_days),
+            ),
+            (
+                "DELETE FROM friend_requests WHERE created_at <= ?",
+                day(retention.friend_requests_days),
+            ),
+            (
+                "DELETE FROM reports WHERE closed_at <= ?",
+                day(retention.closed_reports_days),
+            ),
+            (
+                "DELETE FROM round_flags WHERE at <= ?",
+                day(retention.flags_days),
+            ),
+            (
+                "DELETE FROM suspensions WHERE coalesce(expires_at, created_at) <= ?
+                     AND (lifted OR expires_at IS NOT NULL)",
+                day(retention.suspensions_days),
+            ),
+            ("DELETE FROM audit WHERE at <= ?", day(retention.audit_days)),
+            (
+                "DELETE FROM mode_statistics WHERE updated_at <= ?",
+                day(retention.statistics_days),
+            ),
+            (
+                "DELETE FROM weapon_statistics WHERE updated_at <= ?",
+                day(retention.statistics_days),
+            ),
+        ] {
+            self.run(sql, [before])?;
+        }
         Ok(())
     }
 }

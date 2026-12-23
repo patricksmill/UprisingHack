@@ -4,10 +4,12 @@ use std::sync::mpsc::channel;
 
 use uprising_service::{config, program};
 
-const USAGE: &str = "usage: uprising-service --config <file> [--check]
+const USAGE: &str = "usage: uprising-service --config <file> [--check | --make-admin <friend code>]
 
   --config <file>  see config/service-local.toml
   --check          read the config, open nothing
+  --make-admin <friend code>
+                   let that account moderate and appoint others, then stop
 
 RUST_LOG sets how much is logged (info unless set). Ctrl+C stops it.";
 
@@ -25,11 +27,16 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     let mut path = None;
     let mut check = false;
+    let mut admin = None;
     let mut arguments = std::env::args_os().skip(1);
     while let Some(argument) = arguments.next() {
         match argument.to_str() {
             Some("--config") => path = arguments.next().map(PathBuf::from),
             Some("--check") => check = true,
+            Some("--make-admin") => {
+                let code = arguments.next().and_then(|code| code.into_string().ok());
+                admin = Some(code.ok_or("--make-admin takes a friend code")?);
+            }
             Some("--help" | "-h") => {
                 println!("{USAGE}");
                 return Ok(());
@@ -43,6 +50,11 @@ fn run() -> Result<(), String> {
     let config = config::parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
     if check {
         println!("config ok");
+        return Ok(());
+    }
+    if let Some(code) = admin {
+        program::make_admin(&path, &config, &code)?;
+        println!("done");
         return Ok(());
     }
     let (stop, stopped) = channel();

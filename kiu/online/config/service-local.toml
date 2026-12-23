@@ -1,6 +1,7 @@
 # The room service on this computer, with made-up sign-ins: Steam and Discord
 # are the test providers, which know only synthetic accounts. For the real ones
 # see service/PROVIDERS.md.
+name = "Synthetic community"
 listen = "127.0.0.1:24910"
 public_url = "http://127.0.0.1:24910"
 data = "../data"
@@ -24,10 +25,44 @@ grant_ms = 30000
 hold_ms = 60000
 host_grace_ms = 10000
 empty_room_ms = 300000
+online_ms = 90000
+invitation_ms = 600000
+group_hold_ms = 60000
+round_results_ms = 30000
+longest_round_ms = 3600000
+round_tolerance_ms = 5000
+
+# What quick join takes. The list comes with a release of the game client, and
+# without one it takes nothing. These two are made up, for tests.
+[[matchmaking.vanilla]]
+protocol = 1
+profile = "synthetic-usa-60"
+
+[[matchmaking.vanilla]]
+protocol = 1
+profile = "synthetic-eur-60"
+
+# Days, these are the defaults.
+[retention]
+past_players_days = 1
+friend_requests_days = 30
+closed_reports_days = 90
+flags_days = 30
+suspensions_days = 365
+audit_days = 365
+statistics_days = 365
+
+# Other services players may want to know of, each on its own:
+# [[communities]]
+# name = "Another community"
+# url = "https://other.example"
 
 [steam]
 endpoint = "http://127.0.0.1:24911/steam/openid/login"
 identity = "http://127.0.0.1:24911/steam/openid/id/"
+# for finding friends, off without a key
+api_key_file = "synthetic-steam-key.txt"
+api_url = "http://127.0.0.1:24911/steam/api"
 
 [discord]
 client_id = "100000000000000001"

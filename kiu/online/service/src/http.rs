@@ -139,10 +139,10 @@ pub fn router<S: Store>(service: Arc<Service<S>>, relay_key: &str) -> Router {
     let router: Router<App<S>> = Router::new();
     let router = posts!(router,
         "/v1/rooms" => |service, token, request: CreateRequest| service.create(token, &request);
-        "/v1/invites/resolve" => |service, _token, request: ResolveInviteRequest| service.resolve_invite(&request);
+        "/v1/invites/resolve" => |service, token, request: ResolveInviteRequest| service.resolve_invite(token, &request);
         "/v1/reservations" => |service, token, request: ReserveRequest| service.reserve(token, &request);
-        "/v1/seat/join" => |service, token, _nothing: Nothing| service.admission(token);
-        "/v1/seat/reconnect" => |service, token, _nothing: Nothing| service.admission(token);
+        "/v1/seat/join" => |service, token, request: JoinRequest| service.admission(token, &request);
+        "/v1/seat/reconnect" => |service, token, _nothing: Nothing| service.admission(token, &JoinRequest::default());
         "/v1/seat/leave" => |service, token, _nothing: Nothing| service.leave(token);
         "/v1/seat/invites" => |service, token, request: CreateInviteRequest| service.create_invite(token, &request);
         "/v1/seat/invites/revoke" => |service, token, request: RevokeInviteRequest| service.revoke_invite(token, &request);
@@ -152,17 +152,55 @@ pub fn router<S: Store>(service: Arc<Service<S>>, relay_key: &str) -> Router {
         "/v1/auth/finish" => |service, token, request: FinishSignInRequest| service.finish_sign_in(token, &request);
         "/v1/account/unlink" => |service, token, request: UnlinkRequest| service.unlink(token, &request);
         "/v1/session/end" => |service, token, _nothing: Nothing| service.sign_out(token);
+        "/v1/directory" => |service, token, request: DirectoryRequest| service.directory(token, &request);
+        "/v1/quick-join" => |service, token, request: QuickJoinRequest| service.quick_join(token, &request);
+        "/v1/reservations/group" => |service, token, request: ReserveGroupRequest| service.reserve_group(token, &request);
+        "/v1/seat/settings" => |service, token, request: RoomSettingsRequest| service.room_settings(token, &request);
+        "/v1/seat/invites/rotate" => |service, token, request: RevokeInviteRequest| service.rotate_invite(token, &request);
+        "/v1/seat/invite-friend" => |service, token, request: FriendRequest| service.invite_friend(token, &request);
+        "/v1/seat/rounds/start" => |service, token, _nothing: Nothing| service.start_round(token);
+        "/v1/seat/rounds/result" => |service, token, request: ReportRoundRequest| service.report_round(token, &request);
+        "/v1/friends/request" => |service, token, request: RequestFriendRequest| service.request_friend(token, &request);
+        "/v1/friends/answer" => |service, token, request: AnswerFriendRequest| service.answer_friend(token, &request);
+        "/v1/friends/remove" => |service, token, request: FriendRequest| service.remove_friend(token, &request);
+        "/v1/friends/discover" => |service, token, request: DiscoverFriendsRequest| service.discover_friends(token, &request);
+        "/v1/presence" => |service, token, _nothing: Nothing| service.presence(token);
+        "/v1/invitations/decline" => |service, token, request: DeclineInvitationRequest| service.decline_invitation(token, &request);
+        "/v1/blocks" => |service, token, request: BlockRequest| service.block(token, &request);
+        "/v1/blocks/remove" => |service, token, request: UnblockRequest| service.unblock(token, &request);
+        "/v1/account/settings" => |service, token, request: SettingsRequest| service.settings(token, &request);
+        "/v1/account/delete" => |service, token, request: DeleteAccountRequest| service.delete_account(token, &request);
+        "/v1/account/appeal" => |service, token, request: AppealRequest| service.appeal(token, &request);
+        "/v1/account/statistics" => |service, token, request: StatisticsConsentRequest| service.statistics_consent(token, &request);
+        "/v1/reports" => |service, token, request: ReportRequest| service.report(token, &request);
+        "/v1/moderation/reports/close" => |service, token, request: CloseReportRequest| service.close_report(token, &request);
+        "/v1/moderation/suspend" => |service, token, request: SuspendRequest| service.suspend(token, &request);
+        "/v1/moderation/lift" => |service, token, request: LiftRequest| service.lift(token, &request);
+        "/v1/moderation/appeals/decide" => |service, token, request: DecideAppealRequest| service.decide_appeal(token, &request);
+        "/v1/moderation/roles" => |service, token, request: SetRoleRequest| service.set_role(token, &request);
     );
     let router = gets!(router,
         "/v1/rooms" => list;
         "/v1/seat/room" => seat_room;
         "/v1/account" => account;
+        "/v1/seat/invites" => list_invites;
+        "/v1/friends" => friends;
+        "/v1/invitations" => invitations;
+        "/v1/blocks" => blocks;
+        "/v1/account/standing" => standing;
+        "/v1/account/statistics" => statistics;
+        "/v1/moderation/reports" => mod_reports;
+        "/v1/moderation/appeals" => mod_appeals;
+        "/v1/moderation/flags" => mod_flags;
+        "/v1/moderation/audit" => audit;
     );
     let app = App {
         service,
         relay_key_hash: secret::hash(relay_key),
     };
     router
+        .route("/v1/service", get(about))
+        .route("/v1/communities", get(communities))
         .route(
             &callback_path(ProviderName::Steam),
             get(|state, query| callback(ProviderName::Steam, state, query)),
@@ -187,6 +225,14 @@ fn failed_as(code: ErrorCode, reason: &str, message: &str) -> Response {
         Err(fail) => failed(fail),
         Ok(()) => StatusCode::OK.into_response(),
     }
+}
+
+async fn about<S: Store>(State(app): State<App<S>>) -> Response {
+    answer(move || app.service.about()).await
+}
+
+async fn communities<S: Store>(State(app): State<App<S>>) -> Response {
+    json(200, &app.service.communities())
 }
 
 async fn callback<S: Store>(

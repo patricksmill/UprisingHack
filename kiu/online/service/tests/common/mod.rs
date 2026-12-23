@@ -2,13 +2,14 @@
 #![allow(dead_code)] // no program uses all of it
 
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use uprising_contract::*;
 use uprising_relay::authority::{AdmitRequest, Admitted, SyncRequest};
 use uprising_service::providers::{Attempt, Proof, Provider, Providers, Query, Rejected};
+use uprising_service::rules::{GameRules, NoRules};
 use uprising_service::sqlite::Sqlite;
-use uprising_service::{Clock, Fail, Service, Timing};
+use uprising_service::{Clock, Fail, Retention, Service, Setup, Timing};
 
 pub const SECOND: i64 = 1000;
 pub const MINUTE: i64 = 60 * SECOND;
@@ -53,6 +54,27 @@ impl Provider for Trusting {
 pub struct World {
     pub service: Arc<Service<Sqlite>>,
     pub clock: Arc<Hand>,
+    /// the relay's connections, for `pass`
+    pub online: Mutex<Vec<String>>,
+}
+
+/// Somebody signed in.
+#[derive(Clone)]
+pub struct Person {
+    pub session: String,
+    pub id: String,
+    pub code: String,
+    pub name: String,
+}
+
+impl Person {
+    pub fn token(&self) -> Option<&str> {
+        Some(&self.session)
+    }
+}
+
+pub fn token(seat: &Seat) -> Option<&str> {
+    Some(&seat.seat_token)
 }
 
 pub fn compatibility() -> Compatibility {
@@ -85,6 +107,15 @@ impl World {
     }
 
     pub fn at(store: Sqlite, clock: Arc<Hand>) -> World {
+        World::with(store, clock, Box::new(NoRules), |_| {})
+    }
+
+    pub fn with(
+        store: Sqlite,
+        clock: Arc<Hand>,
+        rules: Box<dyn GameRules>,
+        change: impl FnOnce(&mut Setup),
+    ) -> World {
         let mut providers = Providers::new();
         for name in [ProviderName::Steam, ProviderName::Discord] {
             providers.insert(name, Box::new(Trusting));
@@ -95,16 +126,26 @@ impl World {
             port: 24903,
             server_name: None,
         };
-        let service = Arc::new(Service::new(
-            store,
-            clock.clone(),
-            Timing::default(),
-            providers,
-            "http://127.0.0.1:24910",
-            "us-east",
+        let mut setup = Setup {
+            name: "Synthetic community".into(),
+            timing: Timing::default(),
+            retention: Retention::default(),
+            public_url: "http://127.0.0.1:24910".into(),
+            region: "us-east".into(),
             relay,
-        ));
-        let world = World { service, clock };
+            vanilla: vec![compatibility()],
+            communities: Vec::new(),
+            rules_url: None,
+            contact: None,
+        };
+        change(&mut setup);
+        let service = Service::new(store, clock.clone(), providers, setup).with_rules(rules);
+        let service = Arc::new(service);
+        let world = World {
+            service,
+            clock,
+            online: Mutex::default(),
+        };
         world.sync(&[]);
         world
     }
@@ -208,7 +249,9 @@ impl World {
     }
 
     pub fn grant(&self, seat: &Seat) -> Result<String, Fail> {
-        let admission = self.service.admission(Some(&seat.seat_token))?;
+        let admission = self
+            .service
+            .admission(Some(&seat.seat_token), &JoinRequest::default())?;
         Ok(admission.grant.grant)
     }
 
@@ -221,7 +264,115 @@ impl World {
 
     /// Joins and connects as `connection`.
     pub fn connect(&self, seat: &Seat, connection: &str) -> Admitted {
-        self.admit(connection, &self.grant(seat).unwrap()).unwrap()
+        let admitted = self.admit(connection, &self.grant(seat).unwrap()).unwrap();
+        self.online.lock().unwrap().push(connection.into());
+        admitted
+    }
+
+    /// Time passes with the relay still there, in steps it isn't missed in.
+    pub fn pass(&self, mut time: i64) {
+        while time > 0 {
+            let step = time.min(4 * SECOND);
+            self.clock.pass(step);
+            time -= step;
+            let mut online = self.online.lock().unwrap();
+            let names: Vec<&str> = online.iter().map(String::as_str).collect();
+            let close = self.sync(&names);
+            online.retain(|name| !close.contains(name));
+            self.service.tick().unwrap();
+        }
+    }
+
+    pub fn person(&self, name: &str) -> Person {
+        let signed_in = self.sign_in(ProviderName::Steam, name);
+        Person {
+            session: signed_in.session_token,
+            id: signed_in.account.account_id,
+            code: signed_in.account.profile.unwrap().friend_code,
+            name: name.into(),
+        }
+    }
+
+    pub fn befriend(&self, one: &Person, other: &Person) {
+        for (from, to) in [(one, other), (other, one)] {
+            let friend_code = to.code.clone();
+            let request = RequestFriendRequest { friend_code };
+            self.service.request_friend(from.token(), &request).unwrap();
+        }
+    }
+
+    /// Blocks somebody who is in a room with them.
+    pub fn block_player(&self, who: &Person, player_id: &str) -> Blocked {
+        let request = BlockRequest::PlayerId(player_id.into());
+        self.service.block(who.token(), &request).unwrap()
+    }
+
+    /// Blocks by a friendship made for it, which that ends again.
+    pub fn block(&self, who: &Person, other: &Person) -> Blocked {
+        self.befriend(who, other);
+        let request = BlockRequest::FriendId(other.id.clone());
+        self.service.block(who.token(), &request).unwrap()
+    }
+
+    pub fn try_open(
+        &self,
+        host: &Person,
+        visibility: Visibility,
+        mode: Mode,
+        capacity: u32,
+    ) -> Result<CreateResponse, Fail> {
+        let request = CreateRequest {
+            name: format!("Room of {}", host.name),
+            visibility,
+            mode,
+            region: "us-east".into(),
+            compatibility: compatibility(),
+            capacity,
+            nickname: host.name.clone(),
+        };
+        self.service.create(host.token(), &request)
+    }
+
+    /// A room with its host connected. The room's ID and the host's seat.
+    pub fn open(&self, host: &Person, visibility: Visibility, capacity: u32) -> (String, Seat) {
+        let room = self
+            .try_open(host, visibility, Mode::LightVsDark, capacity)
+            .unwrap();
+        self.connect(&room.seat, &format!("c-{}", room.seat.player_id));
+        (room.room.summary.room_id, room.seat)
+    }
+
+    pub fn enter(&self, who: &Person, room_id: &str) -> Result<ReserveResponse, Fail> {
+        self.reserve_as(who.token(), Target::RoomId(room_id.into()), &who.name)
+    }
+
+    /// Enters and connects.
+    pub fn sit(&self, who: &Person, room_id: &str) -> Seat {
+        let seat = self.enter(who, room_id).unwrap().seat;
+        self.connect(&seat, &format!("c-{}", seat.player_id));
+        seat
+    }
+
+    pub fn directory(&self, who: &Person) -> Vec<Listing> {
+        let request = DirectoryRequest {
+            compatibility: compatibility(),
+            mode: None,
+            region: None,
+        };
+        let found = self.service.directory(who.token(), &request);
+        found.unwrap().listings
+    }
+
+    pub fn quick_join(&self, who: &Person, friends: &[&Person]) -> Result<QuickJoinResponse, Fail> {
+        let request = QuickJoinRequest {
+            mode: Mode::LightVsDark,
+            compatibility: compatibility(),
+            nickname: who.name.clone(),
+            latencies: Vec::new(),
+            friend_ids: friends.iter().map(|it| it.id.clone()).collect(),
+            request_id: format!("synthetic-quick-join-{:-<20}", who.name),
+        };
+        self.service.quick_join(who.token(), &request)
     }
 
     pub fn room(&self, seat: &Seat) -> Room {

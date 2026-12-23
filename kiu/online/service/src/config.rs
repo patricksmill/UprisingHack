@@ -4,15 +4,21 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use serde::Deserialize;
-use uprising_contract::{Endpoint, Transport};
+use uprising_contract::{Community, Compatibility, Endpoint, Transport};
 use uprising_relay::config::{is_protected_url, TlsFiles};
 
 use crate::providers::{DiscordSettings, SteamSettings};
-use crate::service::Timing;
+use crate::service::{Retention, Timing};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    /// what players see it as
+    pub name: String,
+    /// where its rules can be read
+    pub rules_url: Option<String>,
+    /// who moderates it
+    pub contact: Option<String>,
     pub listen: SocketAddr,
     /// where players' browsers reach the service
     pub public_url: String,
@@ -22,8 +28,15 @@ pub struct Config {
     pub relay: Relay,
     #[serde(default)]
     pub timing: Timing,
+    #[serde(default)]
+    pub retention: Retention,
+    #[serde(default)]
+    pub matchmaking: Matchmaking,
+    /// other services players may want to know of
+    #[serde(default)]
+    pub communities: Vec<Community>,
     /// each provider is off without its section
-    pub steam: Option<SteamSettings>,
+    pub steam: Option<SteamConfig>,
     pub discord: Option<Discord>,
 }
 
@@ -36,6 +49,22 @@ pub struct Relay {
     pub port: u16,
     /// the name on its certificate; without one it is plain TCP on this computer
     pub server_name: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Matchmaking {
+    /// the setups quick join takes, none if empty; they come with a release of
+    /// the game client
+    pub vanilla: Vec<Compatibility>,
+}
+
+#[derive(Deserialize)]
+pub struct SteamConfig {
+    /// a file with a Web API key, for finding friends
+    pub api_key_file: Option<PathBuf>,
+    #[serde(flatten)]
+    pub settings: SteamSettings,
 }
 
 #[derive(Deserialize)]
@@ -97,13 +126,25 @@ pub fn parse(text: &str) -> Result<Config, String> {
             &discord.user_url,
         ]
     });
-    let steam = config.steam.iter().map(|steam| &steam.endpoint);
+    let steam = config.steam.iter().flat_map(|steam| {
+        let steam = &steam.settings;
+        [&steam.endpoint, &steam.api_url]
+    });
     for url in discord.chain(steam) {
         if !is_protected_url(origin(url)) {
             return Err("a sign-in provider has to be https, or http on loopback".into());
         }
     }
+    if !(1..=64).contains(&config.name.chars().count()) {
+        return Err("name takes 1 to 64 characters".into());
+    }
+    for community in &config.communities {
+        if !is_protected_url(community.url.trim_end_matches('/')) {
+            return Err("communities: each url has to be https, or http on loopback".into());
+        }
+    }
     config.timing.check()?;
+    config.retention.check()?;
     Ok(config)
 }
 
@@ -128,6 +169,7 @@ mod tests {
         assert!(config
             .steam
             .unwrap()
+            .settings
             .endpoint
             .starts_with("http://127.0.0.1:"));
     }

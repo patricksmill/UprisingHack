@@ -1,0 +1,17 @@
+{
+  "round": {
+    "mode": "light_vs_dark",
+    "profile": "synthetic-usa-60",
+    "lasted_ms": null,
+    "cpus": null,
+    "players": [
+      {
+        "player_id": "p_synthetic_pit"
+      },
+      {
+        "player_id": "p_synthetic_magnus"
+      }
+    ]
+  },
+  "oddities": []
+}

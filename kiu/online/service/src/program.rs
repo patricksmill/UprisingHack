@@ -14,7 +14,7 @@ use uprising_relay::tls;
 
 use crate::config::Config;
 use crate::providers::{Discord, Providers, Steam};
-use crate::service::{Fail, Service, System};
+use crate::service::{Fail, Service, Setup, System};
 use crate::sqlite::Sqlite;
 use crate::{http, secret};
 
@@ -63,20 +63,37 @@ fn relay_key(path: &Path) -> Result<String, String> {
     }
 }
 
+fn store(data: &Path) -> Result<Sqlite, String> {
+    std::fs::create_dir_all(data)
+        .map_err(|error| format!("could not make {}, {error}", data.display()))?;
+    Sqlite::open(&data.join("service.sqlite"))
+        .map_err(|error| format!("could not open the database, {error}"))
+}
+
+/// Makes the account with this friend code an admin. The service can be running.
+pub fn make_admin(path: &Path, config: &Config, friend_code: &str) -> Result<(), String> {
+    let store = store(&path.with_file_name("").join(&config.data))?;
+    crate::make_admin(&store, &System, friend_code).map_err(|fail| match fail {
+        Fail::Told(error) => error.message,
+        Fail::Broken(why) => why,
+    })
+}
+
 /// Opens what `config`, read from `path`, asks for, and prints where.
 pub fn open(path: &Path, config: Config) -> Result<Running, String> {
     let beside = |file: &Path| path.with_file_name("").join(file);
     let data = beside(&config.data);
-    std::fs::create_dir_all(&data)
-        .map_err(|error| format!("could not make {}, {error}", data.display()))?;
-    let store = Sqlite::open(&data.join("service.sqlite"))
-        .map_err(|error| format!("could not open the database, {error}"))?;
+    let store = store(&data)?;
     let key = relay_key(&data.join("relay.key"))?;
 
     let public_url = config.public_url.trim_end_matches('/');
     let mut providers = Providers::new();
     if let Some(steam) = config.steam {
-        let steam = Steam::new(steam, &format!("{public_url}/"));
+        let key = match &steam.api_key_file {
+            Some(file) => Some(read(&beside(file))?.trim().to_owned()),
+            None => None,
+        };
+        let steam = Steam::new(steam.settings, &format!("{public_url}/"), key);
         providers.insert(ProviderName::Steam, Box::new(steam));
     }
     if let Some(discord) = config.discord {
@@ -95,11 +112,19 @@ pub fn open(path: &Path, config: Config) -> Result<Running, String> {
     let service = Arc::new(Service::new(
         store,
         Arc::new(System),
-        config.timing,
         providers,
-        public_url,
-        &config.relay.region,
-        config.relay.endpoint(),
+        Setup {
+            name: config.name,
+            timing: config.timing,
+            retention: config.retention,
+            public_url: public_url.into(),
+            relay: config.relay.endpoint(),
+            region: config.relay.region,
+            vanilla: config.matchmaking.vanilla,
+            communities: config.communities,
+            rules_url: config.rules_url,
+            contact: config.contact,
+        },
     ));
 
     let runtime = Runtime::new().map_err(|error| error.to_string())?;

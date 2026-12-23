@@ -20,9 +20,12 @@ fn a_guest_goes_from_code_to_connection() {
     let invite = world.invite(&host.seat, 1);
     let shown = world
         .service
-        .resolve_invite(&ResolveInviteRequest {
-            code: invite.code.to_lowercase().replace('-', " "),
-        })
+        .resolve_invite(
+            None,
+            &ResolveInviteRequest {
+                code: invite.code.to_lowercase().replace('-', " "),
+            },
+        )
         .unwrap();
     assert_eq!(shown.room.room_id, host.room.summary.room_id);
 
@@ -149,7 +152,7 @@ fn joining_extends_a_reservation_to_two_minutes_and_no_further() {
     }
     let last = world
         .service
-        .admission(Some(&host.seat.seat_token))
+        .admission(Some(&host.seat.seat_token), &JoinRequest::default())
         .unwrap();
     assert_eq!(
         last.grant.expires_in_ms, 20_000,
@@ -205,7 +208,7 @@ fn a_grant_for_a_held_seat_does_not_outlive_it() {
     world.sync(&[]);
     let admission = world
         .service
-        .admission(Some(&host.seat.seat_token))
+        .admission(Some(&host.seat.seat_token), &JoinRequest::default())
         .unwrap();
     assert_eq!(admission.grant.expires_in_ms, 10_000);
     world.clock.pass(10 * SECOND);
@@ -482,7 +485,7 @@ fn an_empty_room_closes_after_exactly_five_minutes() {
     let ask = |code: &str| {
         world
             .service
-            .resolve_invite(&ResolveInviteRequest { code: code.into() })
+            .resolve_invite(None, &ResolveInviteRequest { code: code.into() })
     };
     ask(&codes[1].code).unwrap();
     world.clock.pass(-JUST_BEFORE);
@@ -521,7 +524,7 @@ fn rooms_and_seats_survive_a_restart() {
     let world = World::on(Sqlite::open(&path).unwrap());
     let [host, a, _] = three(&world);
     let before = world.room(&host);
-    let World { service, clock } = world;
+    let World { service, clock, .. } = world;
     drop(service);
     let world = World::at(Sqlite::open(&path).unwrap(), clock);
     assert_eq!(world.room(&host), before);

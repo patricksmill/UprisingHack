@@ -3,10 +3,10 @@
 use std::collections::HashSet;
 use std::sync::atomic::Ordering;
 
-use uprising_contract::GRANT_PREFIX;
+use uprising_contract::{Visibility, GRANT_PREFIX};
 use uprising_relay::authority::{AdmitRequest, Admitted, SyncRequest, SyncResponse};
 
-use crate::rooms::{settle, Table};
+use crate::rooms::Table;
 use crate::secret;
 use crate::service::{Fail, Service};
 use crate::store::Store;
@@ -42,12 +42,17 @@ impl<S: Store> Service<S> {
             if seat.grant_expires_at.is_none_or(|expires| expires <= now) {
                 return Ok(None);
             }
-            let Some(mut table) = settle(rows, &self.timing, &seat.room_id, now)? else {
+            let Some(mut table) = self.table(rows, &seat.room_id, now)? else {
                 return Ok(None);
             };
             let Some(at) = table.seat_of(&seat.player_id) else {
                 return Ok(None);
             };
+            // no such seat is ever given, and none would get further than here
+            if seat.account_id.is_none() && table.room.visibility != Visibility::Invite {
+                log::error!("a guest had a seat in a room for accounts");
+                return Ok(None);
+            }
             let seat = &mut table.seats[at];
             seat.grant_hash = None;
             seat.grant_expires_at = None;
@@ -78,7 +83,7 @@ impl<S: Store> Service<S> {
                 return Ok(());
             };
             let now = self.clock.now();
-            if let Some(mut table) = settle(rows, &self.timing, &seat.room_id, now)? {
+            if let Some(mut table) = self.table(rows, &seat.room_id, now)? {
                 if let Some(at) = table.seat_of(&seat.player_id) {
                     disconnect(&mut table, at)?;
                 }
@@ -102,7 +107,7 @@ impl<S: Store> Service<S> {
                     .connected_at
                     .is_none_or(|since| since + SETTLING_IN_MS <= now)
                 {
-                    if let Some(mut table) = settle(rows, &self.timing, &seat.room_id, now)? {
+                    if let Some(mut table) = self.table(rows, &seat.room_id, now)? {
                         if let Some(at) = table.seat_of(&seat.player_id) {
                             disconnect(&mut table, at)?;
                         }

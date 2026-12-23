@@ -39,12 +39,12 @@ fn sees(connection: &Connection, nicknames: &[&str]) {
     });
 }
 
-fn refused<T>(answer: Answer<T>, code: ErrorCode, reason: &str) {
+pub(crate) fn refused<T>(answer: Answer<T>, code: ErrorCode, reason: &str) {
     let error = answer.err().expect("should be refused");
     assert_eq!((error.code, error.reason.as_str()), (code, reason));
 }
 
-fn connected(client: &Client, seat: &Seat) -> usize {
+pub(crate) fn connected(client: &Client, seat: &Seat) -> usize {
     let room = client.room(seat).unwrap().room;
     room.members
         .iter()

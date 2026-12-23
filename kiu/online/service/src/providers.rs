@@ -40,11 +40,28 @@ pub enum Rejected {
     Unreachable(String),
 }
 
+/// Why there is no friends list.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NoFriends {
+    NotSupported,
+    /// the player keeps it to themselves
+    Private,
+    Unreachable(String),
+}
+
 pub trait Provider: Send + Sync {
     /// Where to send the browser.
     fn authorize_url(&self, attempt: &Attempt) -> String;
     /// Checks what came back, with the provider itself. `now` in milliseconds.
     fn verify(&self, attempt: &Attempt, query: &Query, now: i64) -> Result<Proof, Rejected>;
+    /// Whether [`Provider::friends`] can be asked.
+    fn has_friends(&self) -> bool {
+        false
+    }
+    /// The subjects of somebody's friends there. Only when they ask for it.
+    fn friends(&self, _subject: &str) -> Result<Vec<String>, NoFriends> {
+        Err(NoFriends::NotSupported)
+    }
 }
 
 pub type Providers = HashMap<ProviderName, Box<dyn Provider>>;
@@ -96,6 +113,8 @@ pub struct SteamSettings {
     pub endpoint: String,
     /// what comes before the Steam ID in an identity
     pub identity: String,
+    /// the Web API, for friends lists
+    pub api_url: String,
 }
 
 impl Default for SteamSettings {
@@ -103,6 +122,7 @@ impl Default for SteamSettings {
         SteamSettings {
             endpoint: "https://steamcommunity.com/openid/login".into(),
             identity: "https://steamcommunity.com/openid/id/".into(),
+            api_url: "https://api.steampowered.com".into(),
         }
     }
 }
@@ -111,7 +131,24 @@ pub struct Steam {
     settings: SteamSettings,
     /// the site players are asked to sign in to
     realm: String,
+    /// a Web API key, there are no friends lists without one
+    api_key: Option<String>,
     agent: ureq::Agent,
+}
+
+#[derive(Deserialize)]
+struct SteamFriends {
+    friendslist: SteamFriendList,
+}
+
+#[derive(Deserialize)]
+struct SteamFriendList {
+    friends: Vec<SteamFriend>,
+}
+
+#[derive(Deserialize)]
+struct SteamFriend {
+    steamid: String,
 }
 
 const OPENID: &str = "http://specs.openid.net/auth/2.0";
@@ -120,10 +157,11 @@ const SELECT: &str = "http://specs.openid.net/auth/2.0/identifier_select";
 const NONCE_MS: i64 = 5 * 60 * 1000;
 
 impl Steam {
-    pub fn new(settings: SteamSettings, realm: &str) -> Steam {
+    pub fn new(settings: SteamSettings, realm: &str, api_key: Option<String>) -> Steam {
         Steam {
             settings,
             realm: realm.into(),
+            api_key,
             agent: agent(),
         }
     }
@@ -211,6 +249,42 @@ impl Provider for Steam {
             avatar_url: None,
             nonce: Some(nonce.into()),
         })
+    }
+
+    fn has_friends(&self) -> bool {
+        self.api_key.is_some()
+    }
+
+    fn friends(&self, subject: &str) -> Result<Vec<String>, NoFriends> {
+        let Some(key) = &self.api_key else {
+            return Err(NoFriends::NotSupported);
+        };
+        let url = with_query(
+            &format!("{}/ISteamUser/GetFriendList/v1/", self.settings.api_url),
+            &[
+                ("key", key),
+                ("steamid", subject),
+                ("relationship", "friend"),
+            ],
+        );
+        // the key is in the address, so an error isn't passed on as it is
+        let failed = || NoFriends::Unreachable("Steam did not answer".into());
+        let mut answer = self.agent.get(&url).call().map_err(|_| failed())?;
+        match answer.status().as_u16() {
+            200 => {}
+            401 => return Err(NoFriends::Private),
+            status => return Err(NoFriends::Unreachable(format!("status {status}"))),
+        }
+        let text = answer
+            .body_mut()
+            .with_config()
+            .limit(1024 * 1024)
+            .read_to_string()
+            .map_err(|_| failed())?;
+        let list: SteamFriends = serde_json::from_str(&text)
+            .map_err(|_| NoFriends::Unreachable("something else than friends".into()))?;
+        let friends = list.friendslist.friends.into_iter();
+        Ok(friends.map(|friend| friend.steamid).collect())
     }
 }
 

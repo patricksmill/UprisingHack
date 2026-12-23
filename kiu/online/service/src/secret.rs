@@ -1,5 +1,9 @@
 //! Tokens, their hashes and invitation codes.
 
+use std::sync::{Mutex, PoisonError};
+
+use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
+use argon2::Argon2;
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use sha2::{Digest, Sha256};
 
@@ -36,18 +40,47 @@ pub fn invite_code() -> Result<String, Fail> {
     Ok([group(0), group(4), group(8)].join("-"))
 }
 
-/// The hash of a code however it was typed.
-pub fn invite_hash(code: &str) -> String {
-    let plain: String = code
-        .chars()
+/// The letters of a code however it was typed.
+fn plain(code: &str) -> String {
+    code.chars()
         .filter(char::is_ascii_alphanumeric)
         .map(|letter| match letter.to_ascii_uppercase() {
             'O' => '0',
             'I' | 'L' => '1',
             other => other,
         })
-        .collect();
-    hash(&plain)
+        .collect()
+}
+
+pub fn invite_hash(code: &str) -> String {
+    hash(&plain(code))
+}
+
+/// A friend code as it is kept, none if it can't be one.
+pub fn friend_code(typed: &str) -> Option<String> {
+    let plain = plain(typed);
+    (plain.len() == 12).then(|| [&plain[..4], &plain[4..8], &plain[8..]].join("-"))
+}
+
+/// One at a time: each takes 19 MiB, and anybody can ask for one.
+static HASHING: Mutex<()> = Mutex::new(());
+
+/// Of what a person thought up, so slow on purpose. Not within a transaction.
+pub fn password_hash(password: &str) -> Result<String, Fail> {
+    let salt = SaltString::encode_b64(&random::<16>()?)
+        .map_err(|error| Fail::broken("a password's salt", error))?;
+    let _one = HASHING.lock().unwrap_or_else(PoisonError::into_inner);
+    let hash = Argon2::default()
+        .hash_password(password.as_bytes(), &salt)
+        .map_err(|error| Fail::broken("hashing a password", error))?;
+    Ok(hash.to_string())
+}
+
+pub fn password_fits(password: &str, hash: &str) -> Result<bool, Fail> {
+    let hash = PasswordHash::new(hash).map_err(|error| Fail::broken("a stored password", error))?;
+    let _one = HASHING.lock().unwrap_or_else(PoisonError::into_inner);
+    let fits = Argon2::default().verify_password(password.as_bytes(), &hash);
+    Ok(fits.is_ok())
 }
 
 #[cfg(test)]

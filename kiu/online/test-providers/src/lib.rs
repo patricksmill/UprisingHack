@@ -26,6 +26,11 @@ pub const ACCOUNTS: [(&str, &str); 4] = [
     ("70000000000000004", "Synthetic Magnus"),
 ];
 
+/// for the Web API, of which there is only the friends list
+pub const STEAM_API_KEY: &str = "synthetic-steam-api-key";
+/// whom each account has as friends on Steam, the last keeps it private
+const FRIENDS: [Option<&[usize]>; 4] = [Some(&[1, 2, 3]), Some(&[0, 3]), Some(&[0]), None];
+
 type Fields = HashMap<String, String>;
 
 #[derive(Default)]
@@ -191,6 +196,24 @@ async fn steam_check(State(fake): State<Fake>, body: Bytes) -> Response {
     format!("ns:{OPENID}\nis_valid:{valid}\n").into_response()
 }
 
+async fn steam_friends(Query(fields): Query<Fields>) -> Response {
+    if field(&fields, "key") != STEAM_API_KEY {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let account = ACCOUNTS
+        .iter()
+        .position(|(id, _)| *id == field(&fields, "steamid"));
+    let Some(friends) = account.and_then(|account| FRIENDS[account]) else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
+    let friends = friends.iter().map(|at| {
+        let id = ACCOUNTS[*at].0;
+        format!(r#"{{"steamid":"{id}","relationship":"friend","friend_since":0}}"#)
+    });
+    let friends = friends.collect::<Vec<_>>().join(",");
+    format!(r#"{{"friendslist":{{"friends":[{friends}]}}}}"#).into_response()
+}
+
 async fn discord_login(State(fake): State<Fake>, Query(fields): Query<Fields>) -> Response {
     if field(&fields, "response_type") != "code"
         || field(&fields, "client_id") != DISCORD_CLIENT_ID
@@ -287,6 +310,10 @@ async fn discord_user(State(fake): State<Fake>, headers: HeaderMap) -> Response 
 /// Both providers, reached at `url`.
 fn router(url: String, issued: Arc<Mutex<Issued>>) -> Router {
     Router::new()
+        .route(
+            "/steam/api/ISteamUser/GetFriendList/v1/",
+            get(steam_friends),
+        )
         .route("/steam/openid/login", get(steam_login).post(steam_check))
         .route("/discord/oauth2/authorize", get(discord_login))
         .route("/discord/api/oauth2/token", post(discord_token))

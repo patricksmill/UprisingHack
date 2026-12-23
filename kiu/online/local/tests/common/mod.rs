@@ -37,6 +37,7 @@ pub fn configure(test: &str, ports: [u16; 3], change: impl Fn(&str, String) -> S
         "service-local.toml",
         "relay-service.toml",
         "synthetic-discord-secret.txt",
+        "synthetic-steam-key.txt",
     ] {
         let mut text = std::fs::read_to_string(Path::new(CONFIG).join(name)).unwrap();
         for (standard, port) in ["24910", "24911", "24903"].iter().zip(ports) {

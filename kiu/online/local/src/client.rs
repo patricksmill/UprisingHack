@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
+use uprising_contract::QuickJoinResponse::Joined;
 use uprising_contract::*;
 
 /// One call as it went over the wire.
@@ -223,6 +224,63 @@ impl Client {
             password: None,
         };
         self.post("/v1/reservations", None, &request)
+    }
+
+    /// Creates a room with the host's nickname and mode of choice.
+    pub fn open(&self, session: &str, nickname: &str, visibility: Visibility) -> CreateResponse {
+        let request = CreateRequest {
+            name: format!("Room of {nickname}"),
+            visibility,
+            mode: Mode::FreeForAll,
+            region: "us-east".into(),
+            compatibility: compatibility(),
+            capacity: 6,
+            nickname: nickname.into(),
+        };
+        self.post("/v1/rooms", Some(session), &request).unwrap()
+    }
+
+    pub fn directory(&self, session: &str) -> Vec<Listing> {
+        let request = DirectoryRequest {
+            compatibility: compatibility(),
+            mode: None,
+            region: None,
+        };
+        let answer: Answer<DirectoryResponse> = self.post("/v1/directory", Some(session), &request);
+        answer.unwrap().listings
+    }
+
+    pub fn quick_join(
+        &self,
+        session: &str,
+        nickname: &str,
+        friend_ids: &[String],
+    ) -> QuickJoinResponse {
+        let request = QuickJoinRequest {
+            mode: Mode::FreeForAll,
+            compatibility: compatibility(),
+            nickname: nickname.into(),
+            latencies: vec![Latency {
+                region: "us-east".into(),
+                latency_ms: 1,
+            }],
+            friend_ids: friend_ids.to_vec(),
+            request_id: format!("synthetic-quick-join-{nickname:-<20}"),
+        };
+        self.post("/v1/quick-join", Some(session), &request)
+            .unwrap()
+    }
+
+    pub fn must_quick_join(
+        &self,
+        session: &str,
+        nickname: &str,
+        friend_ids: &[String],
+    ) -> GroupResponse {
+        match self.quick_join(session, nickname, friend_ids) {
+            Joined(joined) => *joined,
+            QuickJoinResponse::Offer(_) => panic!("only an offer"),
+        }
     }
 
     pub fn redeem(&self, code: &str, nickname: &str) -> Answer<ReserveResponse> {
