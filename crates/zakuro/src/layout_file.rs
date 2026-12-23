@@ -511,15 +511,20 @@ struct Split {
 /// the number of a file whose Layers are split as below: 1 for `SPLITS`, 2
 /// for the pieces the game side names (`scripted_split_layers`), 3 for those
 /// of `SPLIT_AT_3` too, 4 for words placed with the art they lie on
-/// (`scripted_word_bases`), 5 for `SPLIT_AT_5` (the Options family). Add one
+/// (`scripted_word_bases`), 5 for `SPLIT_AT_5` (the Options family), 6 for
+/// `SPLIT_AT_6` (the hubs). Add one
 /// when a later split needs an older file's edits carried over, and have
 /// `inherit_splits` pass over what the file's number already covers.
-pub const SPLITS_KNOWN: u32 = 5;
+pub const SPLITS_KNOWN: u32 = 6;
 /// the Screens whose pieces came after a file numbered 2.
 const SPLIT_AT_3: [&str; 2] = ["Profile Yes/No", "Birthday Entry"];
 /// the Screens whose pieces came after a file numbered 4.
 const SPLIT_AT_5: [&str; 7] = [
     "Options", "Other", "Controls", "Reticle/Camera", "Volume", "Profile", "SpotPass Dialog",
+];
+/// the Screens whose pieces came after a file numbered 5.
+const SPLIT_AT_6: [&str; 5] = [
+    "Solo Hub", "Arms Altar", "Practice Range", "Vault", "Armory — Gear",
 ];
 
 /// Each outlined Control's top picture, until then the leftover's.
@@ -572,11 +577,12 @@ pub fn inherit_splits(edits: &mut [SavedScreen], port: &[SavedScreen], known: u3
     if known < 4 {
         for edit in edits.iter_mut() { words_follow(edit, port, known); }
     }
-    if known < 5 {
+    if known < 6 {
         for edit in edits.iter_mut().filter(|edit| {
             known < 2
                 || (known < 3 && SPLIT_AT_3.contains(&edit.screen.as_str()))
-                || SPLIT_AT_5.contains(&edit.screen.as_str())
+                || (known < 5 && SPLIT_AT_5.contains(&edit.screen.as_str()))
+                || SPLIT_AT_6.contains(&edit.screen.as_str())
         }) {
             let Some(screen) = scripted_screen_named(&edit.screen) else { continue };
             let mut parents: Vec<(String, Vec<String>)> = Vec::new();
@@ -807,6 +813,32 @@ mod tests {
             }
         }
 
+        // Hub screens were split after files numbered 5
+        for name in SPLIT_AT_6 {
+            let screen = scripted_screen_named(name).unwrap();
+            let parent_key = match name {
+                "Solo Hub" => "MenSgHomeUp0001",
+                "Arms Altar" => "MenAlterUp0000",
+                "Practice Range" => "MenTrymissionUp0002",
+                "Vault" => "MenCollectionTopUp0000",
+                _ => "MenEquipUp0000",
+            };
+            let mut edits = vec![
+                edited(name, parent_key, Some(false), Some([12.0, 18.0])),
+                edited("Options", "MenOptionTopUp0000", None, Some([30.0, 40.0])),
+            ];
+            let options = edits[1].clone();
+            inherit_splits(&mut edits, &port, 5);
+            assert_eq!(edits[1], options, "a file numbered 5 knows Options' pieces");
+            let runtime = to_runtime(&overlay(&port, &edits)).0;
+            for (piece, parent) in scripted_split_layers(screen) {
+                if parent != parent_key { continue; }
+                let at = (screen, scripted_layer_index(screen, &piece).unwrap());
+                assert!(runtime.hidden.contains(&at), "{name}: {piece} hides with {parent_key}");
+                assert!(runtime.overrides.iter().any(|&(at_screen, part, rule)| (at_screen, part) == at && rule.offset == [12.0, 18.0]), "{name}: {piece} moves with {parent_key}");
+            }
+        }
+
         // a file that knows the pieces moves the card alone
         let mut edits = vec![edited("Together", card, None, Some([50.0, 60.0]))];
         let before = edits.clone();
@@ -915,8 +947,8 @@ mod tests {
         let whole = overlay(&port, &edits);
         assert_eq!(find(&whole, "Options", "MenOptionTopUp0002").geometry(), find(&port, "Options", "top-screen").geometry());
         assert_eq!(find(&whole, "Options", "MenOptionTopUp0002").visible, None);
-        // an unrelated edit, or one that names the Layer itself, is left as it is
-        for mut edits in [vec![edited("Vault", "hint", Some(false), None)], vec![edited("Vault", "MenCollectionTopUp0002", Some(false), None)]] {
+        // an unrelated edit, or one that names an unsplit Layer itself, is left as it is
+        for mut edits in [vec![edited("Vault", "hint", Some(false), None)], vec![edited("Vault", "MenCollectionTopUp0004", Some(false), None)]] {
             let before = edits.clone();
             inherit_splits(&mut edits, &port, 0);
             assert_eq!(edits, before);

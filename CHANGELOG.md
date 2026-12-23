@@ -25,6 +25,7 @@ Write the line for a player, not a developer, and end it with the pull request n
 - In the Layout editor, Together's layers are sorted into folders: Buttons, Battle Stats, Tallies, one per button picture, Page title and Background. Open one with its arrow, or click its name to pick everything in it. (#161)
 - In the Layout editor, the layers of every other menu are sorted into folders too: Buttons, List, Dialog, one per card, one per button picture, Page title and Background. Pause, Retreat Dialog, Midstage Loading and the Fiend's Cauldron can now hold folders. A menu whose folders you changed and saved keeps yours. (#163)
 - In the Layout editor, the Options pages' top-screen art (backdrop lines, wash, big gear, thorns and leaves, and the button pictures on Options, Other, Controls, Reticle/Camera, Volume, Profile and SpotPass Dialog) comes apart into its individual pieces, each in its own folder. Saved layouts look as they did.
+- In the Layout editor, the top-screen art of Solo Hub, Arms Altar, Practice Range, the Vault and Armory — Gear comes apart into its individual pieces (hall ceiling, torches, glows and light shafts; ink frame vines and leaves; button picture pieces; Vault backdrop ornaments and title; Gear ornaments and Powers grid backing/board). Saved layouts look as they did.
 - Drag a corner in the Layout editor with Shift to change proportions, Ctrl to resize from the center, or both together.
 
 - The Layout editor can show and adjust text clipping separately from a Layer's size and restore the original text proportions.

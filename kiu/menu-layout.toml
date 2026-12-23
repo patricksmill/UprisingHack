@@ -1,4 +1,4 @@
-splits = 5
+splits = 6
 
 [[screens]]
 screen = "File Select"
@@ -1944,6 +1944,10 @@ collapsed = true
 name = "Background"
 parts = [
     "MenSgHomeUp0001",
+    "MenSgHomeUp0001:pCube63+pCylinder2+polySurface100",
+    "MenSgHomeUp0001:polySurface107+polySurface74",
+    "MenSgHomeUp0001:pCube74+pCube75+pCube76+pCube77+pCube80+pCube81+pCube82+pCube83",
+    "MenSgHomeUp0001:pCube84+pCube85+pCube86+pCube90",
 ]
 linked = false
 collapsed = true
@@ -2082,6 +2086,10 @@ collapsed = true
 [[screens.folders]]
 name = "Redeem Hearts picture"
 parts = [
+    "MenAlterUp0001:NN_U0005",
+    "MenAlterUp0001:circl2",
+    "MenAlterUp0001:LswordN",
+    "MenAlterUp0001:RswordN1",
     "MenAlterUp0001",
     "MenAlterUp0001:NN_U0000",
 ]
@@ -2091,6 +2099,8 @@ collapsed = true
 [[screens.folders]]
 name = "Fuse Weapons picture"
 parts = [
+    "MenAlterUp0002:NN_U00013",
+    "MenAlterUp0002:NN_U00014",
     "MenAlterUp0002",
     "MenAlterUp0002:NN_U001",
 ]
@@ -2100,7 +2110,9 @@ collapsed = true
 [[screens.folders]]
 name = "Convert to Hearts picture"
 parts = [
+    "MenAlterUp0003:circl+circl1",
     "MenAlterUp0003",
+    "MenAlterUp0003:heart+heart1+heart2",
     "MenAlterUp0003:NN_U0000",
 ]
 linked = false
@@ -2109,6 +2121,8 @@ collapsed = true
 [[screens.folders]]
 name = "Gear picture"
 parts = [
+    "MenAlterUp0004:NN_U0003+NN_U00015+NN_U00016+NN_U00017",
+    "MenAlterUp0004:LswordN",
     "MenAlterUp0004",
     "MenAlterUp0004:NN_U0000",
 ]
@@ -2127,6 +2141,11 @@ collapsed = true
 name = "Background"
 parts = [
     "MenAlterUp0000:NN_U0100",
+    "MenAlterUp0000:NN_U0000",
+    "MenAlterUp0000:NN_U0024",
+    "MenAlterUp0000:NN_U0018",
+    "MenAlterUp0000:NN_U0019",
+    "MenAlterUp0000:NN_U0020",
     "MenAlterUp0000",
 ]
 linked = false
@@ -2255,6 +2274,8 @@ collapsed = true
 name = "Powers picture"
 parts = [
     "MenEquipUp0002:NN_U0000+NN_U0001",
+    "MenEquipUp0002:NN_U0003",
+    "MenEquipUp0002:tabbase",
     "MenEquipUp0002",
 ]
 linked = false
@@ -2274,6 +2295,13 @@ parts = [
     "MenEquipUp0000:NN_U0000+NN_U0001",
     "MenEquipUp0000:NN_U0027",
     "MenEquipUp0000:NN_U0002",
+    "MenEquipUp0000:NN_U0016",
+    "MenEquipUp0000:NN_U0017",
+    "MenEquipUp0000:NN_U0003+NN_U0014",
+    "MenEquipUp0000:NN_U0008",
+    "MenEquipUp0000:NN_U0013",
+    "MenEquipUp0000:NN_U0012+NN_U0025",
+    "MenEquipUp0000:NN_U0029",
     "MenEquipUp0000",
 ]
 linked = false
@@ -2407,6 +2435,104 @@ size = [
 scale = "Fit"
 
 [[screens.layers]]
+key = "MenEquipUp0000:NN_U0016"
+role = "Decoration"
+anchor = "bottom-right"
+offset = [
+    0.30020142,
+    1.7603607,
+]
+size = [
+    399.99,
+    230.42072,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenEquipUp0000:NN_U0017"
+role = "Decoration"
+anchor = "bottom-right"
+offset = [
+    0.30020142,
+    1.7603607,
+]
+size = [
+    399.99,
+    230.42072,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenEquipUp0000:NN_U0003+NN_U0014"
+role = "Decoration"
+anchor = "bottom-right"
+offset = [
+    0.30020142,
+    1.7603607,
+]
+size = [
+    399.99,
+    230.42072,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenEquipUp0000:NN_U0008"
+role = "Decoration"
+anchor = "bottom-right"
+offset = [
+    0.30020142,
+    1.7603607,
+]
+size = [
+    399.99,
+    230.42072,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenEquipUp0000:NN_U0013"
+role = "Decoration"
+anchor = "bottom-right"
+offset = [
+    0.30020142,
+    1.7603607,
+]
+size = [
+    399.99,
+    230.42072,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenEquipUp0000:NN_U0012+NN_U0025"
+role = "Decoration"
+anchor = "bottom-right"
+offset = [
+    0.30020142,
+    1.7603607,
+]
+size = [
+    399.99,
+    230.42072,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenEquipUp0000:NN_U0029"
+role = "Decoration"
+anchor = "bottom-right"
+offset = [
+    0.30020142,
+    1.7603607,
+]
+size = [
+    399.99,
+    230.42072,
+]
+scale = "Fit"
+
+[[screens.layers]]
 key = "MenEquipUp0001:NN_U0000+NN_U0001"
 role = "Information"
 anchor = "bottom-right"
@@ -2450,6 +2576,34 @@ scale = "Fit"
 
 [[screens.layers]]
 key = "MenEquipUp0002"
+role = "Information"
+anchor = "middle-share:0.486"
+offset = [
+    0.0,
+    -45.6,
+]
+size = [
+    248.0,
+    148.8,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenEquipUp0002:NN_U0003"
+role = "Information"
+anchor = "middle-share:0.486"
+offset = [
+    0.0,
+    -45.6,
+]
+size = [
+    248.0,
+    148.8,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenEquipUp0002:tabbase"
 role = "Information"
 anchor = "middle-share:0.486"
 offset = [
@@ -7882,6 +8036,8 @@ collapsed = true
 name = "Land Battle picture"
 parts = [
     "MenTrymissionUp0002",
+    "MenTrymissionUp0002:NN_U0002",
+    "MenTrymissionUp0002:NN_U0003",
     "MenTrymissionUp0002:NN_U0022",
 ]
 linked = false
@@ -7891,6 +8047,7 @@ collapsed = true
 name = "Air Battle picture"
 parts = [
     "MenTrymissionUp0001",
+    "MenTrymissionUp0001:NN_U0001",
     "MenTrymissionUp0001:NN_U0004",
 ]
 linked = false
@@ -7900,6 +8057,9 @@ collapsed = true
 name = "Gear picture"
 parts = [
     "MenTrymissionUp0003",
+    "MenTrymissionUp0003:NN_U0001",
+    "MenTrymissionUp0003:NN_U0002+NN_U0002a+NN_U0002b",
+    "MenTrymissionUp0003:NN_U0003+NN_U0004+NN_U0004a+NN_U0004b",
     "MenTrymissionUp0003:NN_U0022",
 ]
 linked = false
@@ -8113,16 +8273,36 @@ scale = "Fit"
 screen = "Vault"
 order = [
     "MenCollectionTopUp0000:back_00",
+    "MenCollectionTopUp0000:box",
+    "MenCollectionTopUp0000:Lkage",
+    "MenCollectionTopUp0000:Rkage",
+    "MenCollectionTopUp0000:Lkazari",
+    "MenCollectionTopUp0000:Rkazari",
+    "MenCollectionTopUp0000:onpu",
     "MenCollectionTopUp0000",
     "MenCollectionTopUp0001",
+    "MenCollectionTopUp0001:NN_U0015",
     "MenCollectionTopUp0002",
+    "MenCollectionTopUp0002:mesh1",
     "MenCollectionTopUp0003",
+    "MenCollectionTopUp0003:mesh1",
     "MenCollectionTopUp0004",
     "MenCollectionTopUp0007",
+    "MenCollectionTopUp0007:panel02",
+    "MenCollectionTopUp0007:panel03",
+    "MenCollectionTopUp0007:panel04",
     "MenCollectionTopUp0008",
+    "MenCollectionTopUp0008:NN_U8002+NN_U8003+NN_U8004",
     "MenCollectionTopUp0009",
+    "MenCollectionTopUp0009:NN_U9002",
+    "MenCollectionTopUp0009:NN_U9003+NN_U9004",
     "MenCollectionTopUp0010",
+    "MenCollectionTopUp0010:pit_10",
+    "MenCollectionTopUp0010:hane_10",
     "top-screen",
+    "MenCollectionTopUp0005:mesh0",
+    "MenCollectionTopUp0005:mesh3",
+    "MenCollectionTopUp0005:mesh4",
     "MenCollectionTopUp0005",
     "hint",
     "MenCollectionTopBt0001",
@@ -8151,16 +8331,76 @@ linked = false
 collapsed = true
 
 [[screens.folders]]
-name = "Button pictures"
+name = "Idols picture"
 parts = [
     "MenCollectionTopUp0001",
+    "MenCollectionTopUp0001:NN_U0015",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Music Gallery picture"
+parts = [
     "MenCollectionTopUp0002",
+    "MenCollectionTopUp0002:mesh1",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Records picture"
+parts = [
     "MenCollectionTopUp0003",
-    "MenCollectionTopUp0004",
+    "MenCollectionTopUp0003:mesh1",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Power Portrait picture"
+parts = [
     "MenCollectionTopUp0007",
+    "MenCollectionTopUp0007:panel02",
+    "MenCollectionTopUp0007:panel03",
+    "MenCollectionTopUp0007:panel04",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Offering picture"
+parts = [
     "MenCollectionTopUp0008",
+    "MenCollectionTopUp0008:NN_U8002+NN_U8003+NN_U8004",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Idol Toss picture"
+parts = [
     "MenCollectionTopUp0009",
+    "MenCollectionTopUp0009:NN_U9002",
+    "MenCollectionTopUp0009:NN_U9003+NN_U9004",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "AR Cards picture"
+parts = [
     "MenCollectionTopUp0010",
+    "MenCollectionTopUp0010:pit_10",
+    "MenCollectionTopUp0010:hane_10",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Back picture"
+parts = [
+    "MenCollectionTopUp0004",
 ]
 linked = false
 collapsed = true
@@ -8168,6 +8408,9 @@ collapsed = true
 [[screens.folders]]
 name = "Page title"
 parts = [
+    "MenCollectionTopUp0005:mesh0",
+    "MenCollectionTopUp0005:mesh3",
+    "MenCollectionTopUp0005:mesh4",
     "MenCollectionTopUp0005",
 ]
 linked = false
@@ -8177,6 +8420,12 @@ collapsed = true
 name = "Background"
 parts = [
     "MenCollectionTopUp0000:back_00",
+    "MenCollectionTopUp0000:box",
+    "MenCollectionTopUp0000:Lkage",
+    "MenCollectionTopUp0000:Rkage",
+    "MenCollectionTopUp0000:Lkazari",
+    "MenCollectionTopUp0000:Rkazari",
+    "MenCollectionTopUp0000:onpu",
     "MenCollectionTopUp0000",
 ]
 linked = false

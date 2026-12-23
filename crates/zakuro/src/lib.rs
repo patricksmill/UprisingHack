@@ -5439,6 +5439,25 @@ mod tests {
                         _ => {}
                     }
                 }
+                if order.screen == 24 {
+                    let idx = |key: &str| zakuro_core::aim_mouse::scripted_layer_index(order.screen, key).expect(key);
+                    let mut insert = |target: &str, after: bool, keys: &[&str]| {
+                        let at = parts.iter().position(|&p| p == idx(target)).expect(target) + usize::from(after);
+                        parts.splice(at..at, keys.iter().map(|k| idx(k)));
+                    };
+                    insert("MenCollectionTopUp0000", false, &[
+                        "MenCollectionTopUp0000:box", "MenCollectionTopUp0000:Lkage", "MenCollectionTopUp0000:Rkage",
+                        "MenCollectionTopUp0000:Lkazari", "MenCollectionTopUp0000:Rkazari", "MenCollectionTopUp0000:onpu",
+                    ]);
+                    insert("MenCollectionTopUp0001", true, &["MenCollectionTopUp0001:NN_U0015"]);
+                    insert("MenCollectionTopUp0002", true, &["MenCollectionTopUp0002:mesh1"]);
+                    insert("MenCollectionTopUp0003", true, &["MenCollectionTopUp0003:mesh1"]);
+                    insert("MenCollectionTopUp0007", true, &["MenCollectionTopUp0007:panel02", "MenCollectionTopUp0007:panel03", "MenCollectionTopUp0007:panel04"]);
+                    insert("MenCollectionTopUp0008", true, &["MenCollectionTopUp0008:NN_U8002+NN_U8003+NN_U8004"]);
+                    insert("MenCollectionTopUp0009", true, &["MenCollectionTopUp0009:NN_U9002", "MenCollectionTopUp0009:NN_U9003+NN_U9004"]);
+                    insert("MenCollectionTopUp0010", true, &["MenCollectionTopUp0010:pit_10", "MenCollectionTopUp0010:hane_10"]);
+                    insert("MenCollectionTopUp0005", false, &["MenCollectionTopUp0005:mesh0", "MenCollectionTopUp0005:mesh3", "MenCollectionTopUp0005:mesh4"]);
+                }
                 (order.screen, parts)
             })
             .collect();

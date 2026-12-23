@@ -24,7 +24,14 @@ Armory — Categories | Overlap: MenEquipBt0110, MenEquipBt0111 at 320–853 wid
 Armory — Convert to Hearts | Overlap: MenAltersoldBt0120, MenAltersoldBt0132 at 320–853 wide
 Armory — Fuse Weapons | Overlap: MenAltermixBt0002:MN_B0001_+MN_B0002+MN_B0003, MenAltermixBt0005 at 320–853 wide
 Armory — Gear | Off-screen: MenEquipUp0000 at 320–853 wide
+Armory — Gear | Off-screen: MenEquipUp0000:NN_U0003+NN_U0014 at 320–853 wide
+Armory — Gear | Off-screen: MenEquipUp0000:NN_U0008 at 320–853 wide
+Armory — Gear | Off-screen: MenEquipUp0000:NN_U0012+NN_U0025 at 320–853 wide
+Armory — Gear | Off-screen: MenEquipUp0000:NN_U0013 at 320–853 wide
+Armory — Gear | Off-screen: MenEquipUp0000:NN_U0016 at 320–853 wide
+Armory — Gear | Off-screen: MenEquipUp0000:NN_U0017 at 320–853 wide
 Armory — Gear | Off-screen: MenEquipUp0000:NN_U0027 at 320–853 wide
+Armory — Gear | Off-screen: MenEquipUp0000:NN_U0029 at 320–853 wide
 Armory — Gear | Off-screen: MenEquipUp0001:NN_U0000+NN_U0001 at 320–853 wide
 Armory — Gear | Off-screen: MenEquipUp0002:NN_U0000+NN_U0001 at 320–853 wide
 Armory — Powers | Off-screen: MenEquipUp0202 at 828–853 wide

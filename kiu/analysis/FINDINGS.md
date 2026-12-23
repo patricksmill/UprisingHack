@@ -3866,3 +3866,36 @@ Button pictures:
 | Profile | Profile left wing / right wing / torso / laurel | `MenOptionNameUp0001` | `NN_U0001` / `NN_U0004` / `NN_U0003` / `NN_U0002` (`Book01` already split; `NN_U0000` stays in Profile picture) |
 
 Left whole: `MenOptionControlUp0006` (Try It! — `NN_U0000`, `NN_U00016`, `NN_U00017` are three identical layered copies of the running-Pit doorway silhouette); `MenOptionOtherCaptionUp0001` (Subtitles — no named mesh nodes, only `fnt_00` for the sample subtitle preview line); `MenOptionOtherCaptionUp0000` (`NN_U0001`) is never loaded into the Subtitles scene; single-node Back, Hidden Options (`MenOptionOtherUp0003`, stays hidden) and Music Gallery (`MenOptionSoundUp0002`) pictures.
+
+## Hubs top-screen node ownership (22 December)
+
+Probed with `kiutrace` `only` from states navigated out of `N_main.state` on the USA dump.
+
+| Screen | Layer | Model | Nodes |
+| --- | --- | --- | --- |
+| Solo Hub | Hall | `MenSgHomeUp0001` | the rest (`polySurface124` walls/floor/pillars/stairs/doors + empty nodes) |
+| Solo Hub | Ceiling | `MenSgHomeUp0001` | `pCube63`, `pCylinder2`, `polySurface100` |
+| Solo Hub | Torches | `MenSgHomeUp0001` | `polySurface107`, `polySurface74` |
+| Solo Hub | Torch glows | `MenSgHomeUp0001` | `pCube74`–`pCube77`, `pCube80`–`pCube83` |
+| Solo Hub | Light shafts | `MenSgHomeUp0001` | `pCube84`–`pCube86`, `pCube90` |
+| Arms Altar | Side curtains / Top vines / Left leaves / Top-right leaves / Bottom-right leaves | `MenAlterUp0000` | `NN_U0000` / `NN_U0024` / `NN_U0018` / `NN_U0019` / `NN_U0020` (black ink frame stays in Ink frame) |
+| Arms Altar | Redeem Hearts beam / ring / left blade / right blade | `MenAlterUp0001` | `NN_U0005` / `circl2` / `LswordN` / `RswordN1` (`BodyM`, `NN_U0004` stay in Redeem Hearts picture) |
+| Arms Altar | Fuse Weapons outer swirl / inner swirl | `MenAlterUp0002` | `NN_U00013` / `NN_U00014` (`NN_U0000` stays in Fuse Weapons picture; `PtcCmnMenuAlterMix` keeps sparkles) |
+| Arms Altar | Convert to Hearts rings / hearts | `MenAlterUp0003` | `circl`, `circl1` / `heart`–`heart2` (chalice stays in Convert to Hearts picture) |
+| Arms Altar | Gear rings / left blade | `MenAlterUp0004` | `NN_U0003`, `NN_U00015`–`NN_U00017` / `LswordN` (`RswordN` stays in Gear picture) |
+| Practice Range | Land Battle arrow / target | `MenTrymissionUp0002` | `NN_U0002` / `NN_U0003` (`NN_U0001` Pit stays in Land Battle picture) |
+| Practice Range | Air Battle shot | `MenTrymissionUp0001` | `NN_U0001` (`NN_U0000` Pit stays in Air Battle picture) |
+| Practice Range | Gear weapon / weapon 2 / weapon 3 | `MenTrymissionUp0003` | `NN_U0001` / `NN_U0002`, `NN_U0002a`, `NN_U0002b` / `NN_U0003`, `NN_U0004`, `NN_U0004a`, `NN_U0004b` (`NN_U0000` Pit stays in Gear picture) |
+| Vault | Backdrop chest and key / left leaves / right leaves / left vine / right vine / notes | `MenCollectionTopUp0000` | `box` / `Lkage` / `Rkage` / `Lkazari` / `Rkazari` / `onpu` |
+| Vault | Idols wing | `MenCollectionTopUp0001` | `NN_U0015` (`NN_U0014` figure stays in Idols picture) |
+| Vault | Title chest / Hint bar / Title flourish | `MenCollectionTopUp0005` | `mesh0` / `mesh3` / `mesh4` (`mesh5` title letters stay in Page title) |
+| Vault | Music Gallery note | `MenCollectionTopUp0002` | `mesh1` (`mesh0` harp stays in Music Gallery picture) |
+| Vault | Records quill | `MenCollectionTopUp0003` | `mesh1` (`mesh0` paper stays in Records picture) |
+| Vault | Power Portrait panel 2 / 3 / 4 | `MenCollectionTopUp0007` | `panel02` / `panel03` / `panel04` (`panel01` stays in Power Portrait picture) |
+| Vault | Offering hearts | `MenCollectionTopUp0008` | `NN_U8002`–`NN_U8004` (`NN_U8001` Palutena stays in Offering picture) |
+| Vault | Idol Toss top shell / sparks | `MenCollectionTopUp0009` | `NN_U9002` / `NN_U9003`, `NN_U9004` (`NN_U9001` bottom shell stays in Idol Toss picture) |
+| Vault | AR Cards figure / wing | `MenCollectionTopUp0010` | `pit_10` / `hane_10` (`card_10` stays in AR Cards picture) |
+| Armory — Gear | Top bar / Top wave / Top-left ornament / Top-right flourish / Right wing / Bottom-right leaves / Bottom-right ornament | `MenEquipUp0000` | `NN_U0016` / `NN_U0017` / `NN_U0003`, `NN_U0014` / `NN_U0008` / `NN_U0013` / `NN_U0012`, `NN_U0025` / `NN_U0029` (empty nodes stay in Ornaments) |
+| Armory — Gear | Powers grid shadow / board | `MenEquipUp0002` | `NN_U0003` / `tabbase` (`ML_B0000` fitted pieces stay in Powers grid) |
+
+`MenCmnUpFace0000` on Solo Hub has no mesh nodes and draws nothing. Armory — Gear's `Details card` and `Back picture` stay hidden by default.

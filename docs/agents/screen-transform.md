@@ -221,14 +221,14 @@ Group rows take `top_layers` too, appended after the Top screen (or Details card
 - Subtitles: Picture (`MenOptionOtherCaptionUp0001`, no named mesh nodes, stays whole; `MenOptionOtherCaptionUp0000` is not loaded into the Subtitles scene).
 - Profile Yes/No: Paper background, Paper lines, Paper wash, Coloured ribbons, Coloured crest, Feather decoration, Ground, Top-left decoration, Bottom-right decoration, Right-edge decoration, Ornaments (the black card behind the words, and the file's numeral with its ring: split apart, the numeral's green fill draws as a solid diamond), Zodiac sign (`NN_B0004`, in front of the card), Red box (`MenSelFileUp0002`, behind the field being entered), then the words: Name label, Player name, Birthday label, Birthday month, Birthday slash, Birthday day. Yes and No sit side by side under the card, Left and Right moving between them.
 - Birthday Entry (Screen 33): the same top, where the red box is behind the date; the month and day are only drawn once entered. Its bottom is one mesh whose atlas bakes the tan panel around its Controls, so the month and day columns, Cancel and Confirm are cut from it (parts 0 to 3) and placed to the right of the card, where the file numeral was, without the tan or the "Birthday:" label; a click is a touch.
-- Solo Hub: Hall.
-- Arms Altar: Hall, Ink frame, one picture per Control (Fuse Weapons' has its sparkles), then each one's title (not Back's).
+- Solo Hub: Hall (walls, floor, pillars, stairs and doors), Ceiling, Torches, Torch glows, Light shafts (`MenCmnUpFace0000` has no mesh nodes and draws nothing).
+- Arms Altar: Hall, Ink frame (split into Side curtains, Top vines, Left leaves, Top-right leaves, Bottom-right leaves, and Ink frame), one picture per Control split into its pieces (Redeem Hearts beam/ring/blades, Fuse Weapons outer/inner swirls + sparkles `PtcCmnMenuAlterMix`, Convert to Hearts rings/chalice/hearts, Gear rings/blades), then each one's title (not Back's).
 - Armory — Redeem Hearts: Paper background, Weapon showcase, Hearts, Price tag.
 - Armory — Convert to Hearts: Paper background, Weapon, Value card, Heart bar, Heart total, Bonus board.
 - Armory — Categories: Paper background, Category emblem, Weapon shadow, Weapon.
-- Practice Range: Paper background, Emblem, Arrows, one picture per Control, then each one's title (not Back's).
+- Practice Range: Paper background, Emblem, Arrows, one picture per Control split into its pieces (Land Battle Pit/arrow/target, Air Battle Pit/shot, Gear Pit/weapons), then each one's title (not Back's).
 - Treasure Hunt: Frame, Palutena, Description paper, Power bar, Reward icon.
-- Vault: Paper background, Ornaments, Page title, one picture per Control.
+- Vault: Paper background, Backdrop chest and key, Backdrop left/right leaves, Backdrop left/right vines, Backdrop notes, Ornaments, Page title (Title chest, Hint bar, Title flourish, Page title), and each Control's picture split into its pieces (Idols wing, Music Gallery note, Records quill, Power Portrait panels 2–4, Offering hearts, Idol Toss top shell/sparks, AR Cards figure/wing; Back stays whole).
 - Idol Toss (both rows): Backdrop, Idol (the new Idol in a reveal).
 
 **Top-screen art is always split into its individual pieces when a Screen is layered.** Each picture, title, bar, icon, label and number that a player sees as a thing of its own is a Layer of its own. A Layer owns a whole model only where the model is one piece. The mechanisms, all rows in `screen_transform.rs`:
