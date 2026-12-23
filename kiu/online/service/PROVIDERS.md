@@ -10,7 +10,7 @@ Before real use, someone has to do the setup here and try each provider once for
 | | Steam | Discord |
 |---|---|---|
 | Register | Nothing for sign-in itself | An application in the [developer portal](https://discord.com/developers/applications) |
-| Secret | None for sign-in. For finding friends a Web API key, in a file beside the service, never in the repository | Client secret, in a file beside the service, never in the repository |
+| Secret | None | Client secret, in a file beside the service, never in the repository |
 | Address to register | None. Steam shows players the site they sign in to, taken from `public_url` | `<public_url>/v1/auth/discord/callback`, exactly, in the application's OAuth2 redirects |
 | Permission asked of the player | None, it only tells the SteamID | Scope `identify`: ID, name and avatar. No email, friends or servers |
 | Address of the service | A real domain with HTTPS | The same |
@@ -21,7 +21,6 @@ Then in the service's config, instead of the test addresses of `config/service-l
 public_url = "https://rooms.example"
 
 [steam]            # empty: the real addresses are the defaults
-# api_key_file = "steam-key.txt"   # finding friends is off without it
 
 [discord]
 client_id = "<the application's ID>"
@@ -61,25 +60,12 @@ one-time code. The game never sees a provider's token.
 
 ## Finding friends
 
-Read again on 2026-12-22 for S3. Only Steam's is built, and it only ran against the stand-in.
+Not offered, decided on 2026-12-23. No service asks Steam or Discord for a friends list, no Web API key and no
+friend permission is needed, and `/v1/friends/discover` answers `not_supported`. Players add each other
+by friend code, whatever they signed in with.
 
-**Steam**: [`ISteamUser/GetFriendList`](https://partner.steamgames.com/doc/webapi/ISteamUser) at
-[`api.steampowered.com`](https://partner.steamgames.com/doc/webapi_overview), with a Web API key. It answers 401 when
-the player's friends list isn't public. The [terms](https://steamcommunity.com/dev/apiterms) allow it with conditions:
-
-- Data about a player only when that player asks: the service asks once, for the one who pressed the button. Nothing is fetched on a timer.
-- Tell players what is stored, and have a privacy policy: no friends list is stored, but the policy has to be written before real use.
-- Keep the key secret. It is read from a file, sent to Steam only, and never logged.
-- At most 100,000 calls a day. There is no limit in the service yet, that is S4.
-
-Two people only find each other if **both** turned on being found (it is off at first), and neither has blocked the other. Nobody else on the list is
-named, or told that they were looked for.
-
-**Discord**: not built, because the documentation doesn't allow it for an application like this one. Friends lists need
-`relationships.read`, which is [part of the Social SDK and takes an approval](https://docs.discord.com/developers/topics/oauth2.md), or
-[the SDK's own scopes](https://docs.discord.com/developers/discord-social-sdk/core-concepts/oauth2-scopes.md) inside the game client
-([a unified friends list](https://docs.discord.com/developers/discord-social-sdk/development-guides/creating-a-unified-friends-list.md)).
-Asking for it is answered `not_supported`. Signing in with Discord stays as it is, and friend codes work between everybody, whatever they signed in with.
+The code for Steam's list is still there and tested against the stand-in, switched off. Discord's was never built.
+Offering it one day would take a Web API key, a privacy policy, and [Steam's terms](https://steamcommunity.com/dev/apiterms).
 
 Invitations and presence are the service's own. Showing them inside Steam or Discord isn't built.
 

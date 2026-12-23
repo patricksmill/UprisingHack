@@ -6,16 +6,19 @@
 //! writes what is in its [`Mailbox`]. The room's lock is only ever held to queue
 //! frames, never across a socket write, so one member can't stall the others.
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::{Error, ErrorKind, Read, Result, Write};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::net::{IpAddr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
 use crate::authority::{Admitted, Authority, Refusal};
+use crate::limits::{neighbourhood, Buckets, Flow, Rate};
 use crate::mailbox::Mailbox;
+use crate::status::Metrics;
 use crate::tls::Tls;
 use rustls::ServerConfig;
 
@@ -43,6 +46,12 @@ pub(crate) const GRANT_PREFIX: &str = "kiug_";
 const BAD_GRANT: &str = "this invitation to connect is not valid, join again";
 const NO_GRANTS: &str = "this room takes a password, not an invitation to connect";
 const NO_SERVICE: &str = "the room service is not answering, try again";
+/// what a wrong password or grant costs on top, in connections
+const WRONG_COST: u32 = 5;
+/// what a message costs on top of its bytes, so tiny ones aren't free
+const MESSAGE_COST: u64 = 64;
+/// addresses to keep count of at once
+const MOST_ADDRESSES: usize = 100_000;
 /// the last of the 24-bit member numbers in a MAC
 const LAST_NUMBER: u32 = 0xFF_FFFF;
 
@@ -67,6 +76,18 @@ pub struct Limits {
     pub queue_bytes: usize,
     /// connections that haven't joined yet, more are closed right away
     pub most_pending: usize,
+    pub most_pending_per_address: usize,
+    /// open connections, joined or not
+    pub most_connections: usize,
+    /// enough for everybody behind one home's address, or a school's
+    pub most_per_address: usize,
+    /// new connections of one address
+    pub connects: Rate,
+    /// what one member may send. More is slowed down, not dropped. A console can't
+    /// send more than 90 kB a second at 60 of its largest packets
+    pub member_bytes_per_second: u64,
+    /// what all members of a room together may be sent
+    pub room_bytes_per_second: u64,
 }
 
 impl Default for Limits {
@@ -75,9 +96,41 @@ impl Default for Limits {
             hello_timeout: Duration::from_secs(5),
             write_timeout: Duration::from_secs(5),
             queue_bytes: 4 * 1024 * 1024,
-            most_pending: 32,
+            most_pending: 128,
+            most_pending_per_address: 32,
+            most_connections: 1024,
+            most_per_address: 64,
+            connects: Rate::new(60, 500),
+            member_bytes_per_second: 512 * 1024,
+            room_bytes_per_second: 8 * 1024 * 1024,
         }
     }
+}
+
+/// What happened since the start, in numbers.
+#[derive(Default)]
+struct Counts {
+    accepted: AtomicU64,
+    joined: AtomicU64,
+    /// closed without a word, by [`TURNED_AWAY`]
+    turned_away: [AtomicU64; 4],
+    refused: AtomicU64,
+    /// of those the wrong password or grant
+    wrong: AtomicU64,
+    fell_behind: AtomicU64,
+    bytes_in: AtomicU64,
+    bytes_out: AtomicU64,
+    messages_in: AtomicU64,
+    messages_out: AtomicU64,
+    /// milliseconds senders were held off
+    held_off: AtomicU64,
+}
+
+/// Why a connection was closed before it said anything.
+const TURNED_AWAY: [&str; 4] = ["full", "address", "waiting", "rate"];
+
+fn add(count: &AtomicU64, more: u64) {
+    count.fetch_add(more, Ordering::Relaxed);
 }
 
 struct Seat {
@@ -100,6 +153,10 @@ struct Seats {
     taken: Vec<Seat>,
     /// number of the next member, never handed out twice
     next: u32,
+    flow: Flow,
+    /// frames and their bytes queued so far
+    queued: (u64, u64),
+    fell_behind: u64,
 }
 
 type Table = Arc<Mutex<Seats>>;
@@ -128,6 +185,18 @@ struct Shared {
     connections: Mutex<HashMap<u64, Arc<Socket>>>,
     pending: AtomicUsize,
     stop: AtomicBool,
+    started: Instant,
+    counts: Counts,
+    addresses: Mutex<Addresses>,
+    /// whether the listener's thread runs
+    listening: AtomicBool,
+    answering: AtomicBool,
+}
+
+struct Addresses {
+    connects: Buckets<IpAddr>,
+    /// open connections, and those of them that haven't joined
+    open: HashMap<IpAddr, (usize, usize)>,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -140,11 +209,14 @@ fn number(mac: Mac) -> u32 {
 }
 
 impl Seats {
-    fn new(room: String) -> Seats {
+    fn new(room: String, limits: &Limits, now: i64) -> Seats {
         Seats {
             room,
             taken: Vec::new(),
             next: 1,
+            flow: Flow::new(limits.room_bytes_per_second, now),
+            queued: (0, 0),
+            fell_behind: 0,
         }
     }
 
@@ -200,8 +272,13 @@ impl Seats {
     /// it loses their seat. `true` when someone did.
     fn send(&mut self, frame: &Arc<[u8]>, wanted: impl Fn(&Member) -> bool) -> bool {
         let before = self.taken.len();
+        let queued = &mut self.queued;
         self.taken.retain(|seat| {
-            if !wanted(&seat.member) || seat.mailbox.push(frame) {
+            if !wanted(&seat.member) {
+                return true;
+            }
+            if seat.mailbox.push(frame) {
+                *queued = (queued.0 + 1, queued.1 + frame.len() as u64);
                 return true;
             }
             log::warn!(
@@ -212,7 +289,9 @@ impl Seats {
             seat.close();
             false
         });
-        self.taken.len() != before
+        let dropped = before - self.taken.len();
+        self.fell_behind += dropped as u64;
+        dropped > 0
     }
 
     /// Tells everyone who's in the room, again if that costs someone their seat.
@@ -256,7 +335,11 @@ impl Room {
         let door = Door::Fixed {
             password: settings.password,
             capacity: settings.capacity.clamp(2, MOST_MEMBERS),
-            table: Arc::new(Mutex::new(Seats::new(settings.name.clone()))),
+            table: Arc::new(Mutex::new(Seats::new(
+                settings.name.clone(),
+                &settings.limits,
+                0,
+            ))),
         };
         Room::start(address, settings.name, settings.limits, door, None)
     }
@@ -298,17 +381,26 @@ impl Room {
         listener.set_nonblocking(true)?;
         let shared = Arc::new(Shared {
             name,
-            limits,
             door,
             tls,
             connections: Mutex::default(),
             pending: AtomicUsize::new(0),
             stop: AtomicBool::new(false),
+            started: Instant::now(),
+            counts: Counts::default(),
+            addresses: Mutex::new(Addresses {
+                connects: Buckets::new(limits.connects, MOST_ADDRESSES),
+                open: HashMap::new(),
+            }),
+            listening: AtomicBool::new(true),
+            answering: AtomicBool::new(false),
+            limits,
         });
         let listening = shared.clone();
-        let listener = Builder::new()
-            .name("room".into())
-            .spawn(move || listen(&listener, &listening))?;
+        let listener = Builder::new().name("room".into()).spawn(move || {
+            listen(&listener, &listening);
+            listening.listening.store(false, Ordering::Relaxed);
+        })?;
         Ok(Room {
             address,
             shared,
@@ -320,6 +412,11 @@ impl Room {
         self.address
     }
 
+    /// For looking at from elsewhere.
+    pub fn watch(&self) -> Watch {
+        Watch(self.shared.clone())
+    }
+
     /// Everyone behind this listener.
     pub fn members(&self) -> Vec<Member> {
         let mut members = Vec::new();
@@ -328,6 +425,133 @@ impl Room {
         }
         members
     }
+}
+
+/// How a listener is doing.
+pub struct Watch(Arc<Shared>);
+
+impl Watch {
+    pub fn listening(&self) -> bool {
+        self.0.listening.load(Ordering::Relaxed)
+    }
+
+    /// Whether the room service answered last time, none without one.
+    pub fn service_answers(&self) -> Option<bool> {
+        match self.0.door {
+            Door::Service { .. } => Some(self.0.answering.load(Ordering::Relaxed)),
+            Door::Fixed { .. } => None,
+        }
+    }
+}
+
+/// The numbers of all listeners together. No names, addresses or passwords.
+pub fn write_metrics(listeners: &[Watch], metrics: &mut Metrics) {
+    let sum = |of: &dyn Fn(&Shared) -> u64| -> f64 {
+        listeners.iter().map(|watch| of(&watch.0)).sum::<u64>() as f64
+    };
+    let count = |of: fn(&Counts) -> &AtomicU64| {
+        sum(&|shared: &Shared| of(&shared.counts).load(Ordering::Relaxed))
+    };
+    let tables = |of: fn(&Seats) -> u64| {
+        sum(&|shared: &Shared| shared.tables().iter().map(|table| of(&lock(table))).sum())
+    };
+    let gauges = [
+        (
+            "rooms",
+            "Rooms with somebody in them.",
+            tables(|seats| u64::from(!seats.taken.is_empty())),
+        ),
+        (
+            "members",
+            "Members connected.",
+            tables(|seats| seats.taken.len() as u64),
+        ),
+        (
+            "connections",
+            "Connections open, joined or not.",
+            sum(&|shared| lock(&shared.connections).len() as u64),
+        ),
+        (
+            "waiting",
+            "Of those the ones that haven't joined.",
+            sum(&|shared| shared.pending.load(Ordering::Relaxed) as u64),
+        ),
+    ];
+    for (name, help, value) in gauges {
+        metrics.one(&format!("uprising_relay_{name}"), "gauge", help, value);
+    }
+    let answers: Vec<bool> = listeners
+        .iter()
+        .filter_map(Watch::service_answers)
+        .collect();
+    if !answers.is_empty() {
+        let value = f64::from(u8::from(answers.iter().all(|answers| *answers)));
+        let help = "1 while the room service answers.";
+        metrics.one("uprising_relay_service_answers", "gauge", help, value);
+    }
+    let counters = [
+        ("accepted", "Connections taken.", count(|it| &it.accepted)),
+        ("joined", "Members seated.", count(|it| &it.joined)),
+        (
+            "refused",
+            "Clients told why they can't join.",
+            count(|it| &it.refused),
+        ),
+        (
+            "wrong_password",
+            "Of those for the password or grant.",
+            count(|it| &it.wrong),
+        ),
+        (
+            "fell_behind",
+            "Members dropped for not reading.",
+            count(|it| &it.fell_behind),
+        ),
+        (
+            "received_messages",
+            "Messages from members.",
+            count(|it| &it.messages_in),
+        ),
+        (
+            "received_bytes",
+            "Bytes from clients, without TLS and TCP.",
+            count(|it| &it.bytes_in),
+        ),
+        (
+            "sent_messages",
+            "Messages queued for members.",
+            count(|it| &it.messages_out),
+        ),
+        (
+            "sent_bytes",
+            "Bytes queued for members, without TLS and TCP.",
+            count(|it| &it.bytes_out),
+        ),
+        (
+            "held_off_milliseconds",
+            "Time senders over the limit were held off.",
+            count(|it| &it.held_off),
+        ),
+    ];
+    for (name, help, value) in counters {
+        metrics.one(
+            &format!("uprising_relay_{name}_total"),
+            "counter",
+            help,
+            value,
+        );
+    }
+    let turned_away = TURNED_AWAY.iter().enumerate().map(|(at, why)| {
+        let value = sum(&|shared| shared.counts.turned_away[at].load(Ordering::Relaxed));
+        ((*why).to_owned(), value)
+    });
+    metrics.family(
+        "uprising_relay_turned_away_total",
+        "counter",
+        "Connections closed right away, by the limit.",
+        "limit",
+        turned_away,
+    );
 }
 
 impl Drop for Room {
@@ -343,6 +567,7 @@ impl Drop for Room {
 /// Tells the service who is connected, and hangs up on those it has no seat for.
 /// Everyone stays while it doesn't answer.
 fn sync(shared: &Shared, authority: &dyn Authority) {
+    // so that the first answer is worth a line if there is none
     let mut answering = true;
     let mut next = Instant::now();
     while !shared.stop.load(Ordering::Relaxed) {
@@ -363,6 +588,7 @@ fn sync(shared: &Shared, authority: &dyn Authority) {
             })
             .collect();
         let answer = authority.sync(connections);
+        shared.answering.store(answer.is_ok(), Ordering::Relaxed);
         if answer.is_ok() != answering {
             answering = answer.is_ok();
             if answering {
@@ -388,8 +614,8 @@ fn listen(listener: &TcpListener, shared: &Arc<Shared>) {
     let mut threads: Vec<JoinHandle<()>> = Vec::new();
     let mut id = 0;
     while !shared.stop.load(Ordering::Relaxed) {
-        let stream = match listener.accept() {
-            Ok((stream, _)) => stream,
+        let (stream, address) = match listener.accept() {
+            Ok((stream, from)) => (stream, neighbourhood(from.ip())),
             Err(error) => {
                 // one that hung up first, or no handles left: neither ends the room
                 if error.kind() != ErrorKind::WouldBlock {
@@ -400,10 +626,16 @@ fn listen(listener: &TcpListener, shared: &Arc<Shared>) {
             }
         };
         threads.retain(|thread| !thread.is_finished());
-        if shared.pending.load(Ordering::Relaxed) >= shared.limits.most_pending {
-            log::warn!("{name}: too many connections that haven't joined, closed one");
-            continue;
-        }
+        let place = match Place::take(shared, address) {
+            Ok(place) => place,
+            Err(why) => {
+                add(&shared.counts.turned_away[why], 1);
+                // it can be thousands
+                log::debug!("{name}: closed a connection, limit: {}", TURNED_AWAY[why]);
+                continue;
+            }
+        };
+        add(&shared.counts.accepted, 1);
         id += 1;
         let tls = match shared.tls.clone().map(Tls::new).transpose() {
             Ok(tls) => tls,
@@ -422,11 +654,11 @@ fn listen(listener: &TcpListener, shared: &Arc<Shared>) {
             id,
             shared: shared.clone(),
             socket,
+            place,
         };
-        let pending = Pending::new(shared.clone());
         match Builder::new()
             .name("room member".into())
-            .spawn(move || connection.run(pending))
+            .spawn(move || connection.run())
         {
             Ok(thread) => threads.push(thread),
             Err(error) => log::warn!("{name}: could not start a connection's thread, {error}"),
@@ -440,19 +672,72 @@ fn listen(listener: &TcpListener, shared: &Arc<Shared>) {
     }
 }
 
-/// Counts a connection as not joined for as long as it lives.
-struct Pending(Arc<Shared>);
+/// A connection's place in the counts, for as long as it lives.
+struct Place {
+    shared: Arc<Shared>,
+    address: IpAddr,
+    joined: Cell<bool>,
+}
 
-impl Pending {
-    fn new(shared: Arc<Shared>) -> Pending {
+impl Place {
+    /// Or which of [`TURNED_AWAY`] is reached.
+    fn take(shared: &Arc<Shared>, address: IpAddr) -> std::result::Result<Place, usize> {
+        let limits = &shared.limits;
+        let mut addresses = lock(&shared.addresses);
+        let (open, pending) = addresses.open.get(&address).copied().unwrap_or_default();
+        if lock(&shared.connections).len() >= limits.most_connections {
+            return Err(0);
+        }
+        if open >= limits.most_per_address {
+            return Err(1);
+        }
+        if shared.pending.load(Ordering::Relaxed) >= limits.most_pending
+            || pending >= limits.most_pending_per_address
+        {
+            return Err(2);
+        }
+        if addresses.connects.take(&address, 1, shared.now()).is_err() {
+            return Err(3);
+        }
+        addresses.open.insert(address, (open + 1, pending + 1));
         shared.pending.fetch_add(1, Ordering::Relaxed);
-        Pending(shared)
+        Ok(Place {
+            shared: shared.clone(),
+            address,
+            joined: Cell::new(false),
+        })
+    }
+
+    fn count(&self, change: impl FnOnce(&mut (usize, usize))) {
+        let mut addresses = lock(&self.shared.addresses);
+        if let Some(count) = addresses.open.get_mut(&self.address) {
+            change(count);
+            if count.0 == 0 {
+                addresses.open.remove(&self.address);
+            }
+        }
+    }
+
+    /// It doesn't count as waiting any more.
+    fn joined(&self) {
+        if !self.joined.replace(true) {
+            self.shared.pending.fetch_sub(1, Ordering::Relaxed);
+            self.count(|(_, pending)| *pending -= 1);
+        }
+    }
+
+    /// Makes guessing take long.
+    fn wrong(&self) {
+        let now = self.shared.now();
+        let mut addresses = lock(&self.shared.addresses);
+        addresses.connects.charge(&self.address, WRONG_COST, now);
     }
 }
 
-impl Drop for Pending {
+impl Drop for Place {
     fn drop(&mut self) {
-        self.0.pending.fetch_sub(1, Ordering::Relaxed);
+        self.joined();
+        self.count(|(open, _)| *open -= 1);
     }
 }
 
@@ -491,18 +776,36 @@ impl Socket {
 struct Incoming<'a> {
     socket: &'a Socket,
     end: Option<Instant>,
+    /// bytes since somebody last looked
+    count: Cell<u64>,
 }
 
 impl Read for Incoming<'_> {
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
-        match &self.socket.tls {
+        let count = match &self.socket.tls {
             Some(tls) => tls.read(buffer, &mut &self.socket.stream, |raw| self.receive(raw)),
             None => self.receive(buffer),
-        }
+        }?;
+        self.count.set(self.count.get() + count as u64);
+        Ok(count)
     }
 }
 
 impl Incoming<'_> {
+    /// Reads nothing for a while, so that the sender has to wait too. `false`
+    /// when the socket was closed meanwhile.
+    fn hold_off(&self, time: Duration) -> bool {
+        let end = Instant::now() + time;
+        while !self.socket.closed.load(Ordering::Relaxed) {
+            let left = end.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return true;
+            }
+            std::thread::sleep(left.min(LOOK));
+        }
+        false
+    }
+
     fn receive(&self, buffer: &mut [u8]) -> Result<usize> {
         loop {
             let left = self.end.map_or(LOOK, |end| {
@@ -530,6 +833,7 @@ struct Connection {
     id: u64,
     shared: Arc<Shared>,
     socket: Arc<Socket>,
+    place: Place,
 }
 
 impl Drop for Connection {
@@ -540,8 +844,13 @@ impl Drop for Connection {
 }
 
 impl Connection {
-    fn run(&self, pending: Pending) {
-        let Shared { name, limits, .. } = &*self.shared;
+    fn run(&self) {
+        let Shared {
+            name,
+            limits,
+            counts,
+            ..
+        } = &*self.shared;
         let stream = &self.socket.stream;
         // on Windows it inherits the listener's nonblocking
         if stream.set_nonblocking(false).is_err() {
@@ -552,6 +861,7 @@ impl Connection {
         let mut incoming = Incoming {
             socket: &self.socket,
             end: Some(Instant::now() + limits.hello_timeout),
+            count: Cell::new(0),
         };
         let Ok(ToRoom::Hello {
             version,
@@ -567,11 +877,17 @@ impl Connection {
             Ok(stay) => stay,
             Err(reason) => {
                 log::info!("{name}: turned a client away, {reason}");
+                add(&counts.refused, 1);
+                if [WRONG_PASSWORD, BAD_GRANT].contains(&reason) {
+                    add(&counts.wrong, 1);
+                    self.place.wrong();
+                }
                 self.refuse(reason);
                 return;
             }
         };
-        drop(pending);
+        self.place.joined();
+        add(&counts.joined, 1);
         let mac = stay.mac;
         let name = lock(&stay.table).room.clone();
         log::info!("{name}: member {} joined", number(mac));
@@ -583,9 +899,22 @@ impl Connection {
                 .spawn(move || send(&table, mac, &stay.mailbox, &socket))
         };
         if writer.is_ok() {
+            let mut flow = Flow::new(limits.member_bytes_per_second, self.shared.now());
             while let Ok(message) = read(&mut incoming) {
-                if !take(&stay.table, mac, message) {
+                let bytes = incoming.count.take();
+                add(&counts.messages_in, 1);
+                add(&counts.bytes_in, bytes);
+                let now = self.shared.now();
+                let Some(wait) = take(&stay.table, mac, message, counts, now) else {
                     break;
+                };
+                // after passing it on: who stays within the limits loses no time
+                let wait = wait.max(flow.spend(bytes + MESSAGE_COST, now));
+                if wait > 0 {
+                    add(&counts.held_off, wait);
+                    if !incoming.hold_off(Duration::from_millis(wait)) {
+                        break;
+                    }
                 }
             }
         }
@@ -682,7 +1011,10 @@ impl Connection {
         let mut tables = lock(tables);
         let table = tables
             .entry(admitted.room_id)
-            .or_insert_with(|| Arc::new(Mutex::new(Seats::new(admitted.room_name))))
+            .or_insert_with(|| {
+                let (limits, now) = (&self.shared.limits, self.shared.now());
+                Arc::new(Mutex::new(Seats::new(admitted.room_name, limits, now)))
+            })
             .clone();
         let mut seats = lock(&table);
         let same = |seat: &Seat| {
@@ -736,6 +1068,7 @@ impl Connection {
         let mut rest = Incoming {
             socket: &self.socket,
             end: Some(Instant::now() + FAREWELL),
+            count: Cell::new(0),
         };
         let mut ignored = [0; 1024];
         while matches!(rest.read(&mut ignored), Ok(count) if count > 0) {}
@@ -752,6 +1085,11 @@ struct Stay {
 }
 
 impl Shared {
+    /// milliseconds since it opened, no clock change moves it
+    fn now(&self) -> i64 {
+        self.started.elapsed().as_millis() as i64
+    }
+
     fn tables(&self) -> Vec<Table> {
         match &self.door {
             Door::Fixed { table, .. } => vec![table.clone()],
@@ -774,17 +1112,16 @@ fn name_connection() -> Option<String> {
     Some(format!("{:032x}", u128::from_be_bytes(bytes)))
 }
 
-/// Does what a member asked. `false` ends their stay.
-fn take(table: &Table, mac: Mac, message: ToRoom) -> bool {
+/// Does what a member asked, and says how many milliseconds the room needs until
+/// the next. `None` ends their stay.
+fn take(table: &Table, mac: Mac, message: ToRoom, counts: &Counts, now: i64) -> Option<u64> {
     let mut seats = lock(table);
-    let Some(sender) = seats.taken.iter_mut().find(|seat| seat.member.mac == mac) else {
-        return false;
-    };
+    let (messages, bytes) = seats.queued;
+    let fell_behind = seats.fell_behind;
+    let sender = { seats.taken.iter_mut() }.find(|seat| seat.member.mac == mac)?;
     match message {
         ToRoom::Packet { to, body } => {
-            let Ok(packet) = frame(&FromRoom::Packet { from: mac, body }) else {
-                return false;
-            };
+            let packet = frame(&FromRoom::Packet { from: mac, body }).ok()?;
             if seats.send(&packet.into(), |member| {
                 member.mac != mac && (to == BROADCAST || to == member.mac)
             }) {
@@ -793,14 +1130,18 @@ fn take(table: &Table, mac: Mac, message: ToRoom) -> bool {
         }
         ToRoom::Playing(game) => {
             if game.len() > LONGEST_GAME {
-                return false;
+                return None;
             }
             sender.member.game = game;
             seats.announce();
         }
         ToRoom::Hello { .. } => {}
     }
-    true
+    let sent = seats.queued.1 - bytes;
+    add(&counts.messages_out, seats.queued.0 - messages);
+    add(&counts.bytes_out, sent);
+    add(&counts.fell_behind, seats.fell_behind - fell_behind);
+    Some(seats.flow.spend(sent, now))
 }
 
 fn leave(table: &Table, mac: Mac) {

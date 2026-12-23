@@ -104,7 +104,15 @@ fn a_list_of_communities_is_only_a_list() {
 
 #[test]
 fn finding_friends_takes_both_of_them() {
-    let world = World::new("discover");
+    // switched on for this test only, no service offers it
+    let key = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("synthetic-steam-key.txt");
+    std::fs::write(&key, uprising_test_providers::STEAM_API_KEY).unwrap();
+    let world = World::with("discover", |name, text| match name {
+        "service-local.toml" => {
+            text.replace("[steam]\n", &format!("[steam]\napi_key_file = {key:?}\n"))
+        }
+        _ => text,
+    });
     let client = &world.client;
     let sessions = ["0", "1", "2"].map(|account| client.sign_in(Steam, account).session_token);
     let private = client.sign_in(Steam, "3").session_token;
@@ -160,4 +168,31 @@ fn finding_friends_takes_both_of_them() {
         .unwrap();
     assert_eq!(found(&sessions[0], "steam"), Ok(0));
     assert_eq!(found(&sessions[2], "steam"), Ok(0));
+}
+
+#[test]
+fn finding_steam_friends_is_not_offered() {
+    let world = World::new("not-offered");
+    let client = &world.client;
+    let about: ServiceResponse = client.get("/v1/service", None).unwrap();
+    assert!(!about.features.iter().any(|name| name == "DiscoverFriends"));
+    let session = client.sign_in(Steam, "0").session_token;
+    let found = || {
+        let request = json!({ "provider": "steam" });
+        client
+            .post::<DiscoverFriendsResponse>("/v1/friends/discover", Some(&session), &request)
+            .map_err(|error| (error.code, error.reason))
+            .err()
+            .unwrap()
+    };
+    let not_supported = (ErrorCode::Unavailable, "not_supported".to_owned());
+    assert_eq!(found(), not_supported);
+    // whoever agreed to be found gets the same
+    let request = json!({ "discoverable": true });
+    let _: AccountResponse = client
+        .post("/v1/account/settings", Some(&session), &request)
+        .unwrap();
+    assert_eq!(found(), not_supported);
+    let providers = &world.running.as_ref().unwrap().providers;
+    assert_eq!(providers.friends_asked(), 0, "Steam was asked");
 }

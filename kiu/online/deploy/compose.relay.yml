@@ -1,0 +1,21 @@
+# A relay by itself, for fixed-password rooms: no service, no accounts, no volume.
+# docker compose -f compose.relay.yml up -d
+name: uprising-relay
+
+services:
+  relay:
+    image: uprising-relay:${UPRISING_VERSION:-local}
+    build: { context: .., dockerfile: deploy/relay.Dockerfile }
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    stop_grace_period: 20s
+    ulimits:
+      nofile: 65536
+    # plain text, so this computer only unless you say otherwise
+    ports:
+      - "${ROOM_A_PUBLISH:-127.0.0.1:24901}:24901"
+      - "${ROOM_B_PUBLISH:-127.0.0.1:24902}:24902"
+    volumes:
+      - ${UPRISING_FILES:-./files}/relay-only:/config:ro

@@ -5,3 +5,7 @@
 port = 24903
 url = "http://127.0.0.1:24910"
 key_file = "../data/relay.key"
+
+# Health and numbers for the operator: `--health` and `--metrics` ask here.
+[status]
+listen = "127.0.0.1:24921"

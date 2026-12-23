@@ -3,10 +3,14 @@
 //! These calls are between the relay and its own service, not part of the
 //! contract with the client.
 
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
+
+use crate::room::lock;
 
 pub const ADMIT: &str = "/relay/v1/admit";
 pub const LEFT: &str = "/relay/v1/left";
@@ -68,7 +72,9 @@ pub trait Authority: Send + Sync {
 /// The service at a URL.
 pub struct Service {
     url: String,
-    key: String,
+    key: Mutex<String>,
+    /// where a new key turns up
+    key_file: Option<PathBuf>,
     agent: ureq::Agent,
 }
 
@@ -96,16 +102,46 @@ impl Service {
             .build();
         Ok(Service {
             url: url.trim_end_matches('/').to_owned(),
-            key: format!("Bearer {}", key.trim()),
+            key: Mutex::new(key.trim().to_owned()),
+            key_file: None,
             agent: config.into(),
         })
+    }
+
+    /// With the key in a file, read again for each call. That way the key can be
+    /// exchanged while everybody plays on.
+    pub fn with_key_file(
+        url: &str,
+        key_file: &Path,
+        roots: Option<&str>,
+    ) -> Result<Service, String> {
+        let key = std::fs::read_to_string(key_file).map_err(|error| {
+            format!(
+                "could not read {}, {error}. The room service makes it when it first starts",
+                key_file.display()
+            )
+        })?;
+        let mut service = Service::new(url, &key, roots)?;
+        service.key_file = Some(key_file.into());
+        Ok(service)
+    }
+
+    fn bearer(&self) -> String {
+        let mut key = lock(&self.key);
+        let file = self.key_file.as_ref();
+        // it is gone for a moment while it is replaced
+        let read = file.and_then(|file| std::fs::read_to_string(file).ok());
+        if let Some(read) = read.filter(|read| !read.trim().is_empty()) {
+            read.trim().clone_into(&mut key);
+        }
+        format!("Bearer {key}")
     }
 
     fn call<T: DeserializeOwned>(&self, path: &str, body: &impl Serialize) -> Result<T, Refusal> {
         let answer = self
             .agent
             .post(format!("{}{path}", self.url))
-            .header("Authorization", &self.key)
+            .header("Authorization", self.bearer())
             .send_json(body);
         let mut answer = answer.map_err(|error| {
             log::debug!("the service did not answer, {error}");

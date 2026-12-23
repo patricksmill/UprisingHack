@@ -1,0 +1,36 @@
+# The room service in its container. Copy it to service.toml beside this file and
+# change every "example". config/service-local.toml lists the other settings.
+name = "Example community"
+listen = "0.0.0.0:443"
+public_url = "https://rooms.example"
+data = "/data"
+relay_key_file = "/relay-key/relay.key"
+# rules_url = "https://example/rules"
+# contact = "moderators@example"
+
+# Only for a proxy of your own in front: who it forwards is believed.
+# trusted_proxies = ["192.0.2.10"]
+
+# Read again within a minute of a change.
+[tls]
+certificate_file = "fullchain.pem"
+key_file = "privkey.pem"
+
+# The relay as players reach it.
+[relay]
+region = "us-east"
+host = "relay.example"
+port = 24903
+server_name = "relay.example"
+
+# Only inside the container: docker compose exec service uprising-service
+# --config /config/service.toml --metrics
+[status]
+listen = "127.0.0.1:24920"
+
+# Sign-ins, each off without its section: see service/PROVIDERS.md.
+[steam]
+
+# [discord]
+# client_id = "<the application's ID>"
+# client_secret_file = "discord-secret.txt"

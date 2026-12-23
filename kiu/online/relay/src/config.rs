@@ -5,7 +5,9 @@ use std::path::PathBuf;
 
 use serde::Deserialize;
 
+use crate::limits::Rate;
 use crate::room::{Limits, Settings, GRANT_PREFIX, LONGEST_NAME, MOST_MEMBERS};
+use crate::status::StatusConfig;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -15,6 +17,66 @@ struct File {
     #[serde(default)]
     room: Vec<Entry>,
     service: Option<ServiceEntry>,
+    status: Option<StatusConfig>,
+    #[serde(default)]
+    limits: LimitsEntry,
+}
+
+/// Each listener counts for itself. An address is an IPv4 one or an IPv6 /64.
+#[derive(Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct LimitsEntry {
+    connections: usize,
+    connections_per_address: usize,
+    waiting: usize,
+    waiting_per_address: usize,
+    connects_per_address: Rate,
+    member_bytes_per_second: u64,
+    room_bytes_per_second: u64,
+}
+
+impl Default for LimitsEntry {
+    fn default() -> LimitsEntry {
+        let limits = Limits::default();
+        LimitsEntry {
+            connections: limits.most_connections,
+            connections_per_address: limits.most_per_address,
+            waiting: limits.most_pending,
+            waiting_per_address: limits.most_pending_per_address,
+            connects_per_address: limits.connects,
+            member_bytes_per_second: limits.member_bytes_per_second,
+            room_bytes_per_second: limits.room_bytes_per_second,
+        }
+    }
+}
+
+impl LimitsEntry {
+    fn limits(&self) -> Result<Limits, String> {
+        let counts = [
+            self.connections,
+            self.connections_per_address,
+            self.waiting,
+            self.waiting_per_address,
+        ];
+        // under this a largest message would hold somebody up for seconds
+        let bytes = [self.member_bytes_per_second, self.room_bytes_per_second];
+        if counts.contains(&0)
+            || !self.connects_per_address.is_valid()
+            || bytes.iter().any(|bytes| *bytes < 64 * 1024)
+        {
+            return Err("limits: nothing takes 0, and bytes_per_second at least 65536".into());
+        }
+        Ok(Limits {
+            most_connections: self.connections,
+            most_per_address: self.connections_per_address,
+            most_pending: self.waiting,
+            most_pending_per_address: self.waiting_per_address,
+            connects: self.connects_per_address,
+            member_bytes_per_second: self.member_bytes_per_second,
+            room_bytes_per_second: self.room_bytes_per_second,
+            ..Limits::default()
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -42,6 +104,7 @@ pub struct TlsFiles {
 pub struct Config {
     pub rooms: Vec<(SocketAddr, Settings)>,
     pub service: Option<ServiceSettings>,
+    pub status: Option<StatusConfig>,
 }
 
 /// The room service whose rooms to open, and where to listen for them.
@@ -53,6 +116,7 @@ pub struct ServiceSettings {
     /// the only root to trust for an https `url`, the usual ones if none
     pub ca_file: Option<PathBuf>,
     pub tls: Option<TlsFiles>,
+    pub limits: Limits,
 }
 
 #[derive(Deserialize)]
@@ -116,6 +180,10 @@ pub fn parse(text: &str) -> Result<Config, String> {
     if file.room.is_empty() && file.service.is_none() {
         return Err("there is no [[room]] and no [service]".into());
     }
+    let limits = file.limits.limits()?;
+    if let Some(status) = &file.status {
+        status.check()?;
+    }
     let service = match file.service {
         None => None,
         Some(entry) => {
@@ -137,6 +205,7 @@ pub fn parse(text: &str) -> Result<Config, String> {
                 key_file: entry.key_file,
                 ca_file: entry.ca_file,
                 tls: entry.tls,
+                limits: limits.clone(),
             })
         }
     };
@@ -159,11 +228,15 @@ pub fn parse(text: &str) -> Result<Config, String> {
                 name: entry.name,
                 password: entry.password,
                 capacity: entry.capacity,
-                limits: Limits::default(),
+                limits: limits.clone(),
             },
         ));
     }
-    Ok(Config { rooms, service })
+    Ok(Config {
+        rooms,
+        service,
+        status: file.status,
+    })
 }
 
 #[cfg(test)]
@@ -172,6 +245,15 @@ mod tests {
 
     fn error(text: &str) -> String {
         parse(text).err().expect("should be refused")
+    }
+
+    #[test]
+    fn the_examples_for_a_deployment_are_valid() {
+        let beside = parse(include_str!("../../deploy/files/relay/relay.example.toml")).unwrap();
+        assert!(beside.rooms.is_empty() && beside.service.unwrap().tls.is_some());
+        let alone = include_str!("../../deploy/files/relay-only/relay.example.toml");
+        let alone = parse(alone).unwrap();
+        assert!(alone.rooms.len() == 2 && alone.service.is_none());
     }
 
     #[test]
@@ -222,6 +304,11 @@ mod tests {
         assert!(error(&far).contains("needs [service.tls]"));
         let files = "[service.tls]\ncertificate_file = \"c\"\nkey_file = \"k\"\n";
         assert!(parse(&format!("{far}{files}")).is_ok());
+        let status = "[status]\nlisten = \"0.0.0.0:3\"\n";
+        let room = "[[room]]\nname = \"a\"\nport = 1\npassword = \"\"\n";
+        assert!(error(&format!("{room}{status}")).contains("status"));
+        assert!(parse(&format!("{room}{status}not_private = true\n")).is_ok());
+        assert!(error(&format!("{room}[limits]\nconnections = 0\n")).contains("limits"));
         let room = "[[room]]\nname = \"a\"\nport = 1\npassword = \"\"\ncapacity = 1\n";
         assert!(error(room).contains("capacity"));
     }

@@ -1,0 +1,7 @@
+# only what is built: no data, no config, no secrets
+*
+!Cargo.toml
+!Cargo.lock
+!*/Cargo.toml
+!*/src
+!service/migrations

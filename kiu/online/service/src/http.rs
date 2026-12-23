@@ -2,40 +2,77 @@
 
 use std::future::Future;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, RawQuery, State};
-use axum::http::header::{AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, LOCATION, REFERRER_POLICY};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, RawQuery, Request, State};
+use axum::http::header::{
+    AUTHORIZATION, CACHE_CONTROL, CONTENT_TYPE, LOCATION, REFERRER_POLICY, RETRY_AFTER,
+};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
+use axum::serve::ListenerExt;
 use axum::Router;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::mpsc;
-use tokio_rustls::server::TlsStream;
-use tokio_rustls::TlsAcceptor;
+use tokio::net::TcpListener;
+use tokio::sync::Semaphore;
 use uprising_contract::{ErrorBody, ErrorCode, ErrorResponse, ProviderName};
 use uprising_relay::authority;
 
 use crate::accounts::{callback_path, Returned};
-use crate::secret;
+use crate::front::{asking, Front, Gate};
+use crate::relay_key::RelayKeys;
 use crate::service::{told, Fail, Service};
 use crate::store::Store;
 
+/// longer than a provider may take
+const PATIENCE: Duration = Duration::from_secs(30);
+
+/// What comes in, in numbers.
+pub struct FrontState {
+    pub gate: Arc<Gate>,
+    working: Semaphore,
+    /// answers with 2xx, 3xx, 4xx and 5xx
+    pub answered: [AtomicU64; 4],
+}
+
+impl FrontState {
+    pub fn new(gate: Gate, working_on: usize) -> FrontState {
+        FrontState {
+            gate: Arc::new(gate),
+            working: Semaphore::new(working_on),
+            answered: Default::default(),
+        }
+    }
+}
+
+/// Why a request failed, for whoever counts them.
+#[derive(Clone)]
+struct Reason(String);
+
 struct App<S> {
     service: Arc<Service<S>>,
-    relay_key_hash: String,
+    relay_keys: Arc<RelayKeys>,
+    front: Arc<FrontState>,
+}
+
+impl<S: Store> App<S> {
+    fn is_relay(&self, key: &str) -> bool {
+        self.relay_keys.accepts(key, self.service.now())
+    }
 }
 
 impl<S> Clone for App<S> {
     fn clone(&self) -> App<S> {
         App {
             service: self.service.clone(),
-            relay_key_hash: self.relay_key_hash.clone(),
+            relay_keys: self.relay_keys.clone(),
+            front: self.front.clone(),
         }
     }
 }
@@ -72,7 +109,14 @@ fn failed(fail: Fail) -> Response {
             }
         }
     };
-    json(error.code.status(), &ErrorResponse { error })
+    let (reason, wait) = (error.reason.clone(), error.retry_after_ms);
+    let mut response = json(error.code.status(), &ErrorResponse { error });
+    response.extensions_mut().insert(Reason(reason));
+    if let Some(wait) = wait {
+        let seconds = HeaderValue::from(wait.div_ceil(1000));
+        response.headers_mut().insert(RETRY_AFTER, seconds);
+    }
+    response
 }
 
 fn bearer(headers: &HeaderMap) -> Option<String> {
@@ -133,8 +177,12 @@ macro_rules! gets {
     };
 }
 
-/// `relay_key` is what the relay has to show.
-pub fn router<S: Store>(service: Arc<Service<S>>, relay_key: &str) -> Router {
+/// `relay_keys` are what the relay has to show one of.
+pub fn router<S: Store>(
+    service: Arc<Service<S>>,
+    relay_keys: RelayKeys,
+    front: Arc<FrontState>,
+) -> Router {
     use uprising_contract::*;
     let router: Router<App<S>> = Router::new();
     let router = posts!(router,
@@ -196,7 +244,8 @@ pub fn router<S: Store>(service: Arc<Service<S>>, relay_key: &str) -> Router {
     );
     let app = App {
         service,
-        relay_key_hash: secret::hash(relay_key),
+        relay_keys: Arc::new(relay_keys),
+        front,
     };
     router
         .route("/v1/service", get(about))
@@ -217,6 +266,7 @@ pub fn router<S: Store>(service: Arc<Service<S>>, relay_key: &str) -> Router {
             failed_as(ErrorCode::InvalidRequest, "method", "not with this method")
         })
         .layer(DefaultBodyLimit::max(64 * 1024))
+        .layer(axum::middleware::from_fn_with_state(app.clone(), guard))
         .with_state(app)
 }
 
@@ -274,9 +324,7 @@ async fn relay<S: Store, T: DeserializeOwned + Send + 'static>(
     body: Bytes,
     work: impl FnOnce(&Service<S>, T) -> Result<Response, Fail> + Send + 'static,
 ) -> Response {
-    // hashes are compared, so the time it takes tells nothing about the key
-    let key = secret::hash(&bearer(&headers).unwrap_or_default());
-    if key != app.relay_key_hash {
+    if !app.is_relay(&bearer(&headers).unwrap_or_default()) {
         log::warn!("refused a relay with the wrong key");
         return failed_as(ErrorCode::Unauthenticated, "relay_key", "not the relay");
     }
@@ -315,77 +363,77 @@ async fn sync<S: Store>(State(app): State<App<S>>, headers: HeaderMap, body: Byt
     .await
 }
 
-/// Hands over connections once their TLS handshake is done, so a slow one
-/// doesn't hold up the rest.
-struct TlsListener {
-    ready: mpsc::Receiver<(TlsStream<TcpStream>, SocketAddr)>,
-    address: SocketAddr,
+/// Counts a request, has it answered, and counts how that went.
+async fn guard<S: Store>(
+    State(app): State<App<S>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let headers = request.headers();
+    let is_the_relay = request.uri().path().starts_with("/relay/")
+        && app.is_relay(&bearer(headers).unwrap_or_default());
+    let mut response = if is_the_relay {
+        next.run(request).await
+    } else {
+        limited(&app, peer, request, next).await
+    };
+    let class = usize::from(response.status().as_u16() / 100).clamp(2, 5) - 2;
+    app.front.answered[class].fetch_add(1, Ordering::Relaxed);
+    let headers = response.headers_mut();
+    headers.insert(
+        "x-content-type-options",
+        HeaderValue::from_static("nosniff"),
+    );
+    response
 }
 
-impl TlsListener {
-    fn start(listener: TcpListener, tls: Arc<rustls::ServerConfig>) -> std::io::Result<Self> {
-        let address = listener.local_addr()?;
-        let (send, ready) = mpsc::channel(64);
-        let acceptor = TlsAcceptor::from(tls);
-        tokio::spawn(async move {
-            loop {
-                let accepted = tokio::select! {
-                    accepted = listener.accept() => accepted,
-                    // the server is gone
-                    () = send.closed() => return,
-                };
-                let Ok((stream, from)) = accepted else {
-                    tokio::time::sleep(Duration::from_millis(50)).await;
-                    continue;
-                };
-                let (acceptor, send) = (acceptor.clone(), send.clone());
-                tokio::spawn(async move {
-                    let handshake = acceptor.accept(stream);
-                    match tokio::time::timeout(Duration::from_secs(5), handshake).await {
-                        Ok(Ok(stream)) => drop(send.send((stream, from)).await),
-                        Ok(Err(error)) => log::debug!("a TLS handshake failed, {error}"),
-                        Err(_) => log::debug!("a TLS handshake took too long"),
-                    }
-                });
-            }
-        });
-        Ok(TlsListener { ready, address })
-    }
-}
-
-impl axum::serve::Listener for TlsListener {
-    type Io = TlsStream<TcpStream>;
-    type Addr = SocketAddr;
-
-    async fn accept(&mut self) -> (Self::Io, Self::Addr) {
-        match self.ready.recv().await {
-            Some(accepted) => accepted,
-            None => std::future::pending().await,
-        }
-    }
-
-    fn local_addr(&self) -> std::io::Result<Self::Addr> {
-        Ok(self.address)
-    }
+async fn limited<S: Store>(
+    app: &App<S>,
+    peer: SocketAddr,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Ok(_working) = app.front.working.try_acquire() else {
+        return failed_as(ErrorCode::Unavailable, "busy", "too busy, try again");
+    };
+    let headers = request.headers();
+    let forwarded: Vec<&str> = headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|line| line.to_str().ok())
+        .collect();
+    let address = asking(peer.ip(), &forwarded, &app.front.gate.trusted_proxies);
+    let (method, path) = (request.method().clone(), request.uri().path().to_owned());
+    let (service, token) = (app.service.clone(), bearer(headers));
+    let count = move || service.count(method.as_str(), &path, address, token.as_deref());
+    let counted = match run(count).await {
+        Ok(counted) => counted,
+        Err(fail) => return failed(fail),
+    };
+    // a body that trickles in included
+    let response = match tokio::time::timeout(PATIENCE, next.run(request)).await {
+        Ok(response) => response,
+        Err(_) => failed_as(ErrorCode::Unavailable, "too_slow", "that took too long"),
+    };
+    let reason = response.extensions().get::<Reason>();
+    app.service
+        .counted(counted, reason.map(|reason| reason.0.as_str()));
+    response
 }
 
 /// Answers until `stop`, over TLS if there is a configuration for it.
 pub async fn serve(
     listener: TcpListener,
     tls: Option<Arc<rustls::ServerConfig>>,
+    front: Arc<FrontState>,
     router: Router,
     stop: impl Future<Output = ()> + Send + 'static,
 ) -> std::io::Result<()> {
-    match tls {
-        Some(tls) => {
-            axum::serve(TlsListener::start(listener, tls)?, router)
-                .with_graceful_shutdown(stop)
-                .await
-        }
-        None => {
-            axum::serve(listener, router)
-                .with_graceful_shutdown(stop)
-                .await
-        }
-    }
+    let listener = Front::start(listener, tls, front.gate.clone())?;
+    let router = router.into_make_service_with_connect_info::<SocketAddr>();
+    // `tap_io` is what lets the addresses of a listener of our own thru
+    axum::serve(listener.tap_io(|_| {}), router)
+        .with_graceful_shutdown(stop)
+        .await
 }

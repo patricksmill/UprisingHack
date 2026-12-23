@@ -130,6 +130,7 @@ impl World {
             name: "Synthetic community".into(),
             timing: Timing::default(),
             retention: Retention::default(),
+            limits: Default::default(),
             public_url: "http://127.0.0.1:24910".into(),
             region: "us-east".into(),
             relay,

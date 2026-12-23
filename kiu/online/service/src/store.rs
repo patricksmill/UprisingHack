@@ -353,4 +353,6 @@ pub trait Rows {
 
     /// Forgets everything that is past its time.
     fn purge(&self, now: i64, retention: &Retention) -> Kept<()>;
+    /// how many there are of what, for the operator
+    fn numbers(&self, now: i64) -> Kept<Vec<(&'static str, f64)>>;
 }

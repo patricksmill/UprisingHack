@@ -1,0 +1,47 @@
+# The room service and its relay. See OPERATIONS.md.
+name: uprising
+
+x-program: &program
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  stop_grace_period: 40s
+  ulimits:
+    nofile: 65536
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  service:
+    <<: *program
+    image: uprising-service:${UPRISING_VERSION:-local}
+    build: { context: .., dockerfile: deploy/service.Dockerfile }
+    # port 443 without being root
+    sysctls: { net.ipv4.ip_unprivileged_port_start: 0 }
+    ports: ["${SERVICE_PUBLISH:-443}:443"]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    volumes:
+      - ${UPRISING_FILES:-./files}/service:/config:ro
+      - data:/data
+      - relay-key:/relay-key
+    networks:
+      default:
+        aliases: ["${SERVICE_NAME:?the name in public_url, see .env.example}"]
+
+  relay:
+    <<: *program
+    image: uprising-relay:${UPRISING_VERSION:-local}
+    build: { context: .., dockerfile: deploy/relay.Dockerfile }
+    # the service makes the key; later either can restart alone
+    depends_on:
+      service: { condition: service_healthy }
+    ports: ["${RELAY_PUBLISH:-24903}:24903"]
+    volumes:
+      - ${UPRISING_FILES:-./files}/relay:/config:ro
+      - relay-key:/relay-key:ro
+
+volumes:
+  data:
+  relay-key:

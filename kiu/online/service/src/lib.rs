@@ -2,15 +2,19 @@
 //! relay admits people by. See `contract/` for what clients say to it.
 
 mod accounts;
+pub mod backup;
 pub mod config;
 mod find;
+mod front;
 pub mod http;
 mod invitations;
+pub mod limits;
 mod moderation;
 mod people;
 pub mod program;
 pub mod providers;
 mod relay;
+pub mod relay_key;
 mod rooms;
 mod rounds;
 pub mod rules;

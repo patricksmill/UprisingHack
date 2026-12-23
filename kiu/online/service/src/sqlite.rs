@@ -19,6 +19,15 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0002_public.sql"),
 ];
 
+/// the version this program writes
+pub(crate) const NEWEST: usize = MIGRATIONS.len();
+
+pub(crate) fn version(connection: &Connection) -> rusqlite::Result<usize> {
+    connection.pragma_query_value(None, "user_version", |row| {
+        row.get::<_, u32>(0).map(|version| version as usize)
+    })
+}
+
 pub struct Sqlite(Mutex<Connection>);
 
 impl From<rusqlite::Error> for Fail {
@@ -28,7 +37,27 @@ impl From<rusqlite::Error> for Fail {
 }
 
 impl Sqlite {
+    /// Upgrades one of an older version, after making a copy of it. One of a newer
+    /// version is left alone.
     pub fn open(path: &Path) -> Result<Sqlite, String> {
+        if path.exists() {
+            let there = Connection::open(path)
+                .and_then(|connection| {
+                    connection.busy_timeout(Duration::from_secs(5))?;
+                    version(&connection)
+                })
+                .map_err(|error| error.to_string())?;
+            if there > NEWEST {
+                return Err("the database is from a newer version of the service".into());
+            }
+            if (1..NEWEST).contains(&there) {
+                let copy = crate::backup::before_upgrade(path, there)?;
+                log::info!(
+                    "upgrading the database from version {there} to {NEWEST}, a copy is in {}",
+                    copy.display()
+                );
+            }
+        }
         Connection::open(path)
             .map_err(|error| error.to_string())
             .and_then(Sqlite::prepare)
@@ -48,9 +77,7 @@ impl Sqlite {
             connection.pragma_update(None, "foreign_keys", true)?;
             let transaction =
                 connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let done: usize = transaction.pragma_query_value(None, "user_version", |row| {
-                row.get::<_, u32>(0).map(|version| version as usize)
-            })?;
+            let done = version(&transaction)?;
             for migration in MIGRATIONS.iter().skip(done) {
                 transaction.execute_batch(migration)?;
             }
@@ -1143,6 +1170,34 @@ impl Rows for Open<'_> {
             [account_id],
         )?;
         Ok(())
+    }
+
+    fn numbers(&self, now: i64) -> Kept<Vec<(&'static str, f64)>> {
+        const COUNTS: [(&str, &str); 9] = [
+            ("accounts", "accounts"),
+            ("sessions", "sessions"),
+            ("rooms_public", "rooms WHERE visibility = 'public'"),
+            ("rooms_friends", "rooms WHERE visibility = 'friends'"),
+            ("rooms_invite", "rooms WHERE visibility = 'invite'"),
+            ("seats", "seats"),
+            ("seats_connected", "seats WHERE connection IS NOT NULL"),
+            ("reports_open", "reports WHERE closed_at IS NULL"),
+            (
+                "suspensions",
+                "suspensions WHERE lifted = 0 AND ifnull(expires_at > ?1, 1)",
+            ),
+        ];
+        let mut numbers = Vec::new();
+        for (name, of) in COUNTS {
+            // each gets the time, whether it asks for it or not
+            let sql = format!("SELECT count(*), ?1 FROM {of}");
+            let count = self.one(&sql, [now], |row| row.get::<_, u32>(0))?;
+            numbers.push((name, f64::from(count.unwrap_or_default())));
+        }
+        let size = "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size";
+        let size = self.one(size, [], |row| row.get::<_, i64>(0))?;
+        numbers.push(("database_bytes", size.unwrap_or_default() as f64));
+        Ok(numbers)
     }
 
     fn purge(&self, now: i64, retention: &Retention) -> Kept<()> {

@@ -41,6 +41,8 @@ struct Issued {
     codes: HashMap<String, (usize, String, String)>,
     tokens: HashMap<String, usize>,
     revoked: HashSet<String>,
+    /// requests for a friends list, answered or not
+    friends_asked: usize,
 }
 
 #[derive(Clone)]
@@ -196,7 +198,8 @@ async fn steam_check(State(fake): State<Fake>, body: Bytes) -> Response {
     format!("ns:{OPENID}\nis_valid:{valid}\n").into_response()
 }
 
-async fn steam_friends(Query(fields): Query<Fields>) -> Response {
+async fn steam_friends(State(fake): State<Fake>, Query(fields): Query<Fields>) -> Response {
+    fake.issued().friends_asked += 1;
     if field(&fields, "key") != STEAM_API_KEY {
         return StatusCode::FORBIDDEN.into_response();
     }
@@ -330,6 +333,12 @@ pub struct Running {
 }
 
 impl Running {
+    /// How often anybody asked Steam for a friends list.
+    pub fn friends_asked(&self) -> usize {
+        let issued = self.issued.lock().unwrap_or_else(PoisonError::into_inner);
+        issued.friends_asked
+    }
+
     /// Discord tokens that would still work, and those handed back.
     pub fn discord_tokens(&self) -> (usize, usize) {
         let issued = self.issued.lock().unwrap_or_else(PoisonError::into_inner);
@@ -339,10 +348,14 @@ impl Running {
 
 /// Starts both on a port of this computer, 0 for any.
 pub fn open(port: u16) -> std::io::Result<Running> {
+    open_on(SocketAddr::from(([127, 0, 0, 1], port)))
+}
+
+/// The same on any address. They still call themselves 127.0.0.1.
+pub fn open_on(address: SocketAddr) -> std::io::Result<Running> {
     let runtime = tokio::runtime::Runtime::new()?;
-    let address = SocketAddr::from(([127, 0, 0, 1], port));
     let listener = runtime.block_on(tokio::net::TcpListener::bind(address))?;
-    let url = format!("http://{}", listener.local_addr()?);
+    let url = format!("http://127.0.0.1:{}", listener.local_addr()?.port());
     let issued = Arc::default();
     let router = router(url.clone(), Arc::clone(&issued));
     runtime.spawn(async move { axum::serve(listener, router).await });

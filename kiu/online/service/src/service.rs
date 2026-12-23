@@ -12,6 +12,7 @@ use uprising_contract::{
     Region, ServiceResponse, SESSION_PREFIX,
 };
 
+use crate::limits::{Counts, Limits};
 use crate::providers::Providers;
 use crate::rules::{GameRules, NoRules};
 use crate::secret;
@@ -179,6 +180,7 @@ pub struct Setup {
     pub name: String,
     pub timing: Timing,
     pub retention: Retention,
+    pub limits: Limits,
     /// where browsers reach the service
     pub public_url: String,
     pub region: String,
@@ -225,6 +227,9 @@ pub struct Service<S> {
     pub(crate) rules: Box<dyn GameRules>,
     /// when the relay last said something
     pub(crate) relay_heard: AtomicI64,
+    pub(crate) counts: Counts,
+    /// when what is due was last done
+    pub(crate) ticked: AtomicI64,
 }
 
 /// Everything beyond the first contract v1 that clients can ask for.
@@ -267,6 +272,8 @@ impl<S: Store> Service<S> {
         let end = setup.public_url.trim_end_matches('/').len();
         setup.public_url.truncate(end);
         Service {
+            counts: Counts::new(setup.limits.clone()),
+            ticked: AtomicI64::new(clock.now()),
             store,
             clock,
             providers,
@@ -280,6 +287,10 @@ impl<S: Store> Service<S> {
     pub fn with_rules(mut self, rules: Box<dyn GameRules>) -> Service<S> {
         self.rules = rules;
         self
+    }
+
+    pub(crate) fn now(&self) -> i64 {
+        self.clock.now()
     }
 
     pub fn about(&self) -> Result<ServiceResponse, Fail> {

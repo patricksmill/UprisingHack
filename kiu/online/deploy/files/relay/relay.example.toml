@@ -1,0 +1,19 @@
+# The relay beside the room service. Copy it to relay.toml beside this file and
+# change every "example".
+[service]
+host = "0.0.0.0"
+port = 24903
+# the public name, which Compose leads straight to the service
+url = "https://rooms.example"
+key_file = "/relay-key/relay.key"
+# only for a certificate that isn't from a public authority:
+# ca_file = "root.pem"
+
+# Read again within a minute of a change.
+[service.tls]
+certificate_file = "fullchain.pem"
+key_file = "privkey.pem"
+
+# Only inside the container.
+[status]
+listen = "127.0.0.1:24921"

@@ -2,17 +2,19 @@
 //! accounts: the room service, its relay, and stand-ins for Steam and Discord.
 
 pub mod client;
+pub mod load;
+pub mod outage;
 pub mod public;
+pub mod tunnel;
 pub mod walkthrough;
 
 use std::path::Path;
 
-use uprising_relay::room::Room;
 use uprising_service::program;
 
 /// All of it, stopped when dropped: first the relay, so the service hears of it.
 pub struct Running {
-    pub relay: Vec<Room>,
+    pub relay: uprising_relay::Running,
     pub service: program::Running,
     pub providers: uprising_test_providers::Running,
 }

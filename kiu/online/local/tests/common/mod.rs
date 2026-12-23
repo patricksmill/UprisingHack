@@ -37,11 +37,13 @@ pub fn configure(test: &str, ports: [u16; 3], change: impl Fn(&str, String) -> S
         "service-local.toml",
         "relay-service.toml",
         "synthetic-discord-secret.txt",
-        "synthetic-steam-key.txt",
     ] {
         let mut text = std::fs::read_to_string(Path::new(CONFIG).join(name)).unwrap();
         for (standard, port) in ["24910", "24911", "24903"].iter().zip(ports) {
             text = text.replace(standard, &port.to_string());
+        }
+        for status in ["24920", "24921"] {
+            text = text.replace(status, "0");
         }
         std::fs::write(folder.join(name), change(name, text)).unwrap();
     }
@@ -127,8 +129,12 @@ impl World {
     }
 
     pub fn new(test: &str) -> World {
+        World::with(test, |_, text| text)
+    }
+
+    pub fn with(test: &str, change: impl Fn(&str, String) -> String) -> World {
         let ports = free_ports();
-        let folder = configure(test, ports, |_, text| text);
+        let folder = configure(test, ports, change);
         let url = format!("http://127.0.0.1:{}", ports[0]);
         World {
             running: Some(uprising_local::open(&folder, ports[1]).unwrap()),

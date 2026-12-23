@@ -1,12 +1,14 @@
 //! The service's config file, see `config/service-local.toml`.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 
 use serde::Deserialize;
 use uprising_contract::{Community, Compatibility, Endpoint, Transport};
 use uprising_relay::config::{is_protected_url, TlsFiles};
+use uprising_relay::status::StatusConfig;
 
+use crate::limits::Limits;
 use crate::providers::{DiscordSettings, SteamSettings};
 use crate::service::{Retention, Timing};
 
@@ -24,7 +26,16 @@ pub struct Config {
     pub public_url: String,
     /// folder for the database and the relay's key; paths are relative to the file
     pub data: PathBuf,
+    /// where the relay's key is, or is to be made; in `data` if not given
+    pub relay_key_file: Option<PathBuf>,
     pub tls: Option<TlsFiles>,
+    /// health and numbers, for the operator only
+    pub status: Option<StatusConfig>,
+    /// proxies whose word counts for who they forward, in `X-Forwarded-For`
+    #[serde(default)]
+    pub trusted_proxies: Vec<IpAddr>,
+    #[serde(default)]
+    pub limits: Limits,
     pub relay: Relay,
     #[serde(default)]
     pub timing: Timing,
@@ -61,7 +72,8 @@ pub struct Matchmaking {
 
 #[derive(Deserialize)]
 pub struct SteamConfig {
-    /// a file with a Web API key, for finding friends
+    /// Leave it out: finding Steam friends is not offered. It is what the tests of
+    /// that code switch it on with.
     pub api_key_file: Option<PathBuf>,
     #[serde(flatten)]
     pub settings: SteamSettings,
@@ -145,6 +157,10 @@ pub fn parse(text: &str) -> Result<Config, String> {
     }
     config.timing.check()?;
     config.retention.check()?;
+    config.limits.check()?;
+    if let Some(status) = &config.status {
+        status.check()?;
+    }
     Ok(config)
 }
 
@@ -172,6 +188,18 @@ mod tests {
             .settings
             .endpoint
             .starts_with("http://127.0.0.1:"));
+    }
+
+    #[test]
+    fn the_example_for_a_deployment_is_valid_and_asks_for_no_steam_key() {
+        let text = include_str!("../../deploy/files/service/service.example.toml");
+        let config = parse(text).unwrap();
+        assert!(config.steam.unwrap().api_key_file.is_none());
+        assert!(parse(LOCAL).unwrap().steam.unwrap().api_key_file.is_none());
+        assert_eq!(config.relay.endpoint().transport, Transport::Tls);
+        assert!(config.status.unwrap().listen.ip().is_loopback());
+        assert!(config.matchmaking.vanilla.is_empty());
+        assert!(!text.to_lowercase().contains("key_file = \"steam"));
     }
 
     #[test]

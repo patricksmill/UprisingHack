@@ -6,6 +6,7 @@
 //! nobody asks about.
 
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 
 use unicode_normalization::UnicodeNormalization;
 use uprising_contract::*;
@@ -708,6 +709,9 @@ impl<S: Store> Service<S> {
         check_name("nickname", &request.nickname, 32)?;
         check_compatibility(&request.compatibility)?;
         check_request_id(&request.request_id)?;
+        if let Target::InviteCode(code) = &request.target {
+            self.count_code(&secret::invite_hash(code))?;
+        }
         self.with_password(request.password.as_deref(), |rows, typed| {
             let now = self.clock.now();
             // a session that isn't valid is an error, not a guest
@@ -1000,6 +1004,7 @@ impl<S: Store> Service<S> {
                 log::error!("a round could not be ended, {why}");
             }
         }
+        self.ticked.store(self.clock.now(), Ordering::Relaxed);
         Ok(())
     }
 }

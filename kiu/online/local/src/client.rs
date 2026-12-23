@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 
+use room_conformance::room::Connection;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -22,6 +23,8 @@ pub struct Exchange {
 pub struct Client {
     url: String,
     agent: ureq::Agent,
+    /// the root to trust at a relay with TLS
+    root: Option<String>,
     pub log: RefCell<Vec<Exchange>>,
     /// addresses the browser was sent to
     pub visited: RefCell<Vec<String>>,
@@ -66,9 +69,56 @@ impl Client {
         Client {
             url: url.into(),
             agent,
+            root: None,
             log: RefCell::default(),
             visited: RefCell::default(),
         }
+    }
+
+    /// With this root, in PEM, as the only one to trust.
+    pub fn trusting(url: &str, root: &str) -> Client {
+        let certificate = ureq::tls::Certificate::from_pem(root.as_bytes()).unwrap();
+        let roots = ureq::tls::RootCerts::new_with_certs(&[certificate]);
+        let tls = ureq::tls::TlsConfig::builder().root_certs(roots).build();
+        Client {
+            root: Some(root.into()),
+            ..Client::with(url, agent(tls))
+        }
+    }
+
+    /// Connects the way the client is to: the grant as the password.
+    pub fn connect(&self, admission: &AdmissionResponse) -> Result<Connection, String> {
+        let grant = &admission.grant;
+        self.connect_as(&grant.relay, &grant.nickname, &grant.grant)
+    }
+
+    pub fn connect_as(
+        &self,
+        relay: &Endpoint,
+        nickname: &str,
+        password: &str,
+    ) -> Result<Connection, String> {
+        let address = match (relay.transport, &self.root) {
+            (Transport::Tcp, _) => format!("{}:{}", relay.host, relay.port),
+            (Transport::Tls, Some(root)) => crate::tunnel::to_relay(relay, root).to_string(),
+            (Transport::Tls, None) => return Err("no root to trust the relay by".into()),
+        };
+        Connection::join(&address, nickname, password)
+    }
+
+    /// Whether there is a service at all.
+    pub fn answers(&self) -> bool {
+        let answer = self.agent.get(format!("{}/v1/service", self.url)).call();
+        answer.is_ok_and(|answer| answer.status().is_success())
+    }
+
+    /// The room of a seat, none while the service doesn't answer.
+    pub fn try_room(&self, seat: &Seat) -> Option<Room> {
+        let request = self.agent.get(format!("{}/v1/seat/room", self.url));
+        let token = format!("Bearer {}", seat.seat_token);
+        let mut answer = request.header("Authorization", token).call().ok()?;
+        let room: RoomResponse = answer.body_mut().read_json().ok()?;
+        Some(room.room)
     }
 
     fn done<T: DeserializeOwned>(

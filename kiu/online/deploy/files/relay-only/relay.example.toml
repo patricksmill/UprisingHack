@@ -1,0 +1,22 @@
+# A relay by itself, for rooms with a fixed password and no accounts. Copy it to
+# relay.toml beside this file and change the passwords.
+#
+# These rooms are PLAIN TEXT: whoever is on the way reads the password and the
+# packets. compose.relay.yml therefore opens them to this computer only. Open them
+# to a LAN or VPN you trust, not to the internet.
+allow_plaintext = true
+
+[status]
+listen = "127.0.0.1:24921"
+
+[[room]]
+name = "Room A"
+host = "0.0.0.0"
+port = 24901
+password = "change-me-a"
+
+[[room]]
+name = "Room B"
+host = "0.0.0.0"
+port = 24902
+password = "change-me-b"

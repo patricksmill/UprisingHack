@@ -1,0 +1,8 @@
+# only what is built: no data, no config, no secrets
+*
+!crates/zakuro-core/src/room.rs
+!kiu/online/Cargo.toml
+!kiu/online/Cargo.lock
+!kiu/online/*/Cargo.toml
+!kiu/online/*/src
+!kiu/online/service/migrations

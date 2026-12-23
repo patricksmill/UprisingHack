@@ -57,9 +57,10 @@ fn world(test: &str, relay_root: Option<&str>) -> World {
                     "server_name = \"localhost\"",
                 ) + &format!("\n[tls]\n{tls}")
             }
-            "relay-service.toml" => {
-                text + &format!("ca_file = \"root.pem\"\n\n[service.tls]\n{tls}")
-            }
+            "relay-service.toml" => text.replace(
+                "[status]",
+                &format!("ca_file = \"root.pem\"\n\n[service.tls]\n{tls}\n[status]"),
+            ),
             _ => text,
         }
     });

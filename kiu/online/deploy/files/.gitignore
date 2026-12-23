@@ -1,0 +1,5 @@
+# config, certificates and secrets of a deployment stay out of the repository
+*
+!.gitignore
+!*/
+!*.example.toml

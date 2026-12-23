@@ -16,17 +16,11 @@ pub fn eventually(what: &str, mut done: impl FnMut() -> bool) {
     }
 }
 
-/// Connects the way the client is to: the grant as the password.
-pub fn connect(admission: &AdmissionResponse) -> Result<Connection, String> {
-    let relay = &admission.grant.relay;
-    assert_eq!(relay.transport, Transport::Tcp);
-    let address = format!("{}:{}", relay.host, relay.port);
-    Connection::join(&address, &admission.grant.nickname, &admission.grant.grant)
-}
-
 /// Joins or reconnects, and connects.
 pub fn enter(client: &Client, operation: &str, seat: &Seat) -> Connection {
-    connect(&client.grant(operation, seat).unwrap()).unwrap()
+    client
+        .connect(&client.grant(operation, seat).unwrap())
+        .unwrap()
 }
 
 fn sees(connection: &Connection, nicknames: &[&str]) {
@@ -62,7 +56,7 @@ pub fn run(client: &Client, mut say: impl FnMut(&str)) {
     let invite = client.invite(&host, 1);
     let guest = client.redeem(&invite.code, "Guest").unwrap().seat;
     let admission = client.grant("join", &guest).unwrap();
-    let first = connect(&admission).unwrap();
+    let first = client.connect(&admission).unwrap();
     sees(&host_link, &["Host", "Guest"]);
     say("a guest without an account redeemed the code and joined");
 
@@ -71,7 +65,7 @@ pub fn run(client: &Client, mut say: impl FnMut(&str)) {
         ErrorCode::Denied,
         "invite_used",
     );
-    assert!(connect(&admission).is_err(), "a used grant");
+    assert!(client.connect(&admission).is_err(), "a used grant");
     say("the used code and the used grant were refused");
 
     let (from, to) = (host_link.link(), first.link());
@@ -110,7 +104,10 @@ pub fn run(client: &Client, mut say: impl FnMut(&str)) {
         ErrorCode::Denied,
         "invite_revoked",
     );
-    assert!(connect(&unused).is_err(), "a grant from a revoked code");
+    assert!(
+        client.connect(&unused).is_err(),
+        "a grant from a revoked code"
+    );
     say("a revoked code was refused, and so was a grant from it");
 
     let public = client.create(session, Visibility::Public);
@@ -120,9 +117,10 @@ pub fn run(client: &Client, mut say: impl FnMut(&str)) {
         ErrorCode::Denied,
         "account_required",
     );
-    let relay = format!("{}:{}", unused.grant.relay.host, unused.grant.relay.port);
     for made_up in ["", "kiug_made-up", session, guest.seat_token.as_str()] {
-        assert!(Connection::join(&relay, "Guest", made_up).is_err());
+        assert!(client
+            .connect_as(&unused.grant.relay, "Guest", made_up)
+            .is_err());
     }
     say("the guest got into no public room, neither by the service nor at the relay");
 

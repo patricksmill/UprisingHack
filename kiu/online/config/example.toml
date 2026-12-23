@@ -3,6 +3,20 @@
 #
 # host     defaults to 127.0.0.1. Any address other than loopback also needs
 #          allow_plaintext = true at the top of the file.
+# [limits] and [status] are optional. For each listener, these are the defaults:
+#
+# [limits]
+# connections = 1024
+# connections_per_address = 64           # a home or school counts as one
+# waiting = 128                          # connected and not joined yet
+# waiting_per_address = 32
+# connects_per_address = { burst = 60, every_ms = 500 }  # a wrong password costs 5 more
+# member_bytes_per_second = 524288       # over it a member is slowed down
+# room_bytes_per_second = 8388608        # sent to all members together
+#
+# [status]                               # for `--health` and `--metrics`
+# listen = "127.0.0.1:24921"
+#
 # capacity 2 to 64 members, 6 unless set.
 # password "" lets anyone in.
 

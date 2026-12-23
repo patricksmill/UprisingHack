@@ -5,7 +5,7 @@ use serde_json::json;
 use uprising_contract::*;
 
 use crate::client::Client;
-use crate::walkthrough::{connect, connected, enter, eventually, refused};
+use crate::walkthrough::{connected, enter, eventually, refused};
 
 /// Signs in as a test account that starts from nothing.
 fn fresh(client: &Client, provider: ProviderName, account: &str) -> FinishSignInResponse {
@@ -30,22 +30,21 @@ pub fn run(client: &Client, mut say: impl FnMut(&str)) {
     let [pit, palutena, viridi] = [pit, palutena, viridi].map(|who| who.session_token);
     say("three accounts signed in, each new to the service");
 
-    for session in [&pit, &palutena] {
-        let request = json!({ "discoverable": true });
+    // hidden for a moment, and shown again
+    for appear_offline in [true, false] {
+        let request = json!({ "appear_offline": appear_offline });
         let _: AccountResponse = client
-            .post("/v1/account/settings", Some(session), &request)
+            .post("/v1/account/settings", Some(&pit), &request)
             .unwrap();
     }
+
+    // friends are found by their code, a provider's friends list is not offered
     let steam = json!({ "provider": "steam" });
-    let found: DiscoverFriendsResponse = client
-        .post("/v1/friends/discover", Some(&pit), &steam)
-        .unwrap();
-    // viridi is a friend on Steam too, but didn't agree to be found
-    let [found] = &found.people[..] else {
-        panic!("one person")
-    };
+    let not_offered = client.post::<serde_json::Value>("/v1/friends/discover", Some(&pit), &steam);
+    assert_eq!(not_offered.unwrap_err().reason, "not_supported");
+    let account: AccountResponse = client.get("/v1/account", Some(&palutena)).unwrap();
     let request = RequestFriendRequest {
-        friend_code: found.friend_code.clone(),
+        friend_code: account.account.profile.unwrap().friend_code,
     };
     let _: RequestFriendResponse = client
         .post("/v1/friends/request", Some(&pit), &request)
@@ -172,7 +171,9 @@ pub fn run(client: &Client, mut say: impl FnMut(&str)) {
     refused(by_id(None), ErrorCode::Denied, "password_required");
     refused(by_id(Some("wrong")), ErrorCode::Denied, "password_wrong");
     let inside = by_id(Some("synthetic room password")).unwrap().seat;
-    let link = connect(&client.grant("join", &inside).unwrap()).unwrap();
+    let link = client
+        .connect(&client.grant("join", &inside).unwrap())
+        .unwrap();
     let settings = json!({ "locked": true, "password": "" });
     let _: RoomResponse = client.post("/v1/seat/settings", token, &settings).unwrap();
     client.leave(&inside).unwrap();

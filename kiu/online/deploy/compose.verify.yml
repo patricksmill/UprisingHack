@@ -1,0 +1,45 @@
+# On top of compose.yml, for verify.sh only: made-up sign-ins and the checks.
+x-no-proxy: &no-proxy
+  # Docker can hand its own proxy settings to containers; everything here is local
+  HTTP_PROXY: ""
+  HTTPS_PROXY: ""
+  ALL_PROXY: ""
+  http_proxy: ""
+  https_proxy: ""
+  all_proxy: ""
+
+services:
+  service:
+    environment: *no-proxy
+    restart: "no"
+
+  relay:
+    environment: *no-proxy
+    restart: "no"
+    networks:
+      default:
+        aliases: [relay.example]
+
+  # in the service's own network, so that they are on its loopback
+  providers:
+    image: uprising-checks:${UPRISING_VERSION:-local}
+    network_mode: "service:service"
+    depends_on: [service]
+    entrypoint: [uprising-test-providers]
+    command: ["0.0.0.0:24911"]
+    init: true
+
+  checks:
+    image: uprising-checks:${UPRISING_VERSION:-local}
+    profiles: [checks]
+    environment: *no-proxy
+    volumes:
+      - ${UPRISING_FILES}/relay/root.pem:/root.pem:ro
+    entrypoint:
+      - uprising-check
+      - --url
+      - https://rooms.example
+      - --root
+      - /root.pem
+      - --sign-in-at
+      - rooms.example:24911

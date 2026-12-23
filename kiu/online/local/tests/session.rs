@@ -9,7 +9,7 @@ use common::World;
 use serde_json::{json, Value};
 use uprising_contract::*;
 use uprising_local::client::{parameter, Client};
-use uprising_local::walkthrough::{self, connect, enter, eventually};
+use uprising_local::walkthrough::{self, enter, eventually};
 use uprising_local::Running;
 
 /// Every answer against the schema of its operation.
@@ -223,8 +223,9 @@ fn a_session_from_start_to_end_keeps_the_contract_and_its_secrets() {
 
     let seen = check(client);
     let unused: Vec<_> = operations().difference(&seen).cloned().collect();
-    assert!(unused.is_empty(), "never used: {unused:?}");
-    assert_eq!(seen.len(), 55);
+    // not offered since 2026-12-23, `communities.rs` has its refusal and the code behind it
+    assert_eq!(unused, ["DiscoverFriends"], "never used");
+    assert_eq!(seen.len(), 54);
 
     let secrets = secrets(&world);
     assert!(secrets.len() > 30);
@@ -281,7 +282,7 @@ fn a_session_outlives_the_service_being_away() {
         providers,
     } = world.running.take().unwrap();
     drop(service);
-    let refused = connect(&unused).err().unwrap();
+    let refused = world.client.connect(&unused).err().unwrap();
     assert!(refused.contains("not answering, try again"), "{refused}");
     let (from, to) = (host_link.link(), guest_link.link());
     from.send(guest_link.mac(), b"still here".to_vec());
@@ -289,7 +290,7 @@ fn a_session_outlives_the_service_being_away() {
 
     let service = world.restart();
     // the same seats, the same grant, and nobody was thrown out
-    let guest_link = connect(&unused).unwrap();
+    let guest_link = world.client.connect(&unused).unwrap();
     let after = world.client.redeem(&code, "Later").unwrap().seat;
     // the relay's word that it is there comes with its next sync
     eventually("a new grant", || world.client.grant("join", &after).is_ok());

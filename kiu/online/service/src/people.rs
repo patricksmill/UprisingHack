@@ -296,8 +296,14 @@ impl<S: Store> Service<S> {
                 "friends of that provider are not available here",
             )
         };
+        // not offered, whatever the player has set
+        let provider = self.providers.get(&request.provider);
+        let provider = provider.filter(|provider| provider.has_friends());
         let subject = self.store.transact(|rows| {
             let own = player(rows, token, self.clock.now())?.account_id;
+            if provider.is_none() {
+                return Ok(None);
+            }
             if !self.person(rows, &own)?.0.discoverable {
                 return told(
                     ErrorCode::Denied,
@@ -311,15 +317,13 @@ impl<S: Store> Service<S> {
                 .find(|it| it.provider == request.provider);
             Ok(linked.map(|it| it.subject))
         })?;
-        let Some(provider) = self.providers.get(&request.provider) else {
+        let Some(provider) = provider else {
             return not_supported();
         };
-        if !provider.has_friends() {
-            return not_supported();
-        }
         let Some(subject) = subject else {
             return told(ErrorCode::Conflict, "not_linked", "link that sign-in first");
         };
+        self.count_friends_list()?;
         // asks the provider, so not within a transaction
         let subjects = match provider.friends(&subject) {
             Ok(subjects) => subjects,

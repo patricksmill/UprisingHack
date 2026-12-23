@@ -20,7 +20,7 @@ use rustls::{
 use uprising_relay::authority::{Admitted, Authority, Refusal};
 use uprising_relay::protocol::{frame, read, FromRoom, ToRoom, VERSION};
 use uprising_relay::room::{Limits, Room};
-use uprising_relay::tls::{server_config, ROOM_ALPN};
+use uprising_relay::tls::{renewing_config, server_config, ROOM_ALPN};
 
 const NAME: &str = "relay.test";
 
@@ -189,7 +189,13 @@ fn pump(mut tls: ClientConnection, mut near: TcpStream, mut far: TcpStream) {
 
 #[test]
 fn the_games_client_plays_through_tls() {
-    let relay = relay("plays", Limits::default());
+    // this is about TLS, and 4 MB at once is far over what a member may send
+    let limits = Limits {
+        member_bytes_per_second: u64::MAX,
+        room_bytes_per_second: u64::MAX,
+        ..Limits::default()
+    };
+    let relay = relay("plays", limits);
     let address = bridge(&relay);
     let pit = Connection::join(&address, "Pit", "kiug_Pit").unwrap();
     let viridi = Connection::join(&address, "Viridi", "kiug_Viridi").unwrap();
@@ -295,4 +301,56 @@ fn a_handshake_that_never_ends_is_dropped_and_holds_nobody_up() {
     assert!(!matches!(mute.read(&mut [0; 16]), Ok(1..)));
     assert!(start.elapsed() < SOON);
     assert!(pit.open());
+}
+
+#[test]
+fn a_new_certificate_is_used_and_costs_nobody_their_place() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("renewed");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let files = [folder.join("certificate.pem"), folder.join("key.pem")];
+    let write = |issuer: &Issuer<'static, KeyPair>, both: bool| {
+        let key = KeyPair::generate().unwrap();
+        let params = CertificateParams::new([NAME.to_owned()]).unwrap();
+        let certificate = params.signed_by(&key, issuer).unwrap();
+        std::fs::write(&files[0], certificate.pem()).unwrap();
+        if both {
+            std::fs::write(&files[1], key.serialize_pem()).unwrap();
+        }
+    };
+    let (old_root, old) = authority();
+    let (new_root, new) = authority();
+    write(&old, true);
+    let tls = renewing_config(&files[0], &files[1], ROOM_ALPN, Duration::ZERO).unwrap();
+    let any = "127.0.0.1:0".parse().unwrap();
+    let room = Room::serve(any, Arc::new(Open), Limits::default(), Some(tls)).unwrap();
+    let relay = Relay {
+        room,
+        root: old_root.clone(),
+    };
+    let trusts = |root: &str| {
+        let config = client(root, &[&rustls::version::TLS13], ROOM_ALPN);
+        connect(&relay, config, NAME)
+    };
+    let mut there = trusts(&old_root).unwrap();
+    let hello = ToRoom::Hello {
+        version: VERSION,
+        nickname: "there".into(),
+        password: "kiug_there".into(),
+    };
+    there.write_all(&frame(&hello).unwrap()).unwrap();
+    assert!(matches!(
+        read(&mut there).unwrap(),
+        FromRoom::Welcome { .. }
+    ));
+    // a certificate without its key yet, or files gone: the old one goes on
+    write(&new, false);
+    trusts(&old_root).unwrap();
+    std::fs::remove_file(&files[1]).unwrap();
+    trusts(&old_root).unwrap();
+    write(&new, true);
+    trusts(&new_root).unwrap();
+    assert!(trusts(&old_root).is_err());
+    assert_eq!(relay.room.members().len(), 1);
+    assert!(matches!(read(&mut there).unwrap(), FromRoom::Members(_)));
 }
