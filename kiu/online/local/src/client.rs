@@ -337,6 +337,15 @@ impl Client {
         self.reserve(Target::InviteCode(code.into()), nickname)
     }
 
+    /// What a connected member's client shows in Discord.
+    pub fn party(&self, seat: &Seat, secret: Option<&str>) -> PartyResponse {
+        let request = PartyRequest {
+            secret: secret.map(Into::into),
+        };
+        self.post("/v1/seat/party", Some(&seat.seat_token), &request)
+            .unwrap()
+    }
+
     /// A grant, from `join` or `reconnect`.
     pub fn grant(&self, operation: &str, seat: &Seat) -> Answer<AdmissionResponse> {
         let path = format!("/v1/seat/{operation}");

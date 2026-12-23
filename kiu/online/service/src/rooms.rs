@@ -55,7 +55,7 @@ fn settle<'a>(
     {
         table.end_seat(late, "expired")?;
     }
-    table.find_host();
+    table.find_host()?;
     if table.save()? {
         return Ok(Some(table));
     }
@@ -65,7 +65,7 @@ fn settle<'a>(
 impl Table<'_> {
     /// Gives the room to somebody else if its host is gone or away for too long.
     /// With nobody connected to take it, a host who is only away keeps it.
-    fn find_host(&mut self) {
+    fn find_host(&mut self) -> Result<(), Fail> {
         if let Some(host) = &self.room.host_id {
             let lost = self
                 .seats
@@ -76,26 +76,28 @@ impl Table<'_> {
                         .is_some_and(|since| since + self.timing.host_grace_ms <= self.now)
                 });
             if !lost {
-                return;
+                return Ok(());
             }
         }
         // the longest-seated, places are unique so there are no ties
         let next = self.seats.iter().find(|seat| seat.connection.is_some());
         if let Some(next) = next {
             let next = next.player_id.clone();
-            self.give_host(next);
+            self.give_host(next)?;
         } else if let Some(host) = &self.room.host_id {
             if !self.seats.iter().any(|seat| seat.player_id == *host) {
                 self.room.host_id = None;
                 self.changed = true;
             }
         }
+        Ok(())
     }
 
-    fn give_host(&mut self, player_id: String) {
+    fn give_host(&mut self, player_id: String) -> Result<(), Fail> {
         self.room.host_id = Some(player_id);
         self.room.host_epoch += 1;
         self.changed = true;
+        self.end_lost_parties()
     }
 
     /// Writes the room. `false` when it has been empty for too long and is gone.
@@ -124,7 +126,7 @@ impl Table<'_> {
     /// After a change to the seats: who is host now, then everything written.
     pub fn finish(&mut self) -> Result<(), Fail> {
         self.changed = true;
-        self.find_host();
+        self.find_host()?;
         self.save()?;
         Ok(())
     }
@@ -246,7 +248,7 @@ impl Table<'_> {
         Ok(Room {
             summary: self.summary(),
             members: members.collect(),
-            members_invite: false,
+            members_invite: self.room.members_invite,
             round: round.map(|round| Round {
                 open: round.counted.is_none(),
                 round_id: round.id,
@@ -344,6 +346,8 @@ pub(crate) struct Newcomer<'a> {
     pub request_hash: String,
     /// the code they came with
     pub invite: Option<Invite>,
+    /// hash of the party secret they came with, and whether that is over
+    pub party: Option<(String, bool)>,
     /// the host asked them in
     pub vouched: bool,
     /// how many more seats have to be free, and for whom
@@ -355,6 +359,7 @@ struct NewSeat {
     nickname: String,
     account_id: Option<String>,
     invite_id: Option<String>,
+    party_from: Option<String>,
     request_hash: Option<String>,
 }
 
@@ -456,6 +461,9 @@ impl<S: Store> Service<S> {
         if table.room.locked {
             return told(ErrorCode::Denied, "locked", "the room is locked");
         }
+        if matches!(who.party, Some((_, true))) {
+            return party_over();
+        }
         if table.room.compatibility != *who.compatibility {
             return Err(Fail::Told(ErrorBody {
                 code: ErrorCode::Incompatible,
@@ -499,6 +507,7 @@ impl<S: Store> Service<S> {
                 nickname: who.nickname.into(),
                 account_id: who.account_id,
                 invite_id,
+                party_from: who.party.map(|party| party.0),
                 request_hash: Some(who.request_hash),
             },
         )?;
@@ -535,6 +544,9 @@ impl<S: Store> Service<S> {
             turn: 0,
             grant_hash: None,
             grant_expires_at: None,
+            party_hash: None,
+            party_over: false,
+            party_from: new.party_from,
         };
         table.rows.put_seat(&seat)?;
         table.seats.push(seat);
@@ -631,6 +643,8 @@ impl<S: Store> Service<S> {
                 created_at: now,
                 locked: false,
                 password_hash: None,
+                party_id: secret::id("g_")?,
+                members_invite: false,
             };
             rows.put_room(&room)?;
             let mut table = Table {
@@ -647,6 +661,7 @@ impl<S: Store> Service<S> {
                     nickname: request.nickname.clone(),
                     account_id: Some(session.account_id.clone()),
                     invite_id: None,
+                    party_from: None,
                     request_hash: None,
                 },
             )?;
@@ -710,8 +725,10 @@ impl<S: Store> Service<S> {
         check_name("nickname", &request.nickname, 32)?;
         check_compatibility(&request.compatibility)?;
         check_request_id(&request.request_id)?;
-        if let Target::InviteCode(code) = &request.target {
-            self.count_code(&secret::invite_hash(code))?;
+        match &request.target {
+            Target::InviteCode(code) => self.count_code(&secret::invite_hash(code))?,
+            Target::PartySecret(secret) => self.count_code(&secret::hash(secret))?,
+            Target::RoomId(_) | Target::InvitationId(_) => {}
         }
         self.with_password(request.password.as_deref(), |rows, typed| {
             let now = self.clock.now();
@@ -721,6 +738,7 @@ impl<S: Store> Service<S> {
                 None => None,
             };
             let mut invite = None;
+            let mut party = None;
             let mut vouched = false;
             let mut table = match &request.target {
                 Target::InviteCode(code) => {
@@ -737,7 +755,12 @@ impl<S: Store> Service<S> {
                     vouched = invitation.vouched;
                     table
                 }
-                Target::PartySecret(_) => return party_over(),
+                Target::PartySecret(secret) => {
+                    let hash = secret::hash(secret);
+                    let (table, over) = self.by_party(rows, &hash, account_id.as_deref(), now)?;
+                    party = Some((hash, over));
+                    table
+                }
                 Target::RoomId(id) => self.by_id(rows, id, account_id.as_deref(), now)?,
             };
             let who = Newcomer {
@@ -746,6 +769,7 @@ impl<S: Store> Service<S> {
                 compatibility: &request.compatibility,
                 request_hash: secret::hash(&request.request_id),
                 invite,
+                party,
                 vouched,
                 friend_ids: &[],
             };
@@ -914,6 +938,7 @@ impl<S: Store> Service<S> {
             {
                 table.end_seat(unused, "invite_revoked")?;
             }
+            table.end_parties()?;
             table.finish()?;
             Ok(RoomResponse {
                 room: table.view(own.as_deref())?,
@@ -940,7 +965,7 @@ impl<S: Store> Service<S> {
                 );
             }
             if to != at {
-                table.give_host(request.player_id.clone());
+                table.give_host(request.player_id.clone())?;
                 table.finish()?;
             }
             Ok(RoomResponse {
@@ -966,6 +991,10 @@ impl<S: Store> Service<S> {
                 let seat = &table.seats[other];
                 (seat.account_id.clone(), seat.invite_id.clone())
             };
+            // like the code they came with
+            if let Some(party) = table.seats[other].party_from.clone() {
+                table.end_party(&party)?;
+            }
             table.end_seat(other, "removed")?;
             // a guest is nobody in particular, all there is to stop is the code,
             // and an account could sign out and be a guest

@@ -212,7 +212,8 @@ closed_outside() {
 }
 step "health and metrics answer inside, and nobody outside" closed_outside
 
-step "the walkthrough: private and public sessions" checks walkthrough
+came_from_discord() { checks walkthrough && grep -q "party secret, as from Discord" "$log"; }
+step "the walkthrough: private and public sessions, one join from Discord" came_from_discord
 step "six players in each of two rooms, nothing lost or mixed up" checks --rooms 2 --seconds 10 players
 
 # while <check> plays, does the rest to the containers. The check says "ready".

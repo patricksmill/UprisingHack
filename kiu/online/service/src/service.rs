@@ -240,6 +240,8 @@ const FEATURES: &[&str] = &[
     "RoomSettings",
     "ListInvites",
     "RotateInvite",
+    "Party",
+    "ResolveParty",
     "InviteFriend",
     "StartRound",
     "ReportRound",
@@ -293,9 +295,14 @@ impl<S: Store> Service<S> {
         self.clock.now()
     }
 
-    pub fn about(&self) -> Result<ServiceResponse, Fail> {
+    /// Made the first time.
+    pub(crate) fn id(&self) -> Result<String, Fail> {
         let new = secret::id("s_")?;
-        let service_id = self.store.transact(|rows| rows.fact("service_id", &new))?;
+        self.store.transact(|rows| rows.fact("service_id", &new))
+    }
+
+    pub fn about(&self) -> Result<ServiceResponse, Fail> {
+        let service_id = self.id()?;
         let mut features: Vec<String> = FEATURES.iter().map(|name| name.to_string()).collect();
         if self
             .providers

@@ -79,6 +79,9 @@ fn six_players_in_one_home_never_notice() {
             if second % 2 == 0 {
                 ask(token(seat), "GET", "/v1/seat/room");
             }
+            if second % 20 == 0 {
+                ask(token(seat), "POST", "/v1/seat/party");
+            }
             if second % 10 == 0 {
                 ask(person.token(), "GET", "/v1/friends");
                 ask(person.token(), "GET", "/v1/invitations");

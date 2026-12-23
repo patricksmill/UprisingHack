@@ -67,7 +67,17 @@ by friend code, whatever they signed in with.
 The code for Steam's list is still there and tested against the stand-in, switched off. Discord's was never built.
 Offering it one day would take a Web API key, a privacy policy, and [Steam's terms](https://steamcommunity.com/dev/apiterms).
 
-Invitations and presence are the service's own. Showing them inside Steam or Discord isn't built.
+## Joining from Discord
+
+The Join and Ask to Join buttons and Discord's game invitations are the game client's part: it tells the Discord app on the player's
+computer what `party` answers, and gets a secret back when somebody is accepted. **The service sends Discord nothing for it**
+and needs no permission or token. See [PUBLIC.md](../contract/PUBLIC.md#joining-from-discord).
+
+It needs a Discord application, whose ID is public and goes into the client. The application for signing in can be the same one.
+Its client secret stays with the service and has nothing to do with this. Whoever joins needs no Discord sign-in here.
+Nothing of this was tried with the real Discord.
+
+Invitations and presence are the service's own. Showing them inside Steam isn't built.
 
 ## What is stored
 

@@ -90,6 +90,28 @@ pub fn run(client: &Client, mut say: impl FnMut(&str)) {
     assert_eq!(room.summary.humans, 2, "and it is the same one");
     say("the guest dropped, the seat was held, and they reconnected to it");
 
+    // what Discord would hand to whoever is accepted, and nothing else
+    let shown = client.party(&host, None);
+    let secret = shown.secret.filter(|_| shown.joinable).unwrap();
+    let service: ServiceResponse = client.get("/v1/service", None).unwrap();
+    assert_eq!(secret.split('.').nth(1), Some(service.service_id.as_str()));
+    let look = ResolvePartyRequest {
+        secret: secret.clone(),
+    };
+    let found: ResolvePartyResponse = client.post("/v1/parties/resolve", None, &look).unwrap();
+    assert_eq!(found.room.humans, 2);
+    let from_discord = client
+        .reserve(Target::PartySecret(secret.clone()), "Discord")
+        .unwrap()
+        .seat;
+    let third = enter(client, "join", &from_discord);
+    sees(&host_link, &["Host", "Guest", "Discord"]);
+    let kept = client.party(&host, Some(&secret));
+    assert!(kept.secret.as_ref() == Some(&secret) && kept.humans == 3);
+    client.leave(&from_discord).unwrap();
+    eventually("the relay hangs up on them", || !third.open());
+    say("somebody came with a party secret, as from Discord, and left again");
+
     let invite = client.invite(&host, 5);
     let waiting = client.redeem(&invite.code, "Waiting").unwrap().seat;
     let unused = client.grant("join", &waiting).unwrap();
@@ -108,6 +130,8 @@ pub fn run(client: &Client, mut say: impl FnMut(&str)) {
         client.connect(&unused).is_err(),
         "a grant from a revoked code"
     );
+    let ended = client.reserve(Target::PartySecret(secret), "Late");
+    refused(ended, ErrorCode::Expired, "party");
     say("a revoked code was refused, and so was a grant from it");
 
     let public = client.create(session, Visibility::Public);

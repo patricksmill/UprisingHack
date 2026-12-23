@@ -205,6 +205,8 @@ pub fn router<S: Store>(
         "/v1/reservations/group" => |service, token, request: ReserveGroupRequest| service.reserve_group(token, &request);
         "/v1/seat/settings" => |service, token, request: RoomSettingsRequest| service.room_settings(token, &request);
         "/v1/seat/invites/rotate" => |service, token, request: RevokeInviteRequest| service.rotate_invite(token, &request);
+        "/v1/seat/party" => |service, token, request: PartyRequest| service.party(token, &request);
+        "/v1/parties/resolve" => |service, token, request: ResolvePartyRequest| service.resolve_party(token, &request);
         "/v1/seat/invite-friend" => |service, token, request: FriendRequest| service.invite_friend(token, &request);
         "/v1/seat/rounds/start" => |service, token, _nothing: Nothing| service.start_round(token);
         "/v1/seat/rounds/result" => |service, token, request: ReportRoundRequest| service.report_round(token, &request);

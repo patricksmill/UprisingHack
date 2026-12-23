@@ -273,12 +273,14 @@ fn acts(method: &str, path: &str) -> &'static [Act] {
         ("POST", "/v1/auth/start") => &[Act::SignIn],
         ("POST", "/v1/rooms") => &[Act::CreateRoom],
         ("GET", "/v1/rooms") | (_, "/v1/directory") => &[Act::Search],
-        (_, "/v1/invites/resolve") => &[Act::Guesses],
+        (_, "/v1/invites/resolve" | "/v1/parties/resolve") => &[Act::Guesses],
         (_, "/v1/reservations" | "/v1/reservations/group") => &[Act::Reserve, Act::Guesses],
         (_, "/v1/quick-join") => &[Act::Reserve],
         (_, "/v1/seat/join" | "/v1/seat/reconnect") => &[Act::Join],
         ("POST", "/v1/seat/invites") => &[Act::Invite],
-        (_, "/v1/seat/invites/rotate" | "/v1/seat/invite-friend") => &[Act::Invite],
+        (_, "/v1/seat/party" | "/v1/seat/invites/rotate" | "/v1/seat/invite-friend") => {
+            &[Act::Invite]
+        }
         (_, "/v1/friends/request") => &[Act::FriendRequests, Act::Guesses],
         (_, "/v1/friends/discover") => &[Act::DiscoverFriends],
         (_, "/v1/reports" | "/v1/account/appeal") => &[Act::Reports],
@@ -288,7 +290,10 @@ fn acts(method: &str, path: &str) -> &'static [Act] {
 
 /// Whether an answer says that a code or password was wrong.
 fn is_wrong_guess(reason: Option<&str>) -> bool {
-    matches!(reason, Some("invite" | "friend_code" | "password_wrong"))
+    matches!(
+        reason,
+        Some("invite" | "friend_code" | "password_wrong" | "party")
+    )
 }
 
 impl<S: Store> Service<S> {

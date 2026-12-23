@@ -133,7 +133,9 @@ fn moderate(world: &World) {
 /// Every secret that went over the wire or into a file.
 fn secrets(world: &World) -> BTreeSet<String> {
     fn collect(value: &Value, found: &mut BTreeSet<String>) {
-        const SECRET: [&str; 7] = [
+        const SECRET: [&str; 9] = [
+            "secret",
+            "party_secret",
             "password",
             "session_token",
             "seat_token",
@@ -225,7 +227,7 @@ fn a_session_from_start_to_end_keeps_the_contract_and_its_secrets() {
     let unused: Vec<_> = operations().difference(&seen).cloned().collect();
     // not offered since 2026-12-23, `communities.rs` has its refusal and the code behind it
     assert_eq!(unused, ["DiscoverFriends"], "never used");
-    assert_eq!(seen.len(), 54);
+    assert_eq!(seen.len(), 56);
 
     let secrets = secrets(&world);
     assert!(secrets.len() > 30);

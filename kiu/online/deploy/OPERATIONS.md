@@ -25,7 +25,8 @@ They share the volume `relay-key`, with the key the relay shows to the service. 
 - **Ports** 443/tcp and 24903/tcp open to everybody. Nothing else: no database, no metrics.
 - **A domain** with two names, here `rooms.example` and `relay.example`. They can lead to the same address.
 - **Certificates** for both names from a public authority. The client has to support TLS 1.3 to the relay.
-- **A Discord application**, if Discord sign-in is wanted, with `https://rooms.example/v1/auth/discord/callback` as its redirect.
+- **A Discord application**, for signing in with Discord and for joining games from Discord, one for both. For signing in it needs `https://rooms.example/v1/auth/discord/callback` as its redirect,
+  and its client secret in a file. Joining needs only its public ID, in the game client.
   Steam needs no registration. Neither needs any permission for friends. See [PROVIDERS.md](../service/PROVIDERS.md).
 - **Somewhere else** for copies of the backups, and somebody who moderates.
 

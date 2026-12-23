@@ -17,6 +17,7 @@ use crate::store::*;
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_first.sql"),
     include_str!("../migrations/0002_public.sql"),
+    include_str!("../migrations/0003_party.sql"),
 ];
 
 /// the version this program writes
@@ -214,6 +215,8 @@ fn room(row: &Row) -> rusqlite::Result<Room> {
         created_at: row.get("created_at")?,
         locked: row.get("locked")?,
         password_hash: row.get("password_hash")?,
+        party_id: row.get("party_id")?,
+        members_invite: row.get("members_invite")?,
     })
 }
 
@@ -249,6 +252,9 @@ fn seat(row: &Row) -> rusqlite::Result<Seat> {
         turn: row.get("turn")?,
         grant_hash: row.get("grant_hash")?,
         grant_expires_at: row.get("grant_expires_at")?,
+        party_hash: row.get("party_hash")?,
+        party_over: row.get("party_over")?,
+        party_from: row.get("party_from")?,
     })
 }
 
@@ -559,12 +565,13 @@ impl Rows for Open<'_> {
         self.run(
             "INSERT INTO rooms (id, name, visibility, mode, region, protocol, profile, capacity,
                                 host_id, host_epoch, revision, empty_since, created_at, locked,
-                                password_hash)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                password_hash, party_id, members_invite)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (id) DO UPDATE SET
                  host_id = excluded.host_id, host_epoch = excluded.host_epoch,
                  revision = excluded.revision, empty_since = excluded.empty_since,
-                 locked = excluded.locked, password_hash = excluded.password_hash",
+                 locked = excluded.locked, password_hash = excluded.password_hash,
+                 members_invite = excluded.members_invite",
             params![
                 room.id,
                 room.name,
@@ -580,7 +587,9 @@ impl Rows for Open<'_> {
                 room.empty_since,
                 room.created_at,
                 room.locked,
-                room.password_hash
+                room.password_hash,
+                room.party_id,
+                room.members_invite
             ],
         )?;
         Ok(())
@@ -658,19 +667,25 @@ impl Rows for Open<'_> {
         )
     }
 
+    fn seat_by_party(&self, party_hash: &str) -> Kept<Option<Seat>> {
+        let sql = "SELECT * FROM seats WHERE party_hash = ?";
+        self.one(sql, [party_hash], seat)
+    }
+
     fn put_seat(&self, seat: &Seat) -> Kept<()> {
         self.run(
             "INSERT INTO seats (player_id, room_id, place, token_hash, request_hash, account_id,
                                 invite_id, nickname, nickname_key, reserved_at, hold_until, connection,
                                 connected_at, away_since, was_connected, turn, grant_hash,
-                                grant_expires_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                grant_expires_at, party_hash, party_over, party_from)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON CONFLICT (player_id) DO UPDATE SET
                  token_hash = excluded.token_hash, request_hash = excluded.request_hash,
                  hold_until = excluded.hold_until, connection = excluded.connection,
                  connected_at = excluded.connected_at, away_since = excluded.away_since,
                  was_connected = excluded.was_connected, turn = excluded.turn,
-                 grant_hash = excluded.grant_hash, grant_expires_at = excluded.grant_expires_at",
+                 grant_hash = excluded.grant_hash, grant_expires_at = excluded.grant_expires_at,
+                 party_hash = excluded.party_hash, party_over = excluded.party_over",
             params![
                 seat.player_id,
                 seat.room_id,
@@ -689,7 +704,10 @@ impl Rows for Open<'_> {
                 seat.was_connected,
                 seat.turn,
                 seat.grant_hash,
-                seat.grant_expires_at
+                seat.grant_expires_at,
+                seat.party_hash,
+                seat.party_over,
+                seat.party_from
             ],
         )?;
         Ok(())

@@ -115,6 +115,37 @@ fn an_s2_database_loses_nothing() {
     assert_eq!(again.account.account_id, "a_two");
 }
 
+/// Rooms that were open get a party of their own, so nobody has to open a new one.
+#[test]
+fn rooms_from_before_can_be_shown_in_discord() {
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("upgrade-party");
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("service.sqlite");
+    let old = Connection::open(&file).unwrap();
+    old.execute_batch(include_str!("../migrations/0001_first.sql"))
+        .unwrap();
+    old.execute_batch(include_str!("../migrations/0002_public.sql"))
+        .unwrap();
+    old.pragma_update(None, "user_version", 2).unwrap();
+    for id in ["r_one", "r_two"] {
+        old.execute(
+            "INSERT INTO rooms (id, name, visibility, mode, region, protocol, profile, capacity,
+                                host_epoch, revision, created_at)
+             VALUES (?, 'One', 'invite', 'light_vs_dark', 'us-east', 1, 'p', 6, 1, 1, 1)",
+            [id],
+        )
+        .unwrap();
+    }
+    drop(old);
+    drop(Sqlite::open(&file).unwrap());
+    let now = Connection::open(&file).unwrap();
+    let sql = "SELECT count(DISTINCT party_id) FROM rooms WHERE length(party_id) = 34
+               AND members_invite = 0";
+    let count: u32 = now.query_row(sql, [], |row| row.get(0)).unwrap();
+    assert_eq!(count, 2);
+}
+
 #[test]
 fn a_database_from_the_future_is_left_alone() {
     let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("future");

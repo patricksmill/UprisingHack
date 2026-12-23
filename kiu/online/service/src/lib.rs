@@ -10,6 +10,7 @@ pub mod http;
 mod invitations;
 pub mod limits;
 mod moderation;
+mod party;
 mod people;
 pub mod program;
 pub mod providers;

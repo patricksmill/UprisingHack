@@ -92,6 +92,10 @@ pub struct Room {
     pub created_at: i64,
     pub locked: bool,
     pub password_hash: Option<String>,
+    /// for Discord, says nothing about the room
+    pub party_id: String,
+    /// every member may invite with a party secret
+    pub members_invite: bool,
 }
 
 #[derive(Clone)]
@@ -130,6 +134,12 @@ pub struct Seat {
     pub turn: u64,
     pub grant_hash: Option<String>,
     pub grant_expires_at: Option<i64>,
+    /// of the party secret this member got, none if they never asked
+    pub party_hash: Option<String>,
+    /// it doesn't work any more
+    pub party_over: bool,
+    /// of the party secret they came with
+    pub party_from: Option<String>,
 }
 
 /// Somebody who was in a room and had an account.
@@ -278,6 +288,7 @@ pub trait Rows {
     fn seat(&self, player_id: &str) -> Kept<Option<Seat>>;
     fn seats_of(&self, account_id: &str) -> Kept<Vec<Seat>>;
     fn seat_by_token(&self, token_hash: &str) -> Kept<Option<Seat>>;
+    fn seat_by_party(&self, party_hash: &str) -> Kept<Option<Seat>>;
     fn seat_by_grant(&self, grant_hash: &str) -> Kept<Option<Seat>>;
     fn seat_by_connection(&self, connection: &str) -> Kept<Option<Seat>>;
     fn put_seat(&self, seat: &Seat) -> Kept<()>;

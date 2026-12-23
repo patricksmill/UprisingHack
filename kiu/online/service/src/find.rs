@@ -249,6 +249,7 @@ impl<S: Store> Service<S> {
                 compatibility: &request.compatibility,
                 request_hash: secret::hash(&request.request_id),
                 invite: None,
+                party: None,
                 vouched: false,
                 friend_ids: &request.friend_ids,
             };
@@ -367,6 +368,7 @@ impl<S: Store> Service<S> {
                 compatibility: &request.compatibility,
                 request_hash: request_hash.clone(),
                 invite: None,
+                party: None,
                 vouched: false,
                 friend_ids: &request.friend_ids,
             };

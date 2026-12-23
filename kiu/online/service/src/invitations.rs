@@ -39,10 +39,15 @@ impl<S: Store> Service<S> {
                         invitation.seat_until = None;
                         table.rows.put_invitation(&invitation)?;
                     }
+                    table.end_parties()?;
                 }
             }
             if let Some(password_hash) = &password_hash {
                 table.room.password_hash.clone_from(password_hash);
+            }
+            if let Some(members_invite) = request.members_invite {
+                table.room.members_invite = members_invite;
+                table.end_lost_parties()?;
             }
             table.finish()?;
             Ok(RoomResponse {
@@ -83,6 +88,9 @@ impl<S: Store> Service<S> {
             let code = secret::invite_code()?;
             invite.code_hash = secret::invite_hash(&code);
             table.rows.put_invite(&invite)?;
+            // the new revision tells members to ask for new ones
+            table.end_parties()?;
+            table.finish()?;
             Ok(CreateInviteResponse {
                 invite_id: invite.id,
                 code,
