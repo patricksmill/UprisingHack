@@ -7,6 +7,9 @@ use serde::{Deserialize, Serialize};
 
 pub const CONTRACT_VERSION: u32 = 1;
 
+/// The ALPN protocol of the room protocol inside TLS.
+pub const ROOM_ALPN: &str = "uprising-room/1";
+
 /// What each secret starts with, so one in the wrong place is recognised.
 pub const SESSION_PREFIX: &str = "kius_";
 pub const SEAT_PREFIX: &str = "kiut_";
@@ -92,7 +95,9 @@ pub struct Seat {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Transport {
-    /// the version 1 room protocol, unprotected: loopback only
+    /// the room protocol inside TLS 1.3
+    Tls,
+    /// unprotected, only ever on the same computer
     Tcp,
 }
 
@@ -101,6 +106,9 @@ pub struct Endpoint {
     pub transport: Transport,
     pub host: String,
     pub port: u16,
+    /// with `tls`: the name the certificate has to be for
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server_name: Option<String>,
 }
 
 /// Lets one connection into one room, once. It goes in the password field of Hello.

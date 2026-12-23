@@ -135,6 +135,21 @@ fn the_cases_that_matter_are_covered() {
     );
 }
 
+/// Plain TCP never leaves the computer.
+#[test]
+fn only_tls_leads_to_another_host() {
+    let schema = load(folder().join("schema.json"));
+    let tls = json!({ "transport": "tls", "host": "relay.example", "port": 1, "server_name": "relay.example" });
+    validate(&schema, "Endpoint", &tls).unwrap();
+    let mut nameless = tls.clone();
+    nameless.as_object_mut().unwrap().remove("server_name");
+    assert!(validate(&schema, "Endpoint", &nameless).is_err());
+    let mut plain = json!({ "transport": "tcp", "host": "127.0.0.1", "port": 1 });
+    validate(&schema, "Endpoint", &plain).unwrap();
+    plain["host"] = json!("relay.example");
+    assert!(validate(&schema, "Endpoint", &plain).is_err());
+}
+
 /// The check itself works: a wrong body doesn't pass.
 #[test]
 fn the_schema_refuses_wrong_bodies() {
