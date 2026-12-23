@@ -2,8 +2,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::mpsc::channel;
 
-use uprising_relay::config;
-use uprising_relay::room::Room;
+use uprising_relay::{config, open};
 
 const USAGE: &str = "usage: uprising-relay --config <file> [--check]
 
@@ -13,7 +12,7 @@ const USAGE: &str = "usage: uprising-relay --config <file> [--check]
 RUST_LOG sets how much is logged (info unless set). Ctrl+C closes the rooms.";
 
 fn main() -> ExitCode {
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    uprising_relay::logging::start();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -41,9 +40,15 @@ fn run() -> Result<(), String> {
     let path = path.ok_or_else(|| format!("no config given\n\n{USAGE}"))?;
     let text = std::fs::read_to_string(&path)
         .map_err(|error| format!("could not read {}, {error}", path.display()))?;
-    let rooms = config::parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
+    let config = config::parse(&text).map_err(|error| format!("{}: {error}", path.display()))?;
     if check {
-        println!("{} rooms, config ok", rooms.len());
+        let rooms = config.rooms.len();
+        let service = if config.service.is_some() {
+            " and a service"
+        } else {
+            ""
+        };
+        println!("{rooms} rooms{service}, config ok");
         return Ok(());
     }
 
@@ -53,16 +58,9 @@ fn run() -> Result<(), String> {
     })
     .map_err(|error| format!("could not listen for Ctrl+C, {error}"))?;
 
-    let mut open = Vec::new();
-    for (address, settings) in rooms {
-        let name = settings.name.clone();
-        let room = Room::open(address, settings)
-            .map_err(|error| format!("could not open {name} on {address}, {error}"))?;
-        println!("{name} on {}", room.address());
-        open.push(room);
-    }
+    let open = open(&path, config)?;
     println!("ready");
     let _ = stopped.recv();
-    log::info!("closing {} rooms", open.len());
+    log::info!("closing {} listeners", open.len());
     Ok(())
 }

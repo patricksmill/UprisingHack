@@ -1,0 +1,7 @@
+# The relay for the rooms of the service in service-local.toml: people get in
+# with a grant from it, never with a password. Start the service first, it makes
+# the key. Fixed [[room]]s, as in example.toml, can go in the same file.
+[service]
+port = 24903
+url = "http://127.0.0.1:24910"
+key_file = "../data/relay.key"

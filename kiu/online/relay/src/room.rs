@@ -1,4 +1,6 @@
-//! One room: a listener, its members, and what they send each other.
+//! A listener, the members behind it, and what they send each other. It serves
+//! one room with a fixed password, or every room of a room service, where the
+//! password is a grant that says which room and who.
 //!
 //! Each connection has a thread that reads. A seated member also has one that
 //! writes what is in its [`Mailbox`]. The room's lock is only ever held to queue
@@ -12,7 +14,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 
+use crate::authority::{Admitted, Authority, Refusal};
 use crate::mailbox::Mailbox;
+use crate::tls::Tls;
+use rustls::ServerConfig;
+
 use crate::protocol::{
     frame, read, FromRoom, Mac, Member, ToRoom, BROADCAST, FULL, NICKNAME_TAKEN, VERSION,
     WRONG_PASSWORD, WRONG_VERSION,
@@ -31,6 +37,12 @@ const FAREWELL: Duration = Duration::from_secs(1);
 const POLL: Duration = Duration::from_millis(20);
 /// how often a waiting read looks whether its socket was closed from here
 const LOOK: Duration = Duration::from_millis(250);
+/// how often a room service hears who is connected
+const SYNC: Duration = Duration::from_secs(1);
+pub(crate) const GRANT_PREFIX: &str = "kiug_";
+const BAD_GRANT: &str = "this invitation to connect is not valid, join again";
+const NO_GRANTS: &str = "this room takes a password, not an invitation to connect";
+const NO_SERVICE: &str = "the room service is not answering, try again";
 /// the last of the 24-bit member numbers in a MAC
 const LAST_NUMBER: u32 = 0xFF_FFFF;
 
@@ -72,6 +84,14 @@ struct Seat {
     member: Member,
     mailbox: Arc<Mailbox>,
     socket: Arc<Socket>,
+    /// whose it is, in a room of a service
+    ticket: Option<Ticket>,
+}
+
+struct Ticket {
+    connection: String,
+    player_id: String,
+    turn: u64,
 }
 
 struct Seats {
@@ -82,16 +102,35 @@ struct Seats {
     next: u32,
 }
 
+type Table = Arc<Mutex<Seats>>;
+
+/// Who gets in, and where they sit.
+enum Door {
+    Fixed {
+        password: String,
+        capacity: usize,
+        table: Table,
+    },
+    Service {
+        authority: Arc<dyn Authority>,
+        /// by room, only those with someone in them; locked before any table
+        tables: Mutex<HashMap<String, Table>>,
+    },
+}
+
 struct Shared {
-    settings: Settings,
-    seats: Mutex<Seats>,
+    /// for the log
+    name: String,
+    limits: Limits,
+    door: Door,
+    tls: Option<Arc<ServerConfig>>,
     /// every open connection, joined or not, to close them with the room
     connections: Mutex<HashMap<u64, Arc<Socket>>>,
     pending: AtomicUsize,
     stop: AtomicBool,
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -101,6 +140,62 @@ fn number(mac: Mac) -> u32 {
 }
 
 impl Seats {
+    fn new(room: String) -> Seats {
+        Seats {
+            room,
+            taken: Vec::new(),
+            next: 1,
+        }
+    }
+
+    /// Welcomes a member and tells everyone.
+    fn seat(
+        &mut self,
+        nickname: String,
+        socket: &Arc<Socket>,
+        ticket: Option<Ticket>,
+        limits: &Limits,
+    ) -> std::result::Result<(Mac, Arc<Mailbox>), &'static str> {
+        if self.next > LAST_NUMBER {
+            return Err("the room has run out of addresses");
+        }
+        let [_, high, middle, low] = self.next.to_be_bytes();
+        // locally administered, Z and K, then the member's number
+        let mac = [0x02, 0x5A, 0x4B, high, middle, low];
+        let welcome = frame(&FromRoom::Welcome {
+            mac,
+            name: self.room.clone(),
+        })
+        .map_err(|_| "the room could not answer")?;
+        let mailbox = Arc::new(Mailbox::new(limits.queue_bytes));
+        if !mailbox.push(&welcome.into()) {
+            return Err("the room could not answer");
+        }
+        self.next += 1;
+        self.taken.push(Seat {
+            member: Member {
+                nickname,
+                mac,
+                game: String::new(),
+            },
+            mailbox: mailbox.clone(),
+            socket: socket.clone(),
+            ticket,
+        });
+        // still under the lock: a newcomer's packet can't get ahead of the list
+        // it is in, the game would take its sender for gone
+        self.announce();
+        Ok((mac, mailbox))
+    }
+
+    /// Frees the seat `which` picks, if there is one.
+    fn free(&mut self, which: impl Fn(&Seat) -> bool) {
+        if let Some(at) = self.taken.iter().position(which) {
+            self.taken.remove(at).close();
+            self.announce();
+        }
+    }
+
     /// Queues a frame for the members `wanted` picks. Whoever has no space for
     /// it loses their seat. `true` when someone did.
     fn send(&mut self, frame: &Arc<[u8]>, wanted: impl Fn(&Member) -> bool) -> bool {
@@ -145,31 +240,67 @@ impl Seat {
     }
 }
 
-/// An open room. Closes when dropped.
+/// An open listener and its room, or rooms. Closes when dropped.
 pub struct Room {
     address: SocketAddr,
     shared: Arc<Shared>,
-    listener: Option<JoinHandle<()>>,
+    threads: Vec<JoinHandle<()>>,
 }
 
 impl Room {
     /// Opens a room on `address`, port 0 for any free one.
-    pub fn open(address: SocketAddr, mut settings: Settings) -> Result<Room> {
-        settings.capacity = settings.capacity.clamp(2, MOST_MEMBERS);
+    pub fn open(address: SocketAddr, settings: Settings) -> Result<Room> {
         if settings.name.len() > LONGEST_NAME {
             return Err(Error::other("the room's name is too long"));
         }
+        let door = Door::Fixed {
+            password: settings.password,
+            capacity: settings.capacity.clamp(2, MOST_MEMBERS),
+            table: Arc::new(Mutex::new(Seats::new(settings.name.clone()))),
+        };
+        Room::start(address, settings.name, settings.limits, door, None)
+    }
+
+    /// Opens the way into every room `authority` knows, by grant only. Without
+    /// TLS that works on a loopback address and nowhere else.
+    pub fn serve(
+        address: SocketAddr,
+        authority: Arc<dyn Authority>,
+        limits: Limits,
+        tls: Option<Arc<ServerConfig>>,
+    ) -> Result<Room> {
+        if tls.is_none() && !address.ip().is_loopback() {
+            return Err(Error::other("grants need TLS beyond this computer"));
+        }
+        let door = Door::Service {
+            authority: authority.clone(),
+            tables: Mutex::default(),
+        };
+        let mut room = Room::start(address, "service".into(), limits, door, tls)?;
+        let shared = room.shared.clone();
+        room.threads.push(
+            Builder::new()
+                .name("room sync".into())
+                .spawn(move || sync(&shared, &*authority))?,
+        );
+        Ok(room)
+    }
+
+    fn start(
+        address: SocketAddr,
+        name: String,
+        limits: Limits,
+        door: Door,
+        tls: Option<Arc<ServerConfig>>,
+    ) -> Result<Room> {
         let listener = TcpListener::bind(address)?;
         let address = listener.local_addr()?;
         listener.set_nonblocking(true)?;
-        let seats = Seats {
-            room: settings.name.clone(),
-            taken: Vec::new(),
-            next: 1,
-        };
         let shared = Arc::new(Shared {
-            settings,
-            seats: Mutex::new(seats),
+            name,
+            limits,
+            door,
+            tls,
             connections: Mutex::default(),
             pending: AtomicUsize::new(0),
             stop: AtomicBool::new(false),
@@ -181,7 +312,7 @@ impl Room {
         Ok(Room {
             address,
             shared,
-            listener: Some(listener),
+            threads: vec![listener],
         })
     }
 
@@ -189,9 +320,13 @@ impl Room {
         self.address
     }
 
+    /// Everyone behind this listener.
     pub fn members(&self) -> Vec<Member> {
-        let seats = lock(&self.shared.seats);
-        seats.taken.iter().map(|seat| seat.member.clone()).collect()
+        let mut members = Vec::new();
+        for table in self.shared.tables() {
+            members.extend(lock(&table).taken.iter().map(|seat| seat.member.clone()));
+        }
+        members
     }
 }
 
@@ -199,14 +334,57 @@ impl Drop for Room {
     /// Hangs up on everyone and waits for the room's threads.
     fn drop(&mut self) {
         self.shared.stop.store(true, Ordering::Relaxed);
-        if let Some(listener) = self.listener.take() {
-            let _ = listener.join();
+        for thread in self.threads.drain(..) {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// Tells the service who is connected, and hangs up on those it has no seat for.
+/// Everyone stays while it doesn't answer.
+fn sync(shared: &Shared, authority: &dyn Authority) {
+    let mut answering = true;
+    let mut next = Instant::now();
+    while !shared.stop.load(Ordering::Relaxed) {
+        if Instant::now() < next {
+            std::thread::sleep(POLL);
+            continue;
+        }
+        next = Instant::now() + SYNC;
+        let tables = shared.tables();
+        let connections = tables
+            .iter()
+            .flat_map(|table| {
+                let seats = lock(table);
+                let tickets = seats.taken.iter().filter_map(|seat| seat.ticket.as_ref());
+                tickets
+                    .map(|ticket| ticket.connection.clone())
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let answer = authority.sync(connections);
+        if answer.is_ok() != answering {
+            answering = answer.is_ok();
+            if answering {
+                log::info!("the room service answers again");
+            } else {
+                log::warn!("the room service is not answering, nobody new gets in");
+            }
+        }
+        for gone in answer.unwrap_or_default() {
+            for table in &tables {
+                lock(table).free(|seat| {
+                    seat.ticket
+                        .as_ref()
+                        .is_some_and(|ticket| ticket.connection == gone)
+                });
+            }
         }
     }
 }
 
 fn listen(listener: &TcpListener, shared: &Arc<Shared>) {
-    let name = &shared.settings.name;
+    let name = &shared.name;
     let mut threads: Vec<JoinHandle<()>> = Vec::new();
     let mut id = 0;
     while !shared.stop.load(Ordering::Relaxed) {
@@ -222,13 +400,21 @@ fn listen(listener: &TcpListener, shared: &Arc<Shared>) {
             }
         };
         threads.retain(|thread| !thread.is_finished());
-        if shared.pending.load(Ordering::Relaxed) >= shared.settings.limits.most_pending {
+        if shared.pending.load(Ordering::Relaxed) >= shared.limits.most_pending {
             log::warn!("{name}: too many connections that haven't joined, closed one");
             continue;
         }
         id += 1;
+        let tls = match shared.tls.clone().map(Tls::new).transpose() {
+            Ok(tls) => tls,
+            Err(error) => {
+                log::warn!("{name}: could not start TLS, {error}");
+                continue;
+            }
+        };
         let socket = Arc::new(Socket {
             stream,
+            tls,
             closed: AtomicBool::new(false),
         });
         lock(&shared.connections).insert(id, socket.clone());
@@ -272,10 +458,27 @@ impl Drop for Pending {
 
 struct Socket {
     stream: TcpStream,
+    tls: Option<Tls>,
     closed: AtomicBool,
 }
 
 impl Socket {
+    fn write_all(&self, bytes: &[u8]) -> Result<()> {
+        let mut stream = &self.stream;
+        match &self.tls {
+            Some(tls) => tls.write_all(bytes, &mut stream),
+            None => stream.write_all(bytes),
+        }
+    }
+
+    /// Ends this side's half, what was written still arrives.
+    fn finish(&self) -> Result<()> {
+        if let Some(tls) = &self.tls {
+            tls.finish(&mut &self.stream)?;
+        }
+        self.stream.shutdown(Shutdown::Write)
+    }
+
     /// Hangs up. On Windows a read that is already waiting doesn't notice the
     /// shutdown, so [`Incoming`] looks at the flag.
     fn close(&self) {
@@ -292,6 +495,15 @@ struct Incoming<'a> {
 
 impl Read for Incoming<'_> {
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
+        match &self.socket.tls {
+            Some(tls) => tls.read(buffer, &mut &self.socket.stream, |raw| self.receive(raw)),
+            None => self.receive(buffer),
+        }
+    }
+}
+
+impl Incoming<'_> {
+    fn receive(&self, buffer: &mut [u8]) -> Result<usize> {
         loop {
             let left = self.end.map_or(LOOK, |end| {
                 end.saturating_duration_since(Instant::now()).min(LOOK)
@@ -329,7 +541,7 @@ impl Drop for Connection {
 
 impl Connection {
     fn run(&self, pending: Pending) {
-        let Settings { name, limits, .. } = &self.shared.settings;
+        let Shared { name, limits, .. } = &*self.shared;
         let stream = &self.socket.stream;
         // on Windows it inherits the listener's nonblocking
         if stream.set_nonblocking(false).is_err() {
@@ -351,8 +563,8 @@ impl Connection {
             return;
         };
         incoming.end = None;
-        let (mac, mailbox) = match self.admit(version, nickname, &password) {
-            Ok(seat) => seat,
+        let stay = match self.admit(version, nickname, &password) {
+            Ok(stay) => stay,
             Err(reason) => {
                 log::info!("{name}: turned a client away, {reason}");
                 self.refuse(reason);
@@ -360,93 +572,163 @@ impl Connection {
             }
         };
         drop(pending);
+        let mac = stay.mac;
+        let name = lock(&stay.table).room.clone();
         log::info!("{name}: member {} joined", number(mac));
 
         let writer = {
-            let (shared, socket) = (self.shared.clone(), self.socket.clone());
+            let (table, socket) = (stay.table.clone(), self.socket.clone());
             Builder::new()
                 .name("room sending".into())
-                .spawn(move || send(&shared, mac, &mailbox, &socket.stream))
+                .spawn(move || send(&table, mac, &stay.mailbox, &socket))
         };
         if writer.is_ok() {
             while let Ok(message) = read(&mut incoming) {
-                if !self.take(mac, message) {
+                if !take(&stay.table, mac, message) {
                     break;
                 }
             }
         }
-        self.shared.leave(mac);
+        leave(&stay.table, mac);
+        self.shared.tidy();
+        if let (Some(connection), Door::Service { authority, .. }) =
+            (stay.connection, &self.shared.door)
+        {
+            authority.left(&connection);
+        }
         if let Ok(writer) = writer {
             let _ = writer.join();
         }
         log::info!("{name}: member {} left", number(mac));
     }
 
-    /// Gives the client a seat, or says why not. The checks and their order are the game's.
+    /// Gives the client a seat, or says why not.
     fn admit(
         &self,
         version: u32,
         nickname: String,
         password: &str,
-    ) -> std::result::Result<(Mac, Arc<Mailbox>), &'static str> {
-        let settings = &self.shared.settings;
-        let mut seats = lock(&self.shared.seats);
+    ) -> std::result::Result<Stay, &'static str> {
         if version != VERSION {
             return Err(WRONG_VERSION);
         }
-        if !settings.password.is_empty() && password != settings.password {
-            return Err(WRONG_PASSWORD);
+        match &self.shared.door {
+            Door::Fixed {
+                password: wanted,
+                capacity,
+                table,
+            } => {
+                // even an open room doesn't take one, it was meant for a service
+                if password.starts_with(GRANT_PREFIX) {
+                    return Err(NO_GRANTS);
+                }
+                // these checks and their order are the game's
+                if !wanted.is_empty() && password != wanted {
+                    return Err(WRONG_PASSWORD);
+                }
+                let mut seats = lock(table);
+                if seats.taken.len() >= *capacity {
+                    return Err(FULL);
+                }
+                if seats
+                    .taken
+                    .iter()
+                    .any(|seat| seat.member.nickname == nickname)
+                {
+                    return Err(NICKNAME_TAKEN);
+                }
+                if nickname.len() > LONGEST_NICKNAME {
+                    return Err("the nickname is too long");
+                }
+                let (mac, mailbox) =
+                    seats.seat(nickname, &self.socket, None, &self.shared.limits)?;
+                Ok(Stay {
+                    table: table.clone(),
+                    mac,
+                    mailbox,
+                    connection: None,
+                })
+            }
+            Door::Service { authority, tables } => {
+                // anything else, an account's token above all, isn't passed on
+                if !password.starts_with(GRANT_PREFIX) {
+                    return Err(BAD_GRANT);
+                }
+                let connection = name_connection().ok_or(NO_SERVICE)?;
+                let admitted =
+                    authority
+                        .admit(&connection, password)
+                        .map_err(|refusal| match refusal {
+                            Refusal::Invalid => BAD_GRANT,
+                            Refusal::Unavailable => NO_SERVICE,
+                        })?;
+                let stay = self.sit(tables, &connection, admitted);
+                if stay.is_err() {
+                    authority.left(&connection);
+                }
+                stay
+            }
         }
-        if seats.taken.len() >= settings.capacity {
-            return Err(FULL);
-        }
+    }
+
+    /// Seats who the service admitted. It has checked capacity and nickname, and
+    /// a member it took the seat from may still be here for a moment.
+    fn sit(
+        &self,
+        tables: &Mutex<HashMap<String, Table>>,
+        connection: &str,
+        admitted: Admitted,
+    ) -> std::result::Result<Stay, &'static str> {
+        let mut tables = lock(tables);
+        let table = tables
+            .entry(admitted.room_id)
+            .or_insert_with(|| Arc::new(Mutex::new(Seats::new(admitted.room_name))))
+            .clone();
+        let mut seats = lock(&table);
+        let same = |seat: &Seat| {
+            seat.ticket
+                .as_ref()
+                .filter(|ticket| ticket.player_id == admitted.player_id)
+                .map(|ticket| ticket.turn)
+        };
+        // two connections of one player can get here in either order
         if seats
             .taken
             .iter()
-            .any(|seat| seat.member.nickname == nickname)
+            .filter_map(same)
+            .any(|turn| turn > admitted.turn)
         {
-            return Err(NICKNAME_TAKEN);
+            return Err(BAD_GRANT);
         }
-        if nickname.len() > LONGEST_NICKNAME {
-            return Err("the nickname is too long");
-        }
-        if seats.next > LAST_NUMBER {
-            return Err("the room has run out of addresses");
-        }
-        let [_, high, middle, low] = seats.next.to_be_bytes();
-        // locally administered, Z and K, then the member's number
-        let mac = [0x02, 0x5A, 0x4B, high, middle, low];
-        let welcome = frame(&FromRoom::Welcome {
+        seats.free(|seat| same(seat).is_some());
+        // the service gave the nickname away, so whoever still has it is on the
+        // way out; the list names each person once
+        seats.free(|seat| seat.member.nickname == admitted.nickname);
+        let ticket = Ticket {
+            connection: connection.to_owned(),
+            player_id: admitted.player_id.clone(),
+            turn: admitted.turn,
+        };
+        let (mac, mailbox) = seats.seat(
+            admitted.nickname,
+            &self.socket,
+            Some(ticket),
+            &self.shared.limits,
+        )?;
+        drop(seats);
+        Ok(Stay {
+            table,
             mac,
-            name: settings.name.clone(),
+            mailbox,
+            connection: Some(connection.to_owned()),
         })
-        .map_err(|_| "the room could not answer")?;
-        let mailbox = Arc::new(Mailbox::new(settings.limits.queue_bytes));
-        if !mailbox.push(&welcome.into()) {
-            return Err("the room could not answer");
-        }
-        seats.next += 1;
-        seats.taken.push(Seat {
-            member: Member {
-                nickname,
-                mac,
-                game: String::new(),
-            },
-            mailbox: mailbox.clone(),
-            socket: self.socket.clone(),
-        });
-        // still under the lock: a newcomer's packet can't get ahead of the list
-        // it is in, the game would take its sender for gone
-        seats.announce();
-        Ok((mac, mailbox))
     }
 
     fn refuse(&self, reason: &str) {
-        let mut stream = &self.socket.stream;
         let Ok(refusal) = frame(&FromRoom::Refused(reason.to_owned())) else {
             return;
         };
-        if stream.write_all(&refusal).is_err() || stream.shutdown(Shutdown::Write).is_err() {
+        if self.socket.write_all(&refusal).is_err() || self.socket.finish().is_err() {
             return;
         }
         // closing with input unread resets the connection, which can cost the
@@ -458,57 +740,82 @@ impl Connection {
         let mut ignored = [0; 1024];
         while matches!(rest.read(&mut ignored), Ok(count) if count > 0) {}
     }
+}
 
-    /// Does what a member asked. `false` ends their stay.
-    fn take(&self, mac: Mac, message: ToRoom) -> bool {
-        let mut seats = lock(&self.shared.seats);
-        let Some(sender) = seats.taken.iter_mut().find(|seat| seat.member.mac == mac) else {
-            return false;
-        };
-        match message {
-            ToRoom::Packet { to, body } => {
-                let Ok(packet) = frame(&FromRoom::Packet { from: mac, body }) else {
-                    return false;
-                };
-                if seats.send(&packet.into(), |member| {
-                    member.mac != mac && (to == BROADCAST || to == member.mac)
-                }) {
-                    seats.announce();
-                }
-            }
-            ToRoom::Playing(game) => {
-                if game.len() > LONGEST_GAME {
-                    return false;
-                }
-                sender.member.game = game;
-                seats.announce();
-            }
-            ToRoom::Hello { .. } => {}
-        }
-        true
-    }
+/// A member's place, for as long as they are connected.
+struct Stay {
+    table: Table,
+    mac: Mac,
+    mailbox: Arc<Mailbox>,
+    /// what a room service knows the connection by
+    connection: Option<String>,
 }
 
 impl Shared {
-    /// Frees the member's seat, if it still has one.
-    fn leave(&self, mac: Mac) {
-        let mut seats = lock(&self.seats);
-        if let Some(at) = seats.taken.iter().position(|seat| seat.member.mac == mac) {
-            seats.taken.remove(at).close();
-            seats.announce();
+    fn tables(&self) -> Vec<Table> {
+        match &self.door {
+            Door::Fixed { table, .. } => vec![table.clone()],
+            Door::Service { tables, .. } => lock(tables).values().cloned().collect(),
+        }
+    }
+
+    /// Forgets rooms of a service with nobody left in them.
+    fn tidy(&self) {
+        if let Door::Service { tables, .. } = &self.door {
+            lock(tables).retain(|_, table| !lock(table).taken.is_empty());
         }
     }
 }
 
+/// A name nobody can guess, `None` when the system has no randomness.
+fn name_connection() -> Option<String> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).ok()?;
+    Some(format!("{:032x}", u128::from_be_bytes(bytes)))
+}
+
+/// Does what a member asked. `false` ends their stay.
+fn take(table: &Table, mac: Mac, message: ToRoom) -> bool {
+    let mut seats = lock(table);
+    let Some(sender) = seats.taken.iter_mut().find(|seat| seat.member.mac == mac) else {
+        return false;
+    };
+    match message {
+        ToRoom::Packet { to, body } => {
+            let Ok(packet) = frame(&FromRoom::Packet { from: mac, body }) else {
+                return false;
+            };
+            if seats.send(&packet.into(), |member| {
+                member.mac != mac && (to == BROADCAST || to == member.mac)
+            }) {
+                seats.announce();
+            }
+        }
+        ToRoom::Playing(game) => {
+            if game.len() > LONGEST_GAME {
+                return false;
+            }
+            sender.member.game = game;
+            seats.announce();
+        }
+        ToRoom::Hello { .. } => {}
+    }
+    true
+}
+
+fn leave(table: &Table, mac: Mac) {
+    lock(table).free(|seat| seat.member.mac == mac);
+}
+
 /// Writes a member's mail until its mailbox closes or the member stops taking it.
-fn send(shared: &Shared, mac: Mac, mailbox: &Mailbox, mut stream: &TcpStream) {
+fn send(table: &Table, mac: Mac, mailbox: &Mailbox, socket: &Socket) {
     let mut batch = Vec::new();
     while mailbox.take(&mut batch) {
-        if stream.write_all(&batch).is_err() {
+        if socket.write_all(&batch).is_err() {
             break;
         }
     }
-    shared.leave(mac);
+    leave(table, mac);
 }
 
 #[cfg(test)]

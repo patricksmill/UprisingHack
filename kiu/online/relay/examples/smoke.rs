@@ -20,7 +20,9 @@ fn receive(link: &Link) -> Vec<Vec<u8>> {
 
 fn main() {
     let path = std::env::args().nth(1).expect("usage: smoke <config>");
-    let rooms = config::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let rooms = config::parse(&std::fs::read_to_string(path).unwrap())
+        .unwrap()
+        .rooms;
     let mut joined = Vec::new();
     for (address, settings) in &rooms {
         let address = address.to_string();

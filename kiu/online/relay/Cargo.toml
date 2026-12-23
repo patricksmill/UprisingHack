@@ -14,8 +14,16 @@ serde.workspace = true
 postcard.workspace = true
 toml = "1.1.6"
 env_logger = "0.11"
+getrandom = "0.4"
+# asks the room service
+ureq = { version = "3", default-features = false, features = ["json", "rustls"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std"] }
 ctrlc = { version = "3", features = ["termination"] }
 
 [dev-dependencies]
 room-conformance = { path = "../conformance" }
 serde_json = "1"
+# certificates are made by the tests, none are checked in
+rcgen = { version = "0.14", default-features = false, features = ["pem", "aws_lc_rs"] }
+# for a client that is too old
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

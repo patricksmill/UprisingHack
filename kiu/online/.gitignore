@@ -1,1 +1,3 @@
 target/
+# the local service keeps its database and the key it made here
+data/
