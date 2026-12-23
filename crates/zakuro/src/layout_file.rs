@@ -511,12 +511,16 @@ struct Split {
 /// the number of a file whose Layers are split as below: 1 for `SPLITS`, 2
 /// for the pieces the game side names (`scripted_split_layers`), 3 for those
 /// of `SPLIT_AT_3` too, 4 for words placed with the art they lie on
-/// (`scripted_word_bases`). Add one
+/// (`scripted_word_bases`), 5 for `SPLIT_AT_5` (the Options family). Add one
 /// when a later split needs an older file's edits carried over, and have
 /// `inherit_splits` pass over what the file's number already covers.
-pub const SPLITS_KNOWN: u32 = 4;
+pub const SPLITS_KNOWN: u32 = 5;
 /// the Screens whose pieces came after a file numbered 2.
 const SPLIT_AT_3: [&str; 2] = ["Profile Yes/No", "Birthday Entry"];
+/// the Screens whose pieces came after a file numbered 4.
+const SPLIT_AT_5: [&str; 7] = [
+    "Options", "Other", "Controls", "Reticle/Camera", "Volume", "Profile", "SpotPass Dialog",
+];
 
 /// Each outlined Control's top picture, until then the leftover's.
 const SPLITS: &[Split] = &[
@@ -568,8 +572,12 @@ pub fn inherit_splits(edits: &mut [SavedScreen], port: &[SavedScreen], known: u3
     if known < 4 {
         for edit in edits.iter_mut() { words_follow(edit, port, known); }
     }
-    if known < 3 {
-        for edit in edits.iter_mut().filter(|edit| known < 2 || SPLIT_AT_3.contains(&edit.screen.as_str())) {
+    if known < 5 {
+        for edit in edits.iter_mut().filter(|edit| {
+            known < 2
+                || (known < 3 && SPLIT_AT_3.contains(&edit.screen.as_str()))
+                || SPLIT_AT_5.contains(&edit.screen.as_str())
+        }) {
             let Some(screen) = scripted_screen_named(&edit.screen) else { continue };
             let mut parents: Vec<(String, Vec<String>)> = Vec::new();
             for (piece, parent) in scripted_split_layers(screen) {
@@ -774,6 +782,31 @@ mod tests {
             }
         }
 
+        // Options family screens were split after files numbered 4
+        for name in SPLIT_AT_5 {
+            let screen = scripted_screen_named(name).unwrap();
+            let ornaments = match name {
+                "Controls" => "MenOptionControlUp0000",
+                "Reticle/Camera" => "MenOptionCtlTpnUp0000",
+                "Volume" => "MenOptionSoundUp0000",
+                _ => "MenOptionTopUp0000",
+            };
+            let mut edits = vec![
+                edited(name, ornaments, Some(false), Some([15.0, 25.0])),
+                edited("Together", "MenOnlineTopUp9999", None, Some([50.0, 60.0])),
+            ];
+            let together = edits[1].clone();
+            inherit_splits(&mut edits, &port, 4);
+            assert_eq!(edits[1], together, "a file numbered 4 knows Together's pieces");
+            let runtime = to_runtime(&overlay(&port, &edits)).0;
+            for (piece, parent) in scripted_split_layers(screen) {
+                if parent != ornaments { continue; }
+                let at = (screen, scripted_layer_index(screen, &piece).unwrap());
+                assert!(runtime.hidden.contains(&at), "{name}: {piece} hides with {ornaments}");
+                assert!(runtime.overrides.iter().any(|&(at_screen, part, rule)| (at_screen, part) == at && rule.offset == [15.0, 25.0]), "{name}: {piece} moves with {ornaments}");
+            }
+        }
+
         // a file that knows the pieces moves the card alone
         let mut edits = vec![edited("Together", card, None, Some([50.0, 60.0]))];
         let before = edits.clone();
@@ -794,7 +827,7 @@ mod tests {
         let entry = |key: &str, visible, offset| edited("Together", key, visible, offset).layers.remove(0);
         let file = |layers: Vec<SavedLayerEntry>| vec![SavedScreen { screen: "Together".to_owned(), layers, ..SavedScreen::default() }];
         // a build that knew the pieces but left the words saved the bars alone
-        for known in 1..SPLITS_KNOWN {
+        for known in 1..4 {
             let mut layers = vec![entry(card, None, Some([190.0, 62.0]))];
             for (_, base) in bases.iter().filter(|_| known >= 2) {
                 if !layers.iter().any(|entry| entry.key == *base) { layers.push(entry(base, None, Some([190.0, 62.0]))); }

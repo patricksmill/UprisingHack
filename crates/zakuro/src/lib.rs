@@ -5388,6 +5388,57 @@ mod tests {
                     let under = parts.iter().position(|&p| p == leftover).expect("its place");
                     parts.splice(under..under, pictures.iter().copied());
                 }
+                // the Options family's split ornaments and button picture pieces,
+                // placed beside the layer they came from
+                if matches!(order.screen, 3 | 4 | 5 | 11) {
+                    let idx = |key: &str| zakuro_core::aim_mouse::scripted_layer_index(order.screen, key).expect(key);
+                    let mut insert = |target: &str, after: bool, keys: &[&str]| {
+                        let at = parts.iter().position(|&p| p == idx(target)).expect(target) + usize::from(after);
+                        parts.splice(at..at, keys.iter().map(|k| idx(k)));
+                    };
+                    let bg = if order.screen == 5 { "MenOptionControlUp0000" } else { "MenOptionTopUp0000" };
+                    let bg_pieces: Vec<String> = [
+                        "NN_U0001", "NN_U0002", "NN_U00010", "NN_U0000",
+                        "NN_U0004+PN_U0004", "PN_U0005", "PN_U0001", "PN_U0000",
+                    ].iter().map(|n| format!("{bg}:{n}")).collect();
+                    let bg_refs: Vec<&str> = bg_pieces.iter().map(String::as_str).collect();
+                    insert(bg, false, &bg_refs);
+                    match order.screen {
+                        3 => {
+                            insert("MenOptionTopUp0001", false, &["MenOptionTopUp0001:pCube3", "MenOptionTopUp0001:mark3", "MenOptionTopUp0001:mark0+mark1+mark2"]);
+                            insert("MenOptionTopUp0001", true, &["MenOptionTopUp0001:pen_1"]);
+                            insert("MenOptionTopUp0002", true, &["MenOptionTopUp0002:mark01+mark02+mark03+mark04+mark05"]);
+                            insert("MenOptionTopUp0003", true, &["MenOptionTopUp0003:mark_1"]);
+                        }
+                        4 => {
+                            insert("MenOptionOtherUp0001", false, &["MenOptionOtherUp0001:NN_U0001", "MenOptionOtherUp0001:NN_U0004", "MenOptionOtherUp0001:NN_U0003"]);
+                            insert("MenOptionOtherUp0001", true, &["MenOptionOtherUp0001:NN_U0002"]);
+                            insert("MenOptionOtherUp0002", false, &["MenOptionOtherUp0002:pCube3"]);
+                            insert("MenOptionOtherUp0002", true, &["MenOptionOtherUp0002:NN_U00010+NN_U00011"]);
+                            insert("MenOptionOtherUp0005", false, &["MenOptionOtherUp0005:tane+tane1+tane2", "MenOptionOtherUp0005:hkr000+hkr01"]);
+                        }
+                        5 => {
+                            insert("MenOptionControlUp0001", true, &[
+                                "MenOptionControlUp0001:NN_U0002+NN_U0021+NN_U0022+NN_U0023+NN_U0026",
+                                "MenOptionControlUp0001:NN_U0003+NN_U0010+NN_U0011+NN_U0012+NN_U0024",
+                                "MenOptionControlUp0001:NN_U0004+NN_U0017+NN_U0018+NN_U0019+NN_U0020",
+                            ]);
+                            insert("MenOptionControlUp0002", false, &["MenOptionControlUp0002:NN_U0003"]);
+                            insert("MenOptionControlUp0003", true, &["MenOptionControlUp0003:NN_U0001", "MenOptionControlUp0003:target+target_00+target_01+target_02+target_03"]);
+                            insert("MenOptionControlUp0004", true, &["MenOptionControlUp0004:Fukidasi+hatena+bikkuri+onpu+ppika", "MenOptionControlUp0004:allow1+allow2+houkou"]);
+                            insert("MenOptionControlUp0007", true, &["MenOptionControlUp0007:plus+plus1+NN_U00018"]);
+                            insert("MenOptionControlUp0008", false, &["MenOptionControlUp0008:NN_U0000+NN_U0002"]);
+                            insert("MenOptionControlUp0008", true, &["MenOptionControlUp0008:target+target1+targetSH+targetSH1+targetSH2"]);
+                            insert("MenOptionControlUp0009", false, &["MenOptionControlUp0009:NN_U0000+NN_U0001+NN_U0002+NN_U0003"]);
+                            insert("MenOptionControlUp0009", true, &["MenOptionControlUp0009:NN_U00014+NN_U00015+edff+edff1+renge"]);
+                        }
+                        11 => {
+                            insert("MenOptionTopUp0000", true, &["MenOptionTopUp0000:PN_U00035", "MenOptionTopUp0000:NN_U00058+NN_U00060+NN_U00059+NN_U0009"]);
+                            insert("MenOptionOtherUp0005", false, &["MenOptionOtherUp0005:tane+tane1+tane2", "MenOptionOtherUp0005:hkr000+hkr01"]);
+                        }
+                        _ => {}
+                    }
+                }
                 (order.screen, parts)
             })
             .collect();

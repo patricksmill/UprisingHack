@@ -3814,3 +3814,55 @@ Run in kiutrace from a state on Together (screen 34) with the USA dump.
 - At windows wider than 5:3 the default words are anchored to the window's span and
   the card to its top left, so the numbers already drift from the card at 21:9
   in the port's own layout.
+
+## Options family top-screen node ownership (22 December)
+
+Probed with `kiutrace` `only` from states navigated out of `N_main.state` on the USA dump.
+
+Shared backdrop (`MenOptionTopUp0000` on Options, Other, Profile and SpotPass Dialog; `MenOptionControlUp0000` on Controls; `MenOptionCtlTpnUp0000` on Reticle/Camera; `MenOptionSoundUp0000` on Volume):
+
+| Layer | Nodes |
+| --- | --- |
+| Paper background | `NN_U1000` |
+| Paper lines | `NN_U0001` |
+| Paper wash | `NN_U0002` |
+| Big gear | `NN_U00010` |
+| Corner flourish | `NN_U0100` |
+| Top-right thorns | `NN_U0000` |
+| Left leaves | `NN_U0004`, `PN_U0004` |
+| Far-left leaves | `PN_U0005` |
+| Right thorns | `PN_U0001` |
+| Right leaves | `PN_U0000` |
+| Lower ornaments | `NN_U0005` |
+| Ornaments | the rest (`NN_U0003`, `NN_U0006`, `NN_U0010`, `L1` — drew nothing / off) |
+| Page title | `PN_U00035` (`MenOptionTopUp0000`) / `PN_U0003` (`Control`, `CtlTpn`, `Sound`) |
+| Title gears | `NN_U00058`, `NN_U00060`, `NN_U00059`, `NN_U0009` |
+
+Button pictures:
+
+| Screen | Layer | Model | Nodes |
+| --- | --- | --- | --- |
+| Options | Controls 3DS top | `MenOptionTopUp0001` | `pCube3` |
+| Options | Controls screen target | `MenOptionTopUp0001` | `mark3` |
+| Options | Controls screen Pit | `MenOptionTopUp0001` | `mark0`, `mark1`, `mark2` |
+| Options | Controls picture | `MenOptionTopUp0001` | the rest (`pCube1`, 3DS bottom) |
+| Options | Controls stylus | `MenOptionTopUp0001` | `pen_1` |
+| Options | Volume picture | `MenOptionTopUp0002` | the rest (`mark00`, treble clef) |
+| Options | Volume notes | `MenOptionTopUp0002` | `mark01`–`mark05` |
+| Options | Other picture | `MenOptionTopUp0003` | the rest (`mark00`, `mark06`, `mark07`, layered wrench) |
+| Options | Other sparkle | `MenOptionTopUp0003` | `mark_1` |
+| Other | Profile left wing / right wing / torso / laurel | `MenOptionOtherUp0001` | `NN_U0001` / `NN_U0004` / `NN_U0003` / `NN_U0002` (`NN_U0000` head stays in Profile picture) |
+| Other | Subtitles 3DS top / text | `MenOptionOtherUp0002` | `pCube3` / `NN_U00010`, `NN_U00011` (`pCube1` 3DS bottom stays in Subtitles picture) |
+| Other, SpotPass Dialog | SpotPass seeds / sprout | `MenOptionOtherUp0005` | `tane`, `tane1`, `tane2` / `hkr000`, `hkr01` (`pit` stays in SpotPass picture / Picture) |
+| Controls | Control Configuration B / Y / X button | `MenOptionControlUp0001` | `NN_U0002`+`21..23`+`26` / `NN_U0003`+`10..12`+`24` / `NN_U0004`+`17..20` (A button stays in Control Configuration picture) |
+| Controls | Reticle/Camera arrows | `MenOptionControlUp0002` | `NN_U0003` (`NN_U0002` Pit stays in Reticle/Camera picture) |
+| Controls | Autofire scythe / reticle | `MenOptionControlUp0003` | `NN_U0001` / `target`, `target_00`–`03` (Reaper body/eyes stay in Autofire picture) |
+| Controls | Guide Arrow bubble / arrows | `MenOptionControlUp0004` | `Fukidasi`, `hatena`, `bikkuri`, `onpu`, `ppika` / `allow1`, `allow2`, `houkou` (`human` stays in Guide Arrow picture) |
+| Controls | More Controls plus marks | `MenOptionControlUp0007` | `plus`, `plus1`, `NN_U00018` (`human1` stays in More Controls picture) |
+| Controls | Aim Assist Reaper / reticle | `MenOptionControlUp0008` | `NN_U0000`, `NN_U0002` / `target`, `target1`, `targetSH`, `targetSH1`, `targetSH2` (`human3` stays in Aim Assist picture) |
+| Controls | Shot Homing Reaper / effects | `MenOptionControlUp0009` | `NN_U0000`–`NN_U0003` / `NN_U00014`, `NN_U00015`, `edff`, `edff1`, `renge` (`human` stays in Shot Homing picture) |
+| Reticle/Camera | Air and Land Battle arrows | `MenOptionCtlTpnUp0001` | `NN_U0003` (`NN_U0002` Pit stays in Air and Land Battle picture) |
+| Volume | Gramophone horn / arm / record / notes | `MenOptionSoundUp0001` | `NN_U0003` / `NN_U0002` / `NN_U0006`–`NN_U0008` / `NN_U0004`, `NN_U0005` (`NN_U0001` base stays in Volume sliders picture) |
+| Profile | Profile left wing / right wing / torso / laurel | `MenOptionNameUp0001` | `NN_U0001` / `NN_U0004` / `NN_U0003` / `NN_U0002` (`Book01` already split; `NN_U0000` stays in Profile picture) |
+
+Left whole: `MenOptionControlUp0006` (Try It! — `NN_U0000`, `NN_U00016`, `NN_U00017` are three identical layered copies of the running-Pit doorway silhouette); `MenOptionOtherCaptionUp0001` (Subtitles — no named mesh nodes, only `fnt_00` for the sample subtitle preview line); `MenOptionOtherCaptionUp0000` (`NN_U0001`) is never loaded into the Subtitles scene; single-node Back, Hidden Options (`MenOptionOtherUp0003`, stays hidden) and Music Gallery (`MenOptionSoundUp0002`) pictures.

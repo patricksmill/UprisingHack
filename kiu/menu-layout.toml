@@ -1,4 +1,4 @@
-splits = 4
+splits = 5
 
 [[screens]]
 screen = "File Select"
@@ -582,13 +582,27 @@ screen = "Options"
 order = [
     "MenOptionTopUp0000:NN_U1000",
     "MenOptionTopUp0000:NN_U0100",
+    "MenOptionTopUp0000:NN_U0001",
+    "MenOptionTopUp0000:NN_U0002",
+    "MenOptionTopUp0000:NN_U00010",
+    "MenOptionTopUp0000:NN_U0000",
+    "MenOptionTopUp0000:NN_U0004+PN_U0004",
+    "MenOptionTopUp0000:PN_U0005",
+    "MenOptionTopUp0000:PN_U0001",
+    "MenOptionTopUp0000:PN_U0000",
     "MenOptionTopUp0000",
     "MenOptionTopUp0000:PN_U00035",
     "MenOptionTopUp0000:NN_U00058+NN_U00060+NN_U00059+NN_U0009",
     "MenOptionTopUp0000:NN_U0005",
+    "MenOptionTopUp0001:pCube3",
+    "MenOptionTopUp0001:mark3",
+    "MenOptionTopUp0001:mark0+mark1+mark2",
     "MenOptionTopUp0001",
+    "MenOptionTopUp0001:pen_1",
     "MenOptionTopUp0002",
+    "MenOptionTopUp0002:mark01+mark02+mark03+mark04+mark05",
     "MenOptionTopUp0003",
+    "MenOptionTopUp0003:mark_1",
     "MenOptionTopUp0004",
     "top-screen",
     "hint",
@@ -610,11 +624,38 @@ linked = false
 collapsed = true
 
 [[screens.folders]]
-name = "Button pictures"
+name = "Controls picture"
 parts = [
+    "MenOptionTopUp0001:pCube3",
+    "MenOptionTopUp0001:mark3",
+    "MenOptionTopUp0001:mark0+mark1+mark2",
     "MenOptionTopUp0001",
+    "MenOptionTopUp0001:pen_1",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Volume picture"
+parts = [
     "MenOptionTopUp0002",
+    "MenOptionTopUp0002:mark01+mark02+mark03+mark04+mark05",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Other picture"
+parts = [
     "MenOptionTopUp0003",
+    "MenOptionTopUp0003:mark_1",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Back picture"
+parts = [
     "MenOptionTopUp0004",
 ]
 linked = false
@@ -633,7 +674,15 @@ collapsed = true
 name = "Background"
 parts = [
     "MenOptionTopUp0000:NN_U1000",
+    "MenOptionTopUp0000:NN_U0001",
+    "MenOptionTopUp0000:NN_U0002",
+    "MenOptionTopUp0000:NN_U00010",
     "MenOptionTopUp0000:NN_U0100",
+    "MenOptionTopUp0000:NN_U0000",
+    "MenOptionTopUp0000:NN_U0004+PN_U0004",
+    "MenOptionTopUp0000:PN_U0005",
+    "MenOptionTopUp0000:PN_U0001",
+    "MenOptionTopUp0000:PN_U0000",
     "MenOptionTopUp0000:NN_U0005",
     "MenOptionTopUp0000",
 ]
@@ -730,14 +779,30 @@ screen = "Other"
 order = [
     "MenOptionTopUp0000:NN_U1000",
     "MenOptionTopUp0000:NN_U0100",
+    "MenOptionTopUp0000:NN_U0001",
+    "MenOptionTopUp0000:NN_U0002",
+    "MenOptionTopUp0000:NN_U00010",
+    "MenOptionTopUp0000:NN_U0000",
+    "MenOptionTopUp0000:NN_U0004+PN_U0004",
+    "MenOptionTopUp0000:PN_U0005",
+    "MenOptionTopUp0000:PN_U0001",
+    "MenOptionTopUp0000:PN_U0000",
     "MenOptionTopUp0000",
     "MenOptionTopUp0000:PN_U00035",
     "MenOptionTopUp0000:NN_U00058+NN_U00060+NN_U00059+NN_U0009",
     "MenOptionTopUp0000:NN_U0005",
+    "MenOptionOtherUp0001:NN_U0001",
+    "MenOptionOtherUp0001:NN_U0004",
+    "MenOptionOtherUp0001:NN_U0003",
     "MenOptionOtherUp0001",
+    "MenOptionOtherUp0001:NN_U0002",
+    "MenOptionOtherUp0002:pCube3",
     "MenOptionOtherUp0002",
+    "MenOptionOtherUp0002:NN_U00010+NN_U00011",
     "MenOptionOtherUp0003",
     "MenOptionOtherUp0004",
+    "MenOptionOtherUp0005:tane+tane1+tane2",
+    "MenOptionOtherUp0005:hkr000+hkr01",
     "MenOptionOtherUp0005",
     "top-screen",
     "hint",
@@ -761,13 +826,42 @@ linked = false
 collapsed = true
 
 [[screens.folders]]
+name = "Profile picture"
+parts = [
+    "MenOptionOtherUp0001:NN_U0001",
+    "MenOptionOtherUp0001:NN_U0004",
+    "MenOptionOtherUp0001:NN_U0003",
+    "MenOptionOtherUp0001",
+    "MenOptionOtherUp0001:NN_U0002",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Subtitles picture"
+parts = [
+    "MenOptionOtherUp0002:pCube3",
+    "MenOptionOtherUp0002",
+    "MenOptionOtherUp0002:NN_U00010+NN_U00011",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "SpotPass picture"
+parts = [
+    "MenOptionOtherUp0005:tane+tane1+tane2",
+    "MenOptionOtherUp0005:hkr000+hkr01",
+    "MenOptionOtherUp0005",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
 name = "Button pictures"
 parts = [
-    "MenOptionOtherUp0001",
-    "MenOptionOtherUp0002",
     "MenOptionOtherUp0003",
     "MenOptionOtherUp0004",
-    "MenOptionOtherUp0005",
 ]
 linked = false
 collapsed = true
@@ -785,7 +879,15 @@ collapsed = true
 name = "Background"
 parts = [
     "MenOptionTopUp0000:NN_U1000",
+    "MenOptionTopUp0000:NN_U0001",
+    "MenOptionTopUp0000:NN_U0002",
+    "MenOptionTopUp0000:NN_U00010",
     "MenOptionTopUp0000:NN_U0100",
+    "MenOptionTopUp0000:NN_U0000",
+    "MenOptionTopUp0000:NN_U0004+PN_U0004",
+    "MenOptionTopUp0000:PN_U0005",
+    "MenOptionTopUp0000:PN_U0001",
+    "MenOptionTopUp0000:PN_U0000",
     "MenOptionTopUp0000:NN_U0005",
     "MenOptionTopUp0000",
 ]
@@ -890,6 +992,118 @@ size = [
 scale = "Fit"
 
 [[screens.layers]]
+key = "MenOptionTopUp0000:NN_U0001"
+role = "Decoration"
+anchor = "span-span"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    400.0,
+    240.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenOptionTopUp0000:NN_U0002"
+role = "Decoration"
+anchor = "span-span"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    400.0,
+    240.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenOptionTopUp0000:NN_U00010"
+role = "Decoration"
+anchor = "span-span"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    400.0,
+    240.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenOptionTopUp0000:NN_U0000"
+role = "Decoration"
+anchor = "span-span"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    400.0,
+    240.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenOptionTopUp0000:NN_U0004+PN_U0004"
+role = "Decoration"
+anchor = "span-span"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    400.0,
+    240.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenOptionTopUp0000:PN_U0005"
+role = "Decoration"
+anchor = "span-span"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    400.0,
+    240.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenOptionTopUp0000:PN_U0001"
+role = "Decoration"
+anchor = "span-span"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    400.0,
+    240.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
+key = "MenOptionTopUp0000:PN_U0000"
+role = "Decoration"
+anchor = "span-span"
+offset = [
+    0.0,
+    0.0,
+]
+size = [
+    400.0,
+    240.0,
+]
+scale = "Fit"
+
+[[screens.layers]]
 key = "MenOptionTopUp0000:PN_U00035"
 role = "Decoration"
 anchor = "span-span"
@@ -926,19 +1140,40 @@ screen = "Controls"
 order = [
     "MenOptionControlUp0000:NN_U1000",
     "MenOptionControlUp0000:NN_U0100",
+    "MenOptionControlUp0000:NN_U0001",
+    "MenOptionControlUp0000:NN_U0002",
+    "MenOptionControlUp0000:NN_U00010",
+    "MenOptionControlUp0000:NN_U0000",
+    "MenOptionControlUp0000:NN_U0004+PN_U0004",
+    "MenOptionControlUp0000:PN_U0005",
+    "MenOptionControlUp0000:PN_U0001",
+    "MenOptionControlUp0000:PN_U0000",
     "MenOptionControlUp0000",
     "MenOptionControlUp0000:PN_U0003",
     "MenOptionControlUp0000:NN_U00058+NN_U00060+NN_U00059+NN_U0009",
     "MenOptionControlUp0000:NN_U0005",
     "MenOptionControlUp0001",
+    "MenOptionControlUp0001:NN_U0002+NN_U0021+NN_U0022+NN_U0023+NN_U0026",
+    "MenOptionControlUp0001:NN_U0003+NN_U0010+NN_U0011+NN_U0012+NN_U0024",
+    "MenOptionControlUp0001:NN_U0004+NN_U0017+NN_U0018+NN_U0019+NN_U0020",
+    "MenOptionControlUp0002:NN_U0003",
     "MenOptionControlUp0002",
     "MenOptionControlUp0003",
+    "MenOptionControlUp0003:NN_U0001",
+    "MenOptionControlUp0003:target+target_00+target_01+target_02+target_03",
     "MenOptionControlUp0004",
+    "MenOptionControlUp0004:Fukidasi+hatena+bikkuri+onpu+ppika",
+    "MenOptionControlUp0004:allow1+allow2+houkou",
     "MenOptionControlUp0005",
     "MenOptionControlUp0006",
     "MenOptionControlUp0007",
+    "MenOptionControlUp0007:plus+plus1+NN_U00018",
+    "MenOptionControlUp0008:NN_U0000+NN_U0002",
     "MenOptionControlUp0008",
+    "MenOptionControlUp0008:target+target1+targetSH+targetSH1+targetSH2",
+    "MenOptionControlUp0009:NN_U0000+NN_U0001+NN_U0002+NN_U0003",
     "MenOptionControlUp0009",
+    "MenOptionControlUp0009:NN_U00014+NN_U00015+edff+edff1+renge",
     "top-screen",
     "hint",
     "MenOptionControlBt0001",
@@ -985,17 +1220,79 @@ linked = false
 collapsed = true
 
 [[screens.folders]]
-name = "Button pictures"
+name = "Control Configuration picture"
 parts = [
     "MenOptionControlUp0001",
+    "MenOptionControlUp0001:NN_U0002+NN_U0021+NN_U0022+NN_U0023+NN_U0026",
+    "MenOptionControlUp0001:NN_U0003+NN_U0010+NN_U0011+NN_U0012+NN_U0024",
+    "MenOptionControlUp0001:NN_U0004+NN_U0017+NN_U0018+NN_U0019+NN_U0020",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Reticle/Camera picture"
+parts = [
+    "MenOptionControlUp0002:NN_U0003",
     "MenOptionControlUp0002",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Autofire picture"
+parts = [
     "MenOptionControlUp0003",
+    "MenOptionControlUp0003:NN_U0001",
+    "MenOptionControlUp0003:target+target_00+target_01+target_02+target_03",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Guide Arrow picture"
+parts = [
     "MenOptionControlUp0004",
+    "MenOptionControlUp0004:Fukidasi+hatena+bikkuri+onpu+ppika",
+    "MenOptionControlUp0004:allow1+allow2+houkou",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "More Controls picture"
+parts = [
+    "MenOptionControlUp0007",
+    "MenOptionControlUp0007:plus+plus1+NN_U00018",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Aim Assist picture"
+parts = [
+    "MenOptionControlUp0008:NN_U0000+NN_U0002",
+    "MenOptionControlUp0008",
+    "MenOptionControlUp0008:target+target1+targetSH+targetSH1+targetSH2",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Shot Homing picture"
+parts = [
+    "MenOptionControlUp0009:NN_U0000+NN_U0001+NN_U0002+NN_U0003",
+    "MenOptionControlUp0009",
+    "MenOptionControlUp0009:NN_U00014+NN_U00015+edff+edff1+renge",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Button pictures"
+parts = [
     "MenOptionControlUp0005",
     "MenOptionControlUp0006",
-    "MenOptionControlUp0007",
-    "MenOptionControlUp0008",
-    "MenOptionControlUp0009",
 ]
 linked = false
 collapsed = true
@@ -1013,7 +1310,15 @@ collapsed = true
 name = "Background"
 parts = [
     "MenOptionControlUp0000:NN_U1000",
+    "MenOptionControlUp0000:NN_U0001",
+    "MenOptionControlUp0000:NN_U0002",
+    "MenOptionControlUp0000:NN_U00010",
     "MenOptionControlUp0000:NN_U0100",
+    "MenOptionControlUp0000:NN_U0000",
+    "MenOptionControlUp0000:NN_U0004+PN_U0004",
+    "MenOptionControlUp0000:PN_U0005",
+    "MenOptionControlUp0000:PN_U0001",
+    "MenOptionControlUp0000:PN_U0000",
     "MenOptionControlUp0000:NN_U0005",
     "MenOptionControlUp0000",
 ]
@@ -1220,9 +1525,20 @@ linked = false
 collapsed = true
 
 [[screens.folders]]
+name = "Volume sliders picture"
+parts = [
+    "MenOptionSoundUp0001:NN_U0003",
+    "MenOptionSoundUp0001:NN_U0002",
+    "MenOptionSoundUp0001",
+    "MenOptionSoundUp0001:NN_U0006+NN_U0007+NN_U0008",
+    "MenOptionSoundUp0001:NN_U0004+NN_U0005",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
 name = "Button pictures"
 parts = [
-    "MenOptionSoundUp0001",
     "MenOptionSoundUp0002",
     "MenOptionSoundUp0003",
 ]
@@ -1242,7 +1558,15 @@ collapsed = true
 name = "Background"
 parts = [
     "MenOptionSoundUp0000:NN_U1000",
+    "MenOptionSoundUp0000:NN_U0001",
+    "MenOptionSoundUp0000:NN_U0002",
+    "MenOptionSoundUp0000:NN_U00010",
     "MenOptionSoundUp0000:NN_U0100",
+    "MenOptionSoundUp0000:NN_U0000",
+    "MenOptionSoundUp0000:NN_U0004+PN_U0004",
+    "MenOptionSoundUp0000:PN_U0005",
+    "MenOptionSoundUp0000:PN_U0001",
+    "MenOptionSoundUp0000:PN_U0000",
     "MenOptionSoundUp0000:NN_U0005",
     "MenOptionSoundUp0000",
 ]
@@ -1358,7 +1682,11 @@ collapsed = true
 [[screens.folders]]
 name = "Profile picture"
 parts = [
+    "MenOptionNameUp0001:NN_U0001",
+    "MenOptionNameUp0001:NN_U0004",
+    "MenOptionNameUp0001:NN_U0003",
     "MenOptionNameUp0001",
+    "MenOptionNameUp0001:NN_U0002",
     "MenOptionNameUp0001:Book01",
 ]
 linked = false
@@ -1385,7 +1713,15 @@ collapsed = true
 name = "Background"
 parts = [
     "MenOptionTopUp0000:NN_U1000",
+    "MenOptionTopUp0000:NN_U0001",
+    "MenOptionTopUp0000:NN_U0002",
+    "MenOptionTopUp0000:NN_U00010",
     "MenOptionTopUp0000:NN_U0100",
+    "MenOptionTopUp0000:NN_U0000",
+    "MenOptionTopUp0000:NN_U0004+PN_U0004",
+    "MenOptionTopUp0000:PN_U0005",
+    "MenOptionTopUp0000:PN_U0001",
+    "MenOptionTopUp0000:PN_U0000",
     "MenOptionTopUp0000:NN_U0005",
     "MenOptionTopUp0000",
 ]
@@ -1509,8 +1845,20 @@ screen = "SpotPass Dialog"
 order = [
     "MenOptionTopUp0000:NN_U1000",
     "MenOptionTopUp0000:NN_U0100",
+    "MenOptionTopUp0000:NN_U0001",
+    "MenOptionTopUp0000:NN_U0002",
+    "MenOptionTopUp0000:NN_U00010",
+    "MenOptionTopUp0000:NN_U0000",
+    "MenOptionTopUp0000:NN_U0004+PN_U0004",
+    "MenOptionTopUp0000:PN_U0005",
+    "MenOptionTopUp0000:PN_U0001",
+    "MenOptionTopUp0000:PN_U0000",
     "MenOptionTopUp0000",
+    "MenOptionTopUp0000:PN_U00035",
+    "MenOptionTopUp0000:NN_U00058+NN_U00060+NN_U00059+NN_U0009",
     "MenOptionTopUp0000:NN_U0005",
+    "MenOptionOtherUp0005:tane+tane1+tane2",
+    "MenOptionOtherUp0005:hkr000+hkr01",
     "MenOptionOtherUp0005",
     "top-screen",
     "hint",
@@ -1532,7 +1880,18 @@ collapsed = true
 [[screens.folders]]
 name = "SpotPass picture"
 parts = [
+    "MenOptionOtherUp0005:tane+tane1+tane2",
+    "MenOptionOtherUp0005:hkr000+hkr01",
     "MenOptionOtherUp0005",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Page title"
+parts = [
+    "MenOptionTopUp0000:PN_U00035",
+    "MenOptionTopUp0000:NN_U00058+NN_U00060+NN_U00059+NN_U0009",
 ]
 linked = false
 collapsed = true
@@ -1541,7 +1900,15 @@ collapsed = true
 name = "Background"
 parts = [
     "MenOptionTopUp0000:NN_U1000",
+    "MenOptionTopUp0000:NN_U0001",
+    "MenOptionTopUp0000:NN_U0002",
+    "MenOptionTopUp0000:NN_U00010",
     "MenOptionTopUp0000:NN_U0100",
+    "MenOptionTopUp0000:NN_U0000",
+    "MenOptionTopUp0000:NN_U0004+PN_U0004",
+    "MenOptionTopUp0000:PN_U0005",
+    "MenOptionTopUp0000:PN_U0001",
+    "MenOptionTopUp0000:PN_U0000",
     "MenOptionTopUp0000:NN_U0005",
     "MenOptionTopUp0000",
 ]
@@ -11126,9 +11493,17 @@ linked = false
 collapsed = true
 
 [[screens.folders]]
-name = "Button pictures"
+name = "Air and Land Battle picture"
 parts = [
+    "MenOptionCtlTpnUp0001:NN_U0003",
     "MenOptionCtlTpnUp0001",
+]
+linked = false
+collapsed = true
+
+[[screens.folders]]
+name = "Back picture"
+parts = [
     "MenOptionCtlTpnUp0003",
 ]
 linked = false
@@ -11147,7 +11522,15 @@ collapsed = true
 name = "Background"
 parts = [
     "MenOptionCtlTpnUp0000:NN_U1000",
+    "MenOptionCtlTpnUp0000:NN_U0001",
+    "MenOptionCtlTpnUp0000:NN_U0002",
+    "MenOptionCtlTpnUp0000:NN_U00010",
     "MenOptionCtlTpnUp0000:NN_U0100",
+    "MenOptionCtlTpnUp0000:NN_U0000",
+    "MenOptionCtlTpnUp0000:NN_U0004+PN_U0004",
+    "MenOptionCtlTpnUp0000:PN_U0005",
+    "MenOptionCtlTpnUp0000:PN_U0001",
+    "MenOptionCtlTpnUp0000:PN_U0000",
     "MenOptionCtlTpnUp0000:NN_U0005",
     "MenOptionCtlTpnUp0000",
 ]
