@@ -34,7 +34,7 @@ use zakuro_core::services::keyboard::Request;
 use crate::library::{Game, Library, ICON_SIZE};
 use crate::recompile::{Job, Stage, Wanted};
 use crate::settings::{
-    game_key, CameraSource, Filter, GameSettings, Language, MicrophoneSource, Orientation, Presentation, Renderer, Screens, Settings, Stereo3d, TopShape,
+    game_key, CameraSource, Filter, GameSettings, Language, MicrophoneSource, Orientation, Presentation, ReadSpeed, Renderer, Screens, Settings, Stereo3d, TopShape,
 };
 
 /// what the Debug window shows of the running game

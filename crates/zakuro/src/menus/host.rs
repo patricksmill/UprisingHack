@@ -100,6 +100,7 @@ macro_rules! host_editors {
 host_editors! {
     choices {
         microphone: MicrophoneSource, "Microphone", "What the console's microphone hears. The computer's microphone is open only while the game listens. Holding M blows into it either way.";
+        read_speed: ReadSpeed, "Card read speed", "How long the game waits for what it reads from its card. Console keeps the original timing. Fast and Instant shorten loading, but the game wasn't made for them.";
         camera: CameraSource, "Cameras", "What the console's cameras see. The computer's camera turns on only while a game takes pictures.";
         presentation: Presentation, "Presentation", "V-Sync waits for each refresh. Adaptive V-Sync lets a late picture through at once and can tear. Fast V-Sync shows the newest picture at each refresh without waiting. Off shows each picture at once and can tear. Auto chooses based on the frame rate when High Refresh Mode is active. OpenGL supports V-Sync on or off.";
         update_channel: crate::updater::UpdateChannel, "Update channel", "";

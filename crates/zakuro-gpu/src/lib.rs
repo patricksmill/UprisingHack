@@ -34,7 +34,7 @@ pub mod texture;
 use format::ColorFormat;
 pub use interpolation::Matches;
 use registers::*;
-pub use backend::{eye_point, layout, place, GpuScreen, HdrConfig, HdrOutputMode, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, PresentMode, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, ScreenTransfer, Shown, Stereo, StereoMode, TopSize, Viewport};
+pub use backend::{eye_point, layout, place, GpuScreen, HdrConfig, HdrOutputMode, Overlay, OverlayMesh, OverlayTexture, OverlayVertex, PresentError, PresentMode, Presenter, ScreenFilter, ScreenImage, ScreenLayout, ScreenOrientation, ScreenTransfer, Shown, Stereo, StereoMode, TopSize, Viewport, Waited};
 pub use renderer::{DrawCall, Renderer, RendererKind, SoftwareRenderer};
 #[cfg(feature = "vulkan")]
 pub use device::SharedDevice;

@@ -14,7 +14,6 @@
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -270,8 +269,7 @@ impl Source {
     pub fn catalogue(&self) -> Result<Catalogue, String> {
         let fetcher = fetcher()?;
         let get = |name: &str| {
-            let output = fetcher.command(&self.url(name), None, 30).stderr(Stdio::null()).output().map_err(|error| error.to_string())?;
-            output.status.success().then_some(output.stdout).ok_or_else(|| "The graphics can't be reached. Check the connection.".to_owned())
+            fetcher.bytes(&self.url(name)).ok_or_else(|| "The graphics can't be reached. Check the connection.".to_owned())
         };
         Catalogue::read(&get(LIST)?, &get(&format!("{LIST}.sig"))?, &self.key)
     }

@@ -67,6 +67,7 @@ Write the line for a player, not a developer, and end it with the pull request n
 - In the Layout editor, the layers of every other menu are sorted into folders too: Buttons, List, Dialog, one per card, one per button picture, Page title and Background. Pause, Retreat Dialog, Midstage Loading and the Fiend's Cauldron can now hold folders. A menu whose folders you changed and saved keeps yours. (#163)
 - Drag a corner in the Layout editor with Shift to change proportions, Ctrl to resize from the center, or both together.
 - The Layout editor can show and adjust text clipping separately from a Layer's size and restore the original text proportions.
+- **Card read speed** under Game → Emulation: Fast and Instant shorten loading. It defaults to Console, the original timing.
 
 ### Fixed
 
@@ -113,6 +114,10 @@ Write the line for a player, not a developer, and end it with the pull request n
 - The Weapons card on Armory — Gear shows its whole round end and border on the top screen, instead of being sliced where the bottom screen ended. (#149)
 - Together now follows mouse hover on Far Away, Nearby, Gear and Back. Moving across one button no longer selects its neighbors.
 - The Armory's weapon list shows eight full rows, one more than the 3DS, instead of cutting the sixth short. Its pages, scrolling, keys and mouse all count eight, and each weapon's value shows at the right of its row. The Armory's Powers list shows full names and levels, which were cut off the same way. (#152)
+- When the display or the graphics driver holds pictures back, such as a laptop on battery limited to 30 a second, the game shows fewer of them and keeps its speed instead of slowing down.
+- On Windows laptops with two AMD GPUs, UprisingHack sees both and can pick the faster one.
+- On Windows, the compiler for recompiling downloads and unpacks even without curl or tar, as under Wine.
+- A decrypted dump whose header still says it is encrypted now opens. It plays with the interpreter for now, as it can't be recompiled yet.
 
 ## [0.6.0] - 2026-12-21
 

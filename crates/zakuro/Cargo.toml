@@ -54,6 +54,7 @@ sdl3-sys = { version = "0.7.3", features = [
 # reads recomplauncher.json in the settings tests
 serde_json = "1"
 zakuro-fs = { workspace = true, features = ["testing"] }
+flate2 = "1.1"
 
 # the computer's camera, for the console's, w/ the frames turned into pictures here instead of by its C decoder
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -65,6 +66,9 @@ libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
 nokhwa = { version = "0.10.11", default-features = false, features = ["input-msmf"] }
+# downloading Zig and unpacking it where there's no curl or tar
+windows-sys = { version = "0.61", features = ["Win32_Networking_WinHttp"] }
+flate2 = "1.1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 nokhwa = { version = "0.10.11", default-features = false, features = ["input-avfoundation"] }

@@ -203,6 +203,7 @@ fn screens_name(layout: Screens) -> &'static str {
         Screens::LargeTop => "Large Top",
         Screens::TopOnly => "Top Only",
         Screens::BottomOnly => "Bottom Only",
+        Screens::SecondDisplay => "Second Display",
     }
 }
 
