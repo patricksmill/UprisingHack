@@ -24,6 +24,7 @@ mod mouse_speed;
 use mouse_speed::MouseSpeed;
 pub mod preferences;
 mod microphone;
+mod pacing;
 mod present;
 mod recompile;
 mod report;
@@ -37,6 +38,10 @@ pub mod voice_pack;
 pub mod language_pack;
 pub mod graphics_pack;
 mod compiler;
+#[cfg(any(windows, test))]
+mod unzip;
+#[cfg(windows)]
+mod winhttp;
 pub mod updater;
 
 use std::path::{Path, PathBuf};
@@ -51,12 +56,13 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 use zakuro_common::{slow_frames, Screen};
 use zakuro_core::aim_mouse::{CauldronRules, DialogRules, LayerRule, LoadingRules, NavigationLink, PauseRules};
 use zakuro_core::{loader, Config, FrameOutcome, System};
-use zakuro_gpu::{layout, GpuScreen, Overlay, PresentError, RendererKind, ScreenImage, TopSize};
+use zakuro_gpu::{layout, GpuScreen, Overlay, PresentError, RendererKind, ScreenImage, ScreenLayout, TopSize};
 
 use gui::Gui;
 use input::Keyboard;
 use library::Library;
 use menus::{Action, Menus};
+use pacing::Pacing;
 use present::Backend;
 use recompile::{Job, Stage, Toolchain, Wanted};
 use settings::{CameraSource, MicrophoneSource, Renderer, Screens, Settings};
@@ -149,13 +155,21 @@ fn show_log_window(show: bool) {
 pub fn run_with(linked: Option<Linked>, overlay: Option<Box<dyn GameOverlay>>) {
     report::init();
 
-    let options = match cli::parse() {
+    let mut options = match cli::parse() {
         Ok(options) => options,
         Err(message) => {
             eprintln!("zakuro: {message}");
             std::process::exit(2);
         }
     };
+    if options.rom.is_none() {
+        if let (Some(code), Some(dir)) = (
+            &linked,
+            std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)),
+        ) {
+            options.rom = library::find_game_in(&dir, code.program_id());
+        }
+    }
     // a portable copy's first start, w/ the player's data still in the system's folders: the Move Data Window asks first.
     // runs that don't open the Setup Screen never ask, and leave UserData w/o settings.toml so the window still comes
     app_dir::keep_code_and_caches_here();
@@ -190,7 +204,7 @@ pub fn run_with(linked: Option<Linked>, overlay: Option<Box<dyn GameOverlay>>) {
         match recompile::prepare(Path::new(rom), data_dir.as_deref()) {
             Ok(()) => std::process::exit(0),
             Err(error) => {
-                eprintln!("UprisingHack could not recompile {rom}: {error}");
+                eprintln!("UprisingHack could not recompile {}: {error}", rom.display());
                 std::process::exit(1);
             }
         }
@@ -204,7 +218,7 @@ pub fn run_with(linked: Option<Linked>, overlay: Option<Box<dyn GameOverlay>>) {
                 std::process::exit(0);
             }
             Err(error) => {
-                eprintln!("UprisingHack could not export Android library for {rom}: {error}");
+                eprintln!("UprisingHack could not export Android library for {}: {error}", rom.display());
                 std::process::exit(1);
             }
         }
@@ -287,7 +301,7 @@ pub fn run_with(linked: Option<Linked>, overlay: Option<Box<dyn GameOverlay>>) {
         cursor: (0.0, 0.0),
         last_title_update: Instant::now(),
         next_frame: Instant::now(),
-        skipped: 0,
+        pacing: Pacing::new(Instant::now()),
         shown: FrameRate::new(),
         spent: Spent::default(),
         paused: false,
@@ -295,7 +309,6 @@ pub fn run_with(linked: Option<Linked>, overlay: Option<Box<dyn GameOverlay>>) {
         fast_forward_key: false,
         texture_watch: TextureWatch::default(),
         fast_forwarding: false,
-        next_shown: Instant::now(),
         display_step: Duration::from_nanos(1_000_000_000_000 / 60_000),
         display_checked: Instant::now(),
         host_step: Duration::from_nanos(1_000_000_000_000 / 60_000),
@@ -763,8 +776,8 @@ struct App {
     /// frames run to a schedule instead of one after another,
     /// so a slow one gets made up by the ones after it and the sound (made as the console runs) keeps up
     next_frame: Instant,
-    /// frames in a row not shown while catching up
-    skipped: u32,
+    /// which frames get shown
+    pacing: Pacing,
     /// the pictures shown a second, the host's in High Refresh Mode.
     shown: FrameRate,
     /// how long emulating and showing frames took since the title was last
@@ -777,8 +790,6 @@ struct App {
     fast_forward_key: bool,
     /// the game runs as fast as it can, its sound left out
     fast_forwarding: bool,
-    /// when fast forward shows its next frame, on a grid at the console's frame rate
-    next_shown: Instant,
     /// the display's own refresh interval, before the High Refresh Mode cap.
     display_step: Duration,
     /// when the variable step last read the display's refresh rate again: it changes without a window event when the
@@ -844,6 +855,8 @@ type Picture = (zakuro_core::Screen, Option<GpuScreen>);
 struct Spent {
     emulating: Times,
     showing: Times,
+    /// the part of showing them that was the display or the driver holding them back
+    held: Times,
 }
 
 #[derive(Default)]
@@ -952,8 +965,6 @@ fn next_start(due: Instant, began: Instant, now: Instant) -> Instant {
 
 /// how far behind the schedule may fall b4 it starts over instead of running fast to catch up, after a pause say
 const CATCH_UP_LIMIT: Duration = Duration::from_millis(200);
-/// frames that may go unshown in a row while catching up
-const MAX_SKIPPED: u32 = 4;
 
 /// does what the actions a press started do outside the console's buttons:
 /// a power, or a vehicle's ability or exit.
@@ -1014,13 +1025,6 @@ fn wheel_notches(rest: &mut f32, delta: MouseScrollDelta) -> (bindings::Wheel, u
     *rest -= whole;
     let way = if whole > 0.0 || (whole == 0.0 && turn > 0.0) { bindings::Wheel::Up } else { bindings::Wheel::Down };
     (way, whole.abs() as u32)
-}
-
-/// whether a frame goes unshown, the game running behind the schedule with
-/// a presenter that waits for the display, and fewer than MAX_SKIPPED
-/// unshown before it.
-fn skips_showing(playing: bool, behind: bool, waits: bool, skipped: u32) -> bool {
-    playing && behind && waits && skipped < MAX_SKIPPED
 }
 
 /// whether a picture goes in between the title's own, one on every refresh
@@ -1095,6 +1099,7 @@ impl ApplicationHandler for App {
                 log::info!("presenting with the {} backend", backend.name());
                 backend.set_present_mode(self.present_mode());
                 backend.set_layout(self.layout.screens());
+                backend.set_second_display(self.layout.second_display());
                 backend.set_orientation(self.orientation.screen_orientation());
                 backend.set_top_size(self.top_size());
                 backend.set_scaling(self.active.filter.screens(), self.active.integer_scale);
@@ -1341,6 +1346,7 @@ impl App {
             username: self.nickname(),
             console_id: settings.console_id,
             slider_3d: settings.slider_3d(),
+            read_speed: settings.read_speed.read_speed(),
             ..Config::default()
         }
     }
@@ -1520,7 +1526,7 @@ impl App {
             self.game = Some(Running::new(system, PathBuf::new(), "test pattern".to_owned()));
             self.paused = true;
         } else if let Some(rom) = self.options.rom.clone().filter(|rom| !self.offer_to_launcher(rom)) {
-            if let Err(error) = self.play(Path::new(&rom)) {
+            if let Err(error) = self.play(&rom) {
                 eprintln!("zakuro: {error}");
                 std::process::exit(1);
             }
@@ -2303,7 +2309,7 @@ impl App {
         let size = window.inner_size();
         // in side by side or top and bottom, the pointer over either eye's half
         let (width, height, cursor) = self.eye_cursor(size);
-        let (top, bottom) = layout(width, height, self.layout.screens(), self.orientation.screen_orientation(), self.top_size(), self.active.integer_scale);
+        let (top, bottom) = layout(width, height, self.window_screens(), self.orientation.screen_orientation(), self.top_size(), self.active.integer_scale);
         if top.is_none() {
             if let Some(mouse) = self.game.as_mut().and_then(|game| game.system.aim_mouse.as_mut()) {
                 mouse.clear_menus_top_pointer();
@@ -2360,6 +2366,14 @@ impl App {
         self.keyboard.touch(touch.map(|(x, y)| (x.clamp(0.0, 319.0) as u16, y.clamp(0.0, 239.0) as u16)));
     }
 
+    /// the screens the window shows, the top one alone while the bottom one is on the second display
+    fn window_screens(&self) -> ScreenLayout {
+        match self.backend.as_ref().is_some_and(Backend::second_display_shown) {
+            true => ScreenLayout::TopOnly,
+            false => self.layout.screens(),
+        }
+    }
+
     /// the window size each eye's screens are laid out in, and the cursor
     /// in that layout: side by side and top and bottom lay each eye out in
     /// its half, so either half takes the pointer.
@@ -2390,7 +2404,7 @@ impl App {
         let Some(window) = &self.window else { return false };
         let size = window.inner_size();
         let (width, height, cursor) = self.eye_cursor(size);
-        let (Some(top), _) = layout(width, height, self.layout.screens(), self.orientation.screen_orientation(), self.top_size(), self.active.integer_scale) else { return false };
+        let (Some(top), _) = layout(width, height, self.window_screens(), self.orientation.screen_orientation(), self.top_size(), self.active.integer_scale) else { return false };
         let [x, y] = self.screen_point(cursor, top, [400.0, 240.0]);
         let y = self.top_size().layout_y(y);
         let Some(game) = self.game.as_mut() else { return false };
@@ -2585,6 +2599,7 @@ impl App {
                     log::info!("Dual Screen Mode {}", if self.settings.dual_screen { "on" } else { "off" });
                 }
             }
+            game.system.config.read_speed = self.active.read_speed.read_speed();
         }
         self.apply_camera();
         self.apply_microphone();
@@ -2670,6 +2685,7 @@ impl App {
             self.top_shape = self.active.top_shape;
             if let Some(backend) = &mut self.backend {
                 backend.set_layout(self.layout.screens());
+                backend.set_second_display(self.layout.second_display());
                 backend.set_orientation(self.orientation.screen_orientation());
             }
             // a full screen or maximized window keeps its size, resizing it would take it out of that, full screen fits it on leaving
@@ -3976,22 +3992,17 @@ impl App {
                 None => Instant::now(),
             };
         }
-        // behind the schedule, showing the frame would wait on the display, so it goes unshown, a few at most
-        // a presenter that doesn't wait (mailbox mode) shows them all, a game that couldn't keep up showed a fifth of its frames
-        // fast forward shows them at the console's frame rate, waiting on the display for no more
-        let behind = Instant::now() > self.next_frame;
+        let now = Instant::now();
         let waits = self.backend.as_ref().is_some_and(Backend::waits_for_display);
-        let unshown = if fast { Instant::now() < self.next_shown } else { skips_showing(playing, behind, waits, self.skipped) };
-        if unshown {
-            self.skipped += 1;
-        } else {
-            self.skipped = 0;
-            let start = Instant::now();
+        self.pacing.frame_time = frame_time;
+        let shows = if fast { self.pacing.shows_fast(now) } else { !playing || now <= self.next_frame || self.pacing.shows_late(now, waits) };
+        if shows {
             self.present(event_loop, false);
-            // the next one a frame later, or right away after falling
-            // behind, at the console's rate on average
-            self.next_shown = (self.next_shown + frame_time).max(Instant::now() - frame_time);
-            self.spent.showing.add(start.elapsed());
+            let took = now.elapsed();
+            let waited = self.backend.as_ref().map(Backend::waited).unwrap_or_default();
+            self.pacing.shown(now + took, took, waited);
+            self.spent.showing.add(took);
+            self.spent.held.add(waited.display);
             self.shown.count();
         }
     }
@@ -4020,6 +4031,7 @@ impl App {
             let start = Instant::now();
             self.present(event_loop, true);
             self.spent.showing.add(start.elapsed());
+            self.spent.held.add(self.backend.as_ref().map(Backend::waited).unwrap_or_default().display);
             self.shown.count();
             self.next_host = next_host_time(self.next_host, self.host_step, Instant::now());
         }
@@ -4054,6 +4066,7 @@ impl App {
             let start = Instant::now();
             self.present(event_loop, false);
             self.spent.showing.add(start.elapsed());
+            self.spent.held.add(self.backend.as_ref().map(Backend::waited).unwrap_or_default().display);
             self.shown.count();
             self.next_host = Instant::now();
             self.next_frame = self.next_host;
@@ -4093,6 +4106,7 @@ impl App {
         let start = Instant::now();
         self.present(event_loop, false);
         self.spent.showing.add(start.elapsed());
+        self.spent.held.add(self.backend.as_ref().map(Backend::waited).unwrap_or_default().display);
         self.shown.count();
         self.next_host = match (lock, rate.cap()) {
             // the presents keep the pace
@@ -4124,7 +4138,7 @@ impl App {
             if let Some(native) = &mut self.native {
                 native.report_timing();
             }
-            let Spent { emulating, showing } = std::mem::take(&mut self.spent);
+            let Spent { emulating, showing, held } = std::mem::take(&mut self.spent);
             if let Some(host) = &mut game.system.host_timings {
                 let h = std::mem::take(host);
                 let calls: Duration = h.syscalls.values().map(|span| span.elapsed).sum();
@@ -4143,7 +4157,7 @@ impl App {
             log::log!(
                 target: "zakuro::fps",
                 level,
-                "{:.1} frames emulated and {shown:.1} shown a second, emulating took {emulating}, showing {showing}",
+                "{:.1} frames emulated and {shown:.1} shown a second, emulating took {emulating}, showing {showing}, held back {held}",
                 game.fps
             );
         }
@@ -4162,6 +4176,10 @@ impl App {
 
     /// runs one frame of the game
     fn emulate(&mut self) {
+        // a finger on the second display touches the bottom screen, read right b4 the frame for the least delay
+        if let Some(backend) = self.backend.as_ref().filter(|backend| backend.second_display_shown()) {
+            self.keyboard.touch(backend.second_display_touch());
+        }
         let top_size = self.top_size();
         // when the frame started on the host's clock, which the pictures in
         // between the last two are drawn at a fraction of
@@ -4863,12 +4881,12 @@ impl App {
         let top_size = self.top_size();
         self.menus.editor_top_height = top_size.height;
         let (canvas, bottom_canvas) = {
-            let layout_kind = self.layout;
+            let screens = self.window_screens();
             let integer = self.active.integer_scale;
             let orientation = self.orientation.screen_orientation();
             self.window.as_ref().map_or((None, None), |window| {
                 let size = window.inner_size();
-                let (top, bottom) = layout(size.width, size.height, layout_kind.screens(), orientation, top_size, integer);
+                let (top, bottom) = layout(size.width, size.height, screens, orientation, top_size, integer);
                 (top.map(|r| [r.x, r.y, r.width, r.height]), bottom.map(|r| [r.x, r.y, r.width, r.height]))
             })
         };
@@ -6270,17 +6288,6 @@ mod tests {
         assert!(!draws_in_between(true, true), "fast forward skips the pictures in between");
         assert!(!draws_in_between(false, false));
         assert!(!draws_in_between(false, true));
-    }
-
-    /// a frame only goes unshown while the game runs behind w/ a presenter that waits for the display, a few in a row at most
-    #[test]
-    fn frames_go_unshown_only_when_showing_would_wait() {
-        assert!(skips_showing(true, true, true, 0));
-        assert!(skips_showing(true, true, true, MAX_SKIPPED - 1));
-        assert!(!skips_showing(true, true, true, MAX_SKIPPED), "a few in a row at most");
-        assert!(!skips_showing(true, true, false, 0), "mailbox shows every frame");
-        assert!(!skips_showing(true, false, true, 0), "on time");
-        assert!(!skips_showing(false, true, true, 0), "paused");
     }
 
     /// without High Refresh Mode the readout is the game's own rate.

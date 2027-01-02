@@ -80,11 +80,11 @@ impl App {
     }
 
     /// RecompLauncher hands the dump over and the Setup Screen never shows, so the offer comes over its first game
-    pub(crate) fn offer_to_launcher(&mut self, rom: &str) -> bool {
+    pub(crate) fn offer_to_launcher(&mut self, rom: &Path) -> bool {
         if !updater::InstallManagement::detect().is_launcher_managed() || self.options.state_load.is_some() || self.options.headless.is_some() {
             return false;
         }
-        self.menus.setup.launched = Some(PathBuf::from(rom));
+        self.menus.setup.launched = Some(rom.to_path_buf());
         let offered = self.offer_graphics();
         if !offered {
             self.menus.setup.launched = None;

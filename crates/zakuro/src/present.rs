@@ -1,5 +1,7 @@
 //! wiring a presentation backend to a winit window
 
+use std::time::{Duration, Instant};
+
 use glutin::config::ConfigTemplateBuilder;
 use glutin::context::{ContextApi, ContextAttributesBuilder, PossiblyCurrentContext, Version};
 use glutin::display::GetGlDisplay;
@@ -12,7 +14,7 @@ use winit::window::{Window, WindowAttributes};
 
 use zakuro_gpu::backend::gl::GlPresenter;
 use zakuro_gpu::backend::vulkan::VulkanPresenter;
-use zakuro_gpu::{HdrConfig, HdrOutputMode, Overlay, PresentError, PresentMode, Presenter, RendererKind, ScreenImage, ScreenLayout, ScreenOrientation, SharedDevice};
+use zakuro_gpu::{HdrConfig, HdrOutputMode, Overlay, PresentError, PresentMode, Presenter, RendererKind, ScreenImage, ScreenLayout, ScreenOrientation, SharedDevice, Waited};
 
 // exactly one backend exists per process, so the size of the largest variant isn't worth an extra allocation to avoid
 #[allow(clippy::large_enum_variant)]
@@ -23,6 +25,8 @@ pub enum Backend {
         surface: Surface<WindowSurface>,
         /// does the swap wait for vblank, off with Immediate
         waits: bool,
+        /// how long the last swap took
+        swap: Duration,
     },
     Vulkan(VulkanPresenter),
     /// no window output, used when a backend couldn't start but the emulator should still run
@@ -104,6 +108,15 @@ impl Backend {
         }
     }
 
+    /// what showing the last frame waited for
+    pub fn waited(&self) -> Waited {
+        match self {
+            Backend::OpenGl { swap, .. } => Waited { display: *swap, ..Waited::default() },
+            Backend::Vulkan(presenter) => presenter.waited(),
+            Backend::None => Waited::default(),
+        }
+    }
+
     /// the Vulkan presenter's device, for the renderer to draw on so the screens get shown straight from it, when the two can share one
     pub fn shared_device(&self) -> Option<std::sync::Arc<SharedDevice>> {
         match self {
@@ -164,6 +177,26 @@ impl Backend {
         }
     }
 
+    /// the bottom screen on a second display, Vulkan only
+    pub fn set_second_display(&mut self, wanted: bool) {
+        if let Backend::Vulkan(presenter) = self {
+            presenter.set_second_display(wanted);
+        }
+    }
+
+    /// does the bottom screen show on the second display, then the window shows the top screen alone
+    pub fn second_display_shown(&self) -> bool {
+        matches!(self, Backend::Vulkan(presenter) if presenter.second_display_shown())
+    }
+
+    /// where a finger on the second display touches the bottom screen
+    pub fn second_display_touch(&self) -> Option<(u16, u16)> {
+        match self {
+            Backend::Vulkan(presenter) => presenter.second_display_touch(),
+            _ => None,
+        }
+    }
+
     pub fn set_orientation(&mut self, orientation: ScreenOrientation) {
         match self {
             Backend::OpenGl { presenter, .. } => presenter.set_orientation(orientation),
@@ -192,12 +225,15 @@ impl Backend {
                 presenter,
                 context,
                 surface,
+                swap,
                 ..
             } => {
+                *swap = Duration::ZERO;
                 presenter.present(top, bottom, right, overlay)?;
-                surface
-                    .swap_buffers(context)
-                    .map_err(|e| PresentError::Backend(e.to_string()))
+                let start = Instant::now();
+                let swapped = surface.swap_buffers(context);
+                *swap = start.elapsed();
+                swapped.map_err(|e| PresentError::Backend(e.to_string()))
             }
             Backend::Vulkan(presenter) => presenter.present(top, bottom, right, overlay),
             Backend::None => Ok(()),
@@ -275,6 +311,7 @@ fn create_opengl(
             context,
             surface,
             waits: true,
+            swap: Duration::ZERO,
         },
     ))
 }
